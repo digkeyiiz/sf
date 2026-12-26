@@ -264,15 +264,16 @@ function drape(meta: Meta, bin: ArrayBuffer) {
       return W;
     };
     /** a shirt that hangs loose goes with the pelvis, not with one buttock each */
-    const loose = (P: Piece) => {
+    const loose = (P: Piece, keep: (x: number, y: number) => number = (x) => 0.35 * step(0.015, 0.09, Math.abs(x))) => {
       const thigh = id(/UpLeg/);
       const hips = meta.bones.indexOf('Hips');
       for (let i = 0; i < P.n; i++) {
         const W = carried(P, i);
+        const on = keep(P.was[i * 3], P.was[i * 3 + 1]);
         let off = 0;
         for (const [k, w] of W) if (thigh[k]) {
-          W.set(k, w * 0.35);
-          off += w * 0.65;
+          W.set(k, w * on);
+          off += w * (1 - on);
         }
         if (!off) continue;
         W.set(hips, (W.get(hips) ?? 0) + off);
@@ -284,13 +285,13 @@ function drape(meta: Meta, bin: ArrayBuffer) {
       const P = open(name);
       if (!P) return;
       for (let i = 0; i < P.n; i++) {
-        let d = 1e9;
-        let k = 0;
+        const W = new Map<number, number>();
         for (let j = 0; j < base.n; j++) {
           const e = (base.was[j * 3] - P.was[i * 3]) ** 2 + (base.was[j * 3 + 1] - P.was[i * 3 + 1]) ** 2 + (base.was[j * 3 + 2] - P.was[i * 3 + 2]) ** 2;
-          if (e < d) (d = e), (k = j);
+          const near = 1 - e / 0.05 ** 2;
+          if (near > 0) for (const [k, w] of carried(base, j)) W.set(k, (W.get(k) ?? 0) + (w * near * near) / (e + 1e-4));
         }
-        carry(P, i, carried(base, k));
+        if (W.size) carry(P, i, W);
         const [x, z] = [P.was[i * 3], P.was[i * 3 + 2]];
         const l = Math.hypot(x, z) || 1;
         P.pos[i * 3] += (x / l) * 0.005;
@@ -386,6 +387,9 @@ function drape(meta: Meta, bin: ArrayBuffer) {
         if (w) limb(P, i, w, l.leg, sex === 'f' ? [R[0] * 0.92, R[1] * 0.92, R[2] * 0.95] : R, (s) => 0.004 + 0.007 * Math.exp(-(((s - 1) / 0.2) ** 2)) + 0.008 * Math.exp(-(((s - 1.72) / 0.16) ** 2)), 0.25, name === 'cargo' ? 1.86 : 9);
       }
       lining(P, inside(P));
+      // the waistband is one stiff ring; the split into two legs starts below it
+      const band = (x: number, y: number) => 1 - step(0.95, 1.02, y) * (1 - 0.3 * step(0.02, 0.12, Math.abs(x)));
+      loose(P, band);
       save(P);
       follow(`legs-${name}+`, P);
       strap(`belt-${name}`, P);
