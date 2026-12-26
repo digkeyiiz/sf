@@ -11,9 +11,10 @@ interface Ctl { S: number; down(e: React.PointerEvent): void; move(e: React.Poin
 const Pad = createContext<Ctl | null>(null);
 
 /** Module-level on purpose: a component created during render would remount on every HUD tick and drop the finger. */
-function Btn(p: { onDown: () => void; onUp?: () => void; children: ReactNode; style: React.CSSProperties; k?: number; on?: boolean; drag?: boolean; fire?: boolean; label: string }) {
+function Btn(p: { onDown: () => void; onUp?: () => void; onMove?: (dx: number, dy: number) => void; children: ReactNode; style: React.CSSProperties; k?: number; on?: boolean; drag?: boolean; fire?: boolean; label: string }) {
   const c = useContext(Pad)!;
   const size = c.S * (p.k ?? 1);
+  const last = useRef([0, 0]);
   const end = (e: React.PointerEvent) => {
     c.up(e);
     p.onUp?.();
@@ -28,9 +29,15 @@ function Btn(p: { onDown: () => void; onUp?: () => void; children: ReactNode; st
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
         if (p.drag) c.down(e);
+        last.current = [e.clientX, e.clientY];
         p.onDown();
       }}
-      onPointerMove={(e) => p.drag && c.move(e)}
+      onPointerMove={(e) => {
+        if (p.drag) c.move(e);
+        if (!p.onMove || !e.buttons) return;
+        p.onMove(e.clientX - last.current[0], e.clientY - last.current[1]);
+        last.current = [e.clientX, e.clientY];
+      }}
       onPointerUp={end}
       onPointerCancel={end}
     >
@@ -143,7 +150,7 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
           {h.nades.length > 1 && <Btn label="เปลี่ยนชนิดระเบิด" k={0.68} onDown={() => game.nextNade()} style={{ right: `calc(${safeR} + ${S * 2.66}px)`, bottom: `calc(${safeB} + ${S * 2.04}px)` }}><Repeat className="w-3.5 h-3.5" /></Btn>}
           {heal && (h.hp < 100 || h.use > 0) && <Btn label="รักษา" k={0.88} on={h.use > 0} onDown={() => game.use(best(h))} style={{ left: `calc(50% - ${S * 3.4}px)`, bottom: `calc(${safeB} + 2px)` }}><HeartPulse className="w-5 h-5" /></Btn>}
           {!h.fpp && <Btn label="สลับไหล่กล้อง" k={0.72} onDown={() => game.toggleView()} style={{ right: safeR, top: 50 }}><Repeat2 className="w-4 h-4" /></Btn>}
-          {h.team.length > 0 && <Btn label="ชี้เป้า" k={0.72} onDown={() => game.ping()} style={{ right: `calc(${safeR} + ${S * 0.84}px)`, top: 50 }}><MapPin className="w-4 h-4" /></Btn>}
+          {h.team.length > 0 && <Btn label="ชี้เป้า" k={0.72} onDown={() => game.pingDown()} onMove={(x, y) => game.pingMove(x, y)} onUp={() => game.pingUp()} style={{ right: `calc(${safeR} + ${S * 0.84}px)`, top: 50 }}><MapPin className="w-4 h-4" /></Btn>}
           {h.team.length > 0 && <Btn label="ตามมา" k={0.72} onDown={() => game.say(0)} style={{ right: `calc(${safeR} + ${S * 1.68}px)`, top: 50 }}><Megaphone className="w-4 h-4" /></Btn>}
           {h.mic && <Btn label="พูดกับทีม" k={0.72} on={h.mic.on} onDown={() => game.talk(true)} onUp={() => game.talk(false)} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 2.52 : 0.84)}px)`, top: 50 }}><Mic className="w-4 h-4" /></Btn>}
           <div className="tb-r">

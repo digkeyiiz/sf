@@ -317,3 +317,51 @@
 .ch .cd { left: 26px; top: 20px; transform: none; }
 .sb { padding: 5px 18px 10px; background: transparent; border-radius: 0; }
 @media (max-height: 480px) { .sb { padding: 3px 10px 6px; position: relative; left: 18px; grid-template-columns: 104px auto 104px; gap: 8px; } }
+
+/* the island from the air: full screen in a match, framed while a beach is picked */
+.mp { position: absolute; inset: 0; z-index: 22; overflow: hidden; background: #14566c; }
+.mp > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.mp::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 62%, rgb(3 16 21 / 0.42)); }
+.mp > :not(canvas) { z-index: 1; }
+.mp-i { position: absolute; left: max(22px, env(safe-area-inset-left)); top: 18px; width: 250px; padding: 14px 18px 15px; border-radius: 14px; background: rgb(6 25 30 / 0.78); font-size: 15px; pointer-events: none; }
+.mp-i h2 { font-size: 30px; line-height: 1.1; margin-bottom: 6px; } .mp-i p { margin: 3px 0; } .mp-i p.warn { color: #ffc56a; } .mp-i p b { font-weight: 600; }
+.mp-i ul { list-style: none; margin: 9px 0 0; padding: 9px 0 0; border-top: 1px solid var(--line); display: grid; gap: 7px; } .mp-i li { display: flex; align-items: center; gap: 10px; } .mp-i li i { width: 22px; height: 15px; border-radius: 3px; flex: none; }
+.mp button { border: 0; color: var(--bone); }
+.mp-x { position: absolute; right: max(20px, env(safe-area-inset-right)); top: 18px; width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: rgb(6 25 30 / 0.8); }
+.mp-z { position: absolute; right: max(22px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: grid; border-radius: 24px; overflow: hidden; background: rgb(6 25 30 / 0.8); }
+.mp-z button { width: 46px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: var(--bone); } .mp-z button + button { border-top: 1px solid rgb(248 239 217 / 0.12); }
+.mp-x:hover, .mp-z button:hover { background: var(--bone); color: var(--ink); }
+.mp-p { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 32px; background: rgb(6 25 30 / 0.84); }
+.mp-p > div { display: flex; gap: 2px; }
+.mp-p button { min-height: 50px; display: flex; align-items: center; gap: 8px; padding: 0 15px; border-radius: 26px; background: none; font-size: 16px; white-space: nowrap; } .mp-p button svg { color: var(--c, currentColor); flex: none; }
+.mp-p button:hover { background: rgb(248 239 217 / 0.12); } .mp-p button.on { background: rgb(248 239 217 / 0.94); color: var(--ink); } .mp-p button.on svg { color: var(--ink); }
+.mp-p .del { width: 50px; padding: 0; justify-content: center; box-shadow: -1px 0 0 rgb(248 239 217 / 0.16); border-radius: 0 26px 26px 0; }
+.mp-h { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); margin: 0; font-size: 14.5px; white-space: nowrap; color: #f8efd9; text-shadow: 0 0 4px #04161a, 0 1px 3px #04161a; pointer-events: none; }
+.ch-m.air { padding: 0; border-radius: 14px; overflow: hidden; background: #14566c; box-shadow: 0 0 0 3px rgb(248 239 217 / 0.9), 0 18px 54px rgb(0 0 0 / 0.5); }
+.ch-m.air canvas { touch-action: none; }
+.ch-m.air .mp-z { right: 12px; }
+@media (max-height: 520px) {
+  .mp-i { left: max(12px, env(safe-area-inset-left)); top: 10px; width: 178px; padding: 9px 13px 10px; font-size: 12.5px; } .mp-i h2 { font-size: 21px; margin-bottom: 3px; } .mp-i ul { margin-top: 6px; padding-top: 6px; gap: 4px; }
+  .mp-x { top: 10px; width: 46px; height: 46px; } .mp-z button { width: 44px; height: 44px; }
+  .mp-p { bottom: 8px; padding: 4px; } .mp-p button { min-height: 44px; padding: 0 11px; gap: 6px; font-size: 13.5px; } .mp-p .del { width: 44px; }
+  .mp-h { bottom: 64px; font-size: 12.5px; }
+  .ch-m.air .mp-z { right: 8px; } .ch-m.air .mp-z button { width: 40px; height: 40px; }
+}
+
+/* a marker in the world: the ring is the player's colour, the point stands on the spot */
+.br-ping.pin { padding-bottom: 48px; text-align: center; }
+.br-ping.pin::after { display: none; }
+.br-ping.pin i { position: absolute; left: 50%; bottom: 12px; width: 30px; height: 30px; margin-left: -15px; display: grid; place-items: center; border-radius: 50%; background: rgb(8 32 37 / 0.9); box-shadow: 0 0 0 2.5px var(--ring, #ffd23f), 0 1px 6px rgb(0 0 0 / 0.5); color: var(--c); }
+.br-ping.pin i::after { content: ""; position: absolute; left: 50%; top: 32px; width: 2.5px; height: 11px; margin-left: -1.25px; background: linear-gradient(var(--ring, #ffd23f), rgb(255 255 255 / 0.15)); }
+.br-ping.pin i svg { width: 21px; height: 21px; display: block; }
+.br-ping.pin span { display: inline-block; padding: 1px 9px 2px; border-radius: 9px; background: rgb(6 25 30 / 0.62); color: #fff7e2; font-size: 14px; text-shadow: none; }
+.br-ping.pin[data-off="1"] i::after { display: none; }
+.br-ping.pin[data-k="1"] span { color: #ffc2b3; }
+/* hold to say more */
+.br-pie { position: absolute; left: 50%; top: 50%; z-index: 26; width: 0; height: 0; opacity: 0; transform: scale(0.82); transition: opacity 0.1s, transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.2); pointer-events: none; }
+.br-pie.on { opacity: 1; transform: none; }
+.br-pie::before { content: ""; position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, transparent 24%, rgb(5 22 26 / 0.62) 26%, rgb(5 22 26 / 0.5) 62%, transparent 70%); }
+.br-pie > div { position: absolute; left: calc(var(--x) * 88px - 46px); top: calc(var(--y) * 88px - 31px); width: 92px; height: 62px; display: grid; justify-items: center; align-content: center; gap: 2px; border-radius: 16px; color: var(--c); font-family: "Field", "Noto Sans Thai", sans-serif; }
+.br-pie svg { width: 26px; height: 26px; } .br-pie b { font-size: 14px; font-weight: 600; color: #fff7e2; white-space: nowrap; }
+.br-pie .sel { background: var(--bone); color: var(--ink); } .br-pie .sel b { color: var(--ink); }
+@media (max-height: 520px) { .br-pie { scale: 0.86; } }

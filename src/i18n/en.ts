@@ -134,6 +134,20 @@ const LINES = `
 ตต.ใต้|SW
 ตะวันตก|W
 ตต.เหนือ|NW
+ซูมเข้า|Zoom in
+ซูมออก|Zoom out
+เห็นทั้งเกาะ|Whole island
+ไปที่ตัวเรา|Go to me
+ปิดแผนที่|Close map
+ความหมายของหมุด|What the marker means
+เอาหมุดออก|Remove marker
+แตะแผนที่เพื่อปักหมุด ทีมเห็นทันที ใช้สองนิ้วซูม|Tap to place a marker your team sees at once. Pinch to zoom
+คลิกปักหมุด คลิกขวาเอาออก ลากเพื่อเลื่อน หมุนล้อเพื่อซูม|Click to mark, right-click to remove, drag to move, wheel to zoom
+ไปตรงนี้|Go here
+มีของ|Loot here
+ระวัง|Watch out
+มีรถ|Vehicle
+รวมพล|Regroup
 ม.|m
 รอด|alive
 ทีม|squads

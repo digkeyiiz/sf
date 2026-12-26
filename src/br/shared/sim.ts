@@ -1,3 +1,4 @@
+import { pinKind, type PinKind } from './pins.ts';
 import { angDiff, clamp, lerp, makeRng, type Rng } from './rng.ts';
 import type { World } from './world.ts';
 import { EYES, HEIGHTS, SPEEDS, roomFor, stepMover, type Mover } from './movement.ts';
@@ -223,7 +224,8 @@ export type BrEvent =
   | { k: 'vf'; to: number; id: number; x: number; y: number; z: number; yaw: number }
   | { k: 'hn'; id: number }
   | { k: 'kn'; a: number; v: number; w: number }
-  | { k: 'pg'; to: number; a: number; x: number; y: number; z: number; e: 0 | 1 }
+  /** something pointed out; pin 1: a marker that stays, 2: that marker is taken away */
+  | { k: 'pg'; to: number; a: number; x: number; y: number; z: number; e: PinKind; pin?: 1 | 2 }
   | { k: 'say'; to: number; a: number; i: number }
   | { k: 'rv'; a: number; v: number }
   | { k: 'msg'; to: number; m: string }
@@ -262,7 +264,7 @@ export type BrAction =
   | { t: 'horn' }
   | { t: 'revive'; id: number }
   | { t: 'giveup' }
-  | { t: 'ping'; x: number; y: number; z: number; e?: 0 | 1 } // point something out to the squad
+  | { t: 'ping'; x: number; y: number; z: number; e?: PinKind; pin?: 1 | 2 } // point something out to the squad
   | { t: 'say'; i: number } // canned radio line
   | { t: 'throw'; kind: NadeKind; o: [number, number, number]; v: [number, number, number] };
 
@@ -916,16 +918,18 @@ export class BrSim {
 
   /** Pings and canned lines reach the squad only; bot mates act on what a human asks. */
   private radio(p: BrPlayer, a: Extract<BrAction, { t: 'ping' | 'say' }>) {
-    if (this.t - p.radioAt < 0.5) return;
+    const pin = a.t === 'ping' && (a.pin === 1 || a.pin === 2) ? a.pin : undefined;
+    if (this.t - p.radioAt < (pin ? 0.12 : 0.5)) return;
     p.radioAt = this.t;
     const mates = this.players.filter((q) => q.team === p.team && q.mode !== MODE.dead);
     if (a.t === 'ping') {
       if (![a.x, a.y, a.z].every((v) => typeof v === 'number' && Number.isFinite(v)) || Math.abs(a.x) > 1024 || Math.abs(a.z) > 1024) return;
-      const e = a.e ? 1 : 0;
+      const e = pinKind(a.e);
       for (const q of mates) {
-        if (!q.bot) this.events.push({ k: 'pg', to: q.idx, a: p.idx, x: r2(a.x), y: r2(clamp(a.y, -5, 400)), z: r2(a.z), e });
+        if (!q.bot) this.events.push({ k: 'pg', to: q.idx, a: p.idx, x: r2(a.x), y: r2(clamp(a.y, -5, 400)), z: r2(a.z), e, ...(pin ? { pin } : {}) });
+        else if (pin === 2 || e === 3) continue;
         else if (q.ai && !p.bot && q.mode === MODE.ground && Math.hypot(q.x - a.x, q.z - a.z) < 420) {
-          if (e) {
+          if (e === 1) {
             q.ai.lx = a.x;
             q.ai.ly = a.y;
             q.ai.lz = a.z;

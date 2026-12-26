@@ -1,180 +1,14 @@
 import { DISTRICTS, districtShape } from '../shared/island';
-import { GN, HALF, type World } from '../shared/world';
+import { HALF } from '../shared/world';
+import { PINS, type PinKind } from '../shared/pins';
+import type { Flat } from './islandMap';
 import { ROUNDS, type Zone } from '../shared/storm';
-
-/** The island as a boatman's chart: pale water with depth lines and soundings, buff land with thin brown contours. */
-export const INK = '#2b3a3f';
-const chartCache = new WeakMap<World, Map<number, HTMLCanvasElement>>();
-export function drawMapImage(w: World, size = 2048): HTMLCanvasElement {
-  let bySize = chartCache.get(w);
-  const hit = bySize?.get(size);
-  if (hit) return hit;
-  if (!bySize) chartCache.set(w, (bySize = new Map()));
-  const c = document.createElement('canvas');
-  c.width = c.height = GN;
-  const g = c.getContext('2d')!;
-  const im = g.createImageData(GN, GN);
-  const d = im.data;
-  const H = w.height;
-  const M = w.mask;
-  const band = (h: number) => (h < -11 ? -4 : h < -5.5 ? -3 : h < -2 ? -2 : h < 0 ? -1 : Math.floor(h / 12));
-  const SEA = [[214, 231, 226], [188, 217, 217], [161, 200, 206], [134, 181, 193]];
-  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-    const k = j * GN + i;
-    const h = H[k];
-    const e = H[j * GN + Math.min(GN - 1, i + 1)];
-    const s = H[Math.min(GN - 1, j + 1) * GN + i];
-    let r: number;
-    let gg: number;
-    let bb: number;
-    if (h < 0) {
-      [r, gg, bb] = SEA[-band(h) - 1];
-      if (band(e) !== band(h) || band(s) !== band(h)) (r -= 26), (gg -= 22), (bb -= 18);
-    } else {
-      const f = h < 2.2 ? 0 : M[k * 4 + 1] / 255;
-      [r, gg, bb] = h < 2.2 ? [243, 232, 198] : [236, 217, 170];
-      r -= 46 * f;
-      gg -= 16 * f;
-      bb -= 34 * f;
-      const sh = Math.max(-26, Math.min(20, -(e - h) * 9 - (s - h) * 7));
-      r += sh;
-      gg += sh;
-      bb += sh * 0.9;
-      if (h > 6 && (band(e) !== band(h) || band(s) !== band(h))) (r -= 48), (gg -= 52), (bb -= 50);
-      if (M[k * 4] > 90 && h > 0.4) (r += (196 - r) * 0.35), (gg += (150 - gg) * 0.35), (bb += (104 - bb) * 0.35);
-    }
-    if ((h < 0) !== (e < 0) || (h < 0) !== (s < 0)) [r, gg, bb] = [52, 66, 68];
-    d[k * 4] = r;
-    d[k * 4 + 1] = gg;
-    d[k * 4 + 2] = bb;
-    d[k * 4 + 3] = 255;
-  }
-  g.putImageData(im, 0, 0);
-  const o = document.createElement('canvas');
-  o.width = o.height = size;
-  const q = o.getContext('2d')!;
-  q.imageSmoothingQuality = 'high';
-  q.drawImage(c, 0, 0, size, size);
-  const k = size / (HALF * 2);
-  const X = (v: number) => (v + HALF) * k;
-  const u = size / 2048;
-  q.lineJoin = q.lineCap = 'round';
-  // the swamp: rows of short strokes
-  q.strokeStyle = 'rgba(58,92,70,.55)';
-  q.lineWidth = 1.4 * u;
-  for (let i = 0; i < w.roots.length; i += 25) {
-    const x = X(w.roots[i]);
-    const z = X(w.roots[i + 2]);
-    q.beginPath();
-    q.moveTo(x - 4 * u, z);
-    q.lineTo(x + 4 * u, z);
-    q.moveTo(x, z);
-    q.lineTo(x, z - 4 * u);
-    q.stroke();
-  }
-  // the plantation: dots in rows
-  q.fillStyle = 'rgba(74,104,58,.5)';
-  for (let i = 0; i < w.rubber.length; i += 20) q.fillRect(X(w.rubber[i]) - 1.2 * u, X(w.rubber[i + 2]) - 1.2 * u, 2.4 * u, 2.4 * u);
-  for (const pass of [0, 1]) for (const rd of w.roads) {
-    q.strokeStyle = pass ? (rd.paved ? '#fbf4e2' : '#c99a5e') : 'rgba(92,58,40,.85)';
-    q.lineWidth = (rd.paved ? (pass ? 5.4 : 8) : pass ? 2.6 : 4.4) * u;
-    q.beginPath();
-    for (let i = 0; i < rd.pts.length; i += 2) q.lineTo(X(rd.pts[i]), X(rd.pts[i + 1]));
-    q.stroke();
-  }
-  for (const b of w.buildings) {
-    if (b.type === 'prop' && b.hw * b.hd < 6) continue;
-    q.fillStyle = b.type === 'prop' ? 'rgba(92,80,66,.75)' : '#5b3a30';
-    q.fillRect(X(b.x - b.hw), X(b.z - b.hd), b.hw * 2 * k, b.hd * 2 * k);
-  }
-  // limestone: a ring of hachures pointing outward
-  const P = w.pillars;
-  q.fillStyle = '#cfc8b4';
-  for (let i = 0; i < P.length; i += 6) {
-    q.beginPath();
-    q.arc(X(P[i]), X(P[i + 1]), P[i + 2] * k, 0, 7);
-    q.fill();
-  }
-  q.strokeStyle = 'rgba(52,58,54,.8)';
-  q.lineWidth = 1.3 * u;
-  for (let i = 0; i < P.length; i += 6) {
-    const n = Math.round(P[i + 2] * 1.1) + 5;
-    for (let a = 0; a < n; a++) {
-      const t = (a / n) * Math.PI * 2;
-      const x = P[i] + Math.cos(t) * P[i + 2];
-      const z = P[i + 1] + Math.sin(t) * P[i + 2];
-      let inside = false;
-      for (let j = 0; j < P.length; j += 6) if (j !== i && Math.hypot(P[j] - x, P[j + 1] - z) < P[j + 2]) inside = true;
-      if (inside) continue;
-      q.beginPath();
-      q.moveTo(X(x), X(z));
-      q.lineTo(X(P[i] + Math.cos(t) * P[i + 2] * 0.62), X(P[i + 1] + Math.sin(t) * P[i + 2] * 0.62));
-      q.stroke();
-    }
-  }
-  // soundings in metres
-  q.fillStyle = 'rgba(43,58,63,.55)';
-  q.font = `italic 500 ${Math.round(17 * u)}px "Field", sans-serif`;
-  q.textAlign = 'center';
-  for (let j = 0; j < 24; j++) for (let i = 0; i < 24; i++) {
-    const x = -960 + i * 84 + ((j * 53) % 41);
-    const z = -970 + j * 84 + ((i * 37) % 43);
-    const h = w.heightAt(x, z);
-    if (h > -1.4 || (i * 7 + j * 5) % 3 === 0) continue;
-    q.fillText(String(Math.round(-h)), X(x), X(z));
-  }
-  // compass rose in the empty corner of the sea
-  rose(q, X(-560), X(-800), 96 * u);
-  bySize.set(size, o);
-  return o;
-}
-
-function rose(q: CanvasRenderingContext2D, x: number, y: number, R: number) {
-  q.save();
-  q.translate(x, y);
-  q.strokeStyle = 'rgba(43,58,63,.6)';
-  q.lineWidth = R * 0.016;
-  for (const r of [0.98, 0.9, 0.34]) {
-    q.beginPath();
-    q.arc(0, 0, R * r, 0, 7);
-    q.stroke();
-  }
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
-    q.beginPath();
-    q.moveTo(Math.cos(a) * R * (i % 9 ? 0.94 : 0.9), Math.sin(a) * R * (i % 9 ? 0.94 : 0.9));
-    q.lineTo(Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98);
-    q.stroke();
-  }
-  for (let i = 0; i < 8; i++) {
-    q.save();
-    q.rotate((i * Math.PI) / 4);
-    const L = i % 2 ? 0.6 : 0.88;
-    for (const s of [-1, 1]) {
-      q.beginPath();
-      q.moveTo(0, -R * L);
-      q.lineTo(s * R * 0.1, -R * 0.18);
-      q.lineTo(0, 0);
-      q.closePath();
-      q.fillStyle = s < 0 ? (i ? '#2f6f78' : '#c8452f') : '#f3ead2';
-      q.fill();
-      q.stroke();
-    }
-    q.restore();
-  }
-  q.fillStyle = INK;
-  q.font = `600 ${Math.round(R * 0.2)}px "Field", sans-serif`;
-  q.textAlign = 'center';
-  q.textBaseline = 'middle';
-  q.fillText('น', 0, -R * 1.12);
-  q.restore();
-}
 
 const shapes = DISTRICTS.map((_, i) => districtShape(i));
 export const outline = (i: number) => shapes[i];
 
 /** Non-intrusive storm chart overlay: translucent indigo wash for closed districts, sweeping amber mist + marching gold rim for approaching storm, and a quiet safe-direction guide. */
-export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number, Z: (v: number) => number, z: Zone, S: number, t: number, big: boolean, meX?: number, meZ?: number, safeX?: number, safeZ?: number) {
+export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number, Z: (v: number) => number, z: Zone, S: number, t: number, big: boolean, u: number, meX?: number, meZ?: number, safeX?: number, safeZ?: number) {
   if (z.ring) return;
   const path = (i: number, k = 1) => {
     shapes[i].pts.forEach(([a, b], n) => g[n ? 'lineTo' : 'moveTo'](X(k < 1 ? z.x + (a - z.x) * k : a), Z(k < 1 ? z.z + (b - z.z) * k : b)));
@@ -189,19 +23,19 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
   } else for (let i = 0; i < DISTRICTS.length; i++) if ((z.shut >> i) & 1) path(i);
   if (z.shut || z.k < 1) {
     g.clip(z.k < 1 ? 'evenodd' : 'nonzero');
-    g.fillStyle = 'rgba(18,36,50,.46)';
+    g.fillStyle = 'rgba(16,30,46,.56)';
     g.fillRect(0, 0, S, S);
     g.strokeStyle = 'rgba(195,224,236,.24)';
-    g.lineWidth = big ? 1.2 : 0.9;
-    const step = big ? 18 : 13;
-    const off = (t * 24) % step;
+    g.lineWidth = (big ? 1 : 0.9) * u;
+    const step = (big ? 15 : 6.5) * u;
+    const off = (t * 20 * u) % step;
     g.beginPath();
     for (let a = -S; a < S; a += step) {
       g.moveTo(a + off + S * 0.36, 0);
       g.lineTo(a + off, S);
     }
-    g.setLineDash(big ? [12, 14] : [7, 9]);
-    g.lineDashOffset = -t * 78;
+    g.setLineDash([9 * u, 11 * u]);
+    g.lineDashOffset = -t * 62 * u;
     g.stroke();
   }
   g.restore();
@@ -230,8 +64,8 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
     g.beginPath();
     path(i);
     g.strokeStyle = `rgba(244,184,51,${0.42 + pulse * 0.34})`;
-    g.lineWidth = big ? 1.8 : 1.3;
-    g.setLineDash(big ? [7, 6] : [4, 4]);
+    g.lineWidth = (big ? 2.4 : 0.8) * u;
+    g.setLineDash(big ? [7 * u, 6 * u] : [3 * u, 3 * u]);
     g.lineDashOffset = -t * 14;
     g.stroke();
     g.restore();
@@ -241,7 +75,7 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
     g.beginPath();
     for (let i = 0; i < DISTRICTS.length; i++) if (!((z.shut >> i) & 1)) path(i, z.k);
     g.strokeStyle = 'rgba(132,202,224,.78)';
-    g.lineWidth = big ? 2.4 : 1.8;
+    g.lineWidth = (big ? 2.4 : 1) * u;
     g.stroke();
   } else if (z.shut) {
     g.save();
@@ -258,7 +92,7 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
       });
     }
     g.strokeStyle = 'rgba(128,198,220,.6)';
-    g.lineWidth = big ? 2 : 1.5;
+    g.lineWidth = (big ? 2 : 0.9) * u;
     g.stroke();
     g.restore();
   }
@@ -273,8 +107,8 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
       g.moveTo(sx, sy);
       g.lineTo(tx, ty);
       g.strokeStyle = 'rgba(244,184,51,.52)';
-      g.lineWidth = big ? 1.8 : 1.4;
-      g.setLineDash(big ? [6, 7] : [4, 5]);
+      g.lineWidth = (big ? 2 : 0.8) * u;
+      g.setLineDash(big ? [6 * u, 7 * u] : [3 * u, 3 * u]);
       g.lineDashOffset = -t * 22;
       g.stroke();
       const ang = Math.atan2(ty - sy, tx - sx);
@@ -292,12 +126,55 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
     }
   }
 }
-/** Borders and names of the districts, for the large chart. */
-export function drawDistricts(g: CanvasRenderingContext2D, X: (v: number) => number, Z: (v: number) => number, z: Zone | null, S: number, name: (s: string) => string) {
+const LIGHT = '#fff7e2';
+const DARK = 'rgba(5,20,25,.78)';
+export const FONT = '"Field", "Noto Sans Thai", sans-serif';
+/** Words on a photograph: light, with a soft dark edge all round. */
+export function word(g: CanvasRenderingContext2D, s: string, x: number, y: number, px: number, col = LIGHT, weight = 600, edge = DARK) {
+  g.font = `${weight} ${px}px ${FONT}`;
+  g.lineWidth = Math.max(2.5, px * 0.24);
+  g.lineJoin = 'round';
+  g.strokeStyle = edge;
+  g.strokeText(s, x, y);
+  g.fillStyle = col;
+  g.fillText(s, x, y);
+}
+/** Squares of 256 m with letters and numbers, so a spot can be said out loud. */
+export const cellName = (x: number, z: number) => `${'ABCDEFGH'[Math.min(7, Math.max(0, Math.floor((x + HALF) / 256)))]}${Math.min(8, Math.max(1, Math.floor((z + HALF) / 256) + 1))}`;
+export function drawGrid(g: CanvasRenderingContext2D, { X, Z, W, H, u }: Flat) {
   g.save();
-  g.strokeStyle = 'rgba(43,58,63,.42)';
-  g.lineWidth = 1.4;
-  g.setLineDash([9, 7]);
+  g.strokeStyle = 'rgba(255,247,226,.13)';
+  g.lineWidth = u;
+  g.beginPath();
+  for (let i = 0; i <= 8; i++) {
+    const x = Math.round(X(i * 256 - HALF)) + 0.5;
+    const z = Math.round(Z(i * 256 - HALF)) + 0.5;
+    g.moveTo(x, Math.max(0, Z(-HALF)));
+    g.lineTo(x, Math.min(H, Z(HALF)));
+    g.moveTo(Math.max(0, X(-HALF)), z);
+    g.lineTo(Math.min(W, X(HALF)), z);
+  }
+  g.stroke();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.globalAlpha = 0.72;
+  const px = 12.5 * u;
+  for (let i = 0; i < 8; i++) {
+    const x = X(i * 256 + 128 - HALF);
+    const z = Z(i * 256 + 128 - HALF);
+    if (x > 0 && x < W) word(g, 'ABCDEFGH'[i], x, Math.max(0, Z(-HALF)) + 13 * u, px);
+    if (z > 0 && z < H) word(g, String(i + 1), Math.max(0, X(-HALF)) + 13 * u, z, px);
+  }
+  g.restore();
+}
+/** Borders and names of the districts, for the large map; closer in, the names of the places. */
+export function drawDistricts(g: CanvasRenderingContext2D, f: Flat, k: number, z: Zone | null, places: ReadonlyArray<{ x: number; z: number; name: string }>, name: (s: string) => string) {
+  const { X, Z, W, H, u } = f;
+  const css = k / u;
+  g.save();
+  g.strokeStyle = 'rgba(255,247,226,.34)';
+  g.lineWidth = 1.2 * u;
+  g.setLineDash([7 * u, 6 * u]);
   for (const s of shapes) {
     g.beginPath();
     s.pts.forEach(([a, b], n) => g[n ? 'lineTo' : 'moveTo'](X(a), Z(b)));
@@ -307,28 +184,87 @@ export function drawDistricts(g: CanvasRenderingContext2D, X: (v: number) => num
   g.restore();
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.lineJoin = 'round';
+  const near = Math.max(0, Math.min(1, (css - 1.15) / 0.4));
+  const big = Math.min(19, 11.5 + css * 6) * u;
   DISTRICTS.forEach((d, i) => {
-    const shut = z && (z.shut >> i) & 1;
-    const soon = z && (z.soon >> i) & 1 && !d.sea;
-    g.font = `${d.sea ? 'italic 500' : '700'} ${Math.round(S / 50)}px "Field", sans-serif`;
-    g.lineWidth = 5;
-    g.strokeStyle = shut ? 'rgba(38,52,68,.6)' : 'rgba(250,243,222,.86)';
     const x = X(d.x);
     const y = Z(d.z);
-    if (x < -60 || y < -20 || x > S + 60 || y > S + 20) return;
-    g.strokeText(name(d.name), x, y);
-    g.fillStyle = shut ? 'rgba(222,232,236,.75)' : INK;
-    g.fillText(name(d.name), x, y);
-    if (soon && z) {
-      const sec = Math.max(0, Math.ceil(z.t));
-      const tag = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      g.font = `600 ${Math.round(S / 66)}px "Field", sans-serif`;
-      g.lineWidth = 3.5;
-      g.strokeStyle = 'rgba(10,24,30,.72)';
-      g.strokeText(tag, x, y + S / 44);
-      g.fillStyle = '#f6c453';
-      g.fillText(tag, x, y + S / 44);
+    if (x < -80 * u || y < -30 * u || x > W + 80 * u || y > H + 30 * u) return;
+    const shut = z && (z.shut >> i) & 1;
+    const soon = z && (z.soon >> i) & 1 && !d.sea;
+    g.globalAlpha = 1 - near * 0.55;
+    word(g, name(d.name), x, y, big, shut ? 'rgba(206,222,230,.8)' : d.sea ? '#d5f0f2' : LIGHT, d.sea ? 500 : 700);
+    g.globalAlpha = 1;
+    if (soon) {
+      const sec = Math.max(0, Math.ceil(z!.t));
+      word(g, `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, x, y + big * 1.15, big * 0.92, '#ffd065');
     }
   });
+  if (near <= 0) return;
+  g.globalAlpha = near;
+  for (const q of places) {
+    const x = X(q.x);
+    const y = Z(q.z) - 26 * u;
+    if (x > -90 * u && y > -20 * u && x < W + 90 * u && y < H + 20 * u) word(g, name(q.name), x, y, 15.5 * u, '#ffe9b0');
+  }
+  g.globalAlpha = 1;
+}
+const icon = PINS.map((p) => (typeof Path2D === 'undefined' ? null : new Path2D(p.d)));
+/** A marker: the ring says whose it is, the picture what it means. Its point stands on the spot. */
+export function drawPin(g: CanvasRenderingContext2D, x: number, y: number, e: PinKind, ring: string, u: number, tag = '') {
+  const r = 12 * u;
+  const cy = y - 23 * u;
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,.34)';
+  g.beginPath();
+  g.ellipse(x, y, 6 * u, 2.6 * u, 0, 0, 7);
+  g.fill();
+  g.beginPath();
+  g.arc(x, cy, r, Math.PI * 0.82, Math.PI * 2.18);
+  g.lineTo(x, y);
+  g.closePath();
+  g.fillStyle = '#0b2428';
+  g.strokeStyle = 'rgba(3,14,18,.8)';
+  g.lineWidth = 5 * u;
+  g.lineJoin = 'round';
+  g.stroke();
+  g.strokeStyle = ring;
+  g.lineWidth = 2.6 * u;
+  g.stroke();
+  g.fill();
+  const i = icon[e];
+  if (i) {
+    const s = (r * 1.42) / 24;
+    g.translate(x - 12 * s, cy - 12 * s);
+    g.scale(s, s);
+    g.strokeStyle = PINS[e].hue;
+    g.lineWidth = 2.3;
+    g.lineCap = g.lineJoin = 'round';
+    g.stroke(i);
+  }
+  g.restore();
+  if (tag) {
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    word(g, tag, x, cy - 22 * u, 12.5 * u);
+  }
+}
+/** A bar of round length, bottom left. */
+export function drawScale(g: CanvasRenderingContext2D, k: number, x: number, y: number, u: number, unit: string) {
+  const m = [25, 50, 100, 200, 500].find((v) => v * k > 70 * u) ?? 500;
+  g.save();
+  for (const [w, c] of [[4.5, DARK], [2, LIGHT]] as const) {
+    g.strokeStyle = c;
+    g.lineWidth = w * u;
+    g.beginPath();
+    g.moveTo(x, y - 6 * u);
+    g.lineTo(x, y);
+    g.lineTo(x + m * k, y);
+    g.lineTo(x + m * k, y - 6 * u);
+    g.stroke();
+  }
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  word(g, `${m} ${unit}`, x + 6 * u, y - 7 * u, 12.5 * u);
+  g.restore();
 }

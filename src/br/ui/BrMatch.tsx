@@ -265,9 +265,10 @@ export function BrMatch(p: BrMatchProps) {
     return () => window.removeEventListener('beforeunload', f);
   }, [inPlay]);
   useEffect(() => game.current?.applySettings(p.settings), [p.settings]);
+  const picking = hud?.phase === 'lobby';
   useEffect(() => {
-    game.current?.setBig(ui === 'map' ? big.current : null);
-  }, [ui]);
+    game.current?.setBig(ui === 'map' ? big.current : null, !!big.current?.closest('.mp'));
+  }, [ui, picking]);
 
   const h = hud;
   const onFoot = h && (h.mode === MODE.ground || h.mode === MODE.wait);

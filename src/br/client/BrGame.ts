@@ -36,7 +36,10 @@ import { tr } from '../../i18n';
 import { queueIcons } from './icons';
 import type { Gait, Ground } from './sound3d';
 import { WEATHERS, weatherFor } from './weather';
-import { drawDistricts, drawMapImage, drawStorm } from './mapImage';
+import { drawDistricts, drawGrid, drawPin, drawScale, drawStorm, word } from './mapImage';
+import { IslandMap, MapView, islandPhoto } from './islandMap';
+import { PingPie, pinSvg } from './pingPie';
+import { PINS, type PinKind } from '../shared/pins';
 import { drawFieldMap } from './fieldMap';
 import { ARENA, SIDE_HEX, inHome, spawnsOf } from '../shared/arena';
 import { FINISHES, NEW_AVATAR, packLook, readLook, sideLook, type Look } from '../shared/avatar';
@@ -169,6 +172,8 @@ const tmp = new V3();
 const tmp2 = new V3();
 const tmp3 = new V3();
 
+/** as in play.css, .sqm */
+const MATE = ['#74d392', '#63cbd8', '#c9a2ff'];
 export class BrGame {
   private o: BrGameOptions;
   world: World;
@@ -267,8 +272,15 @@ export class BrGame {
   mapImg: HTMLCanvasElement;
   private mini: HTMLCanvasElement | null = null;
   private big: HTMLCanvasElement | null = null;
-  private marker: { x: number; z: number } | null = null;
-  private mapZoom = 1;
+  /** what the next marker put on the map says */
+  pinKind: PinKind = 0;
+  /** markers that stay, one for everybody on the team */
+  private pins = new Map<number, { x: number; y: number; z: number; e: PinKind }>();
+  private photo!: IslandMap;
+  readonly chart = new MapView();
+  private bigFull = false;
+  private bigDrag = false;
+  private pie!: PingPie;
   private autoT = 0;
   private off: Array<() => void> = [];
   private hitStop = 0;
@@ -324,7 +336,15 @@ export class BrGame {
     this.scene.add(this.cars.group);
     adopt(this.nadeMat);
     this.scene.add(this.storm.mesh);
-    this.mapImg = drawMapImage(this.world, Q.tier === 'low' || Q.tier === 'medium' ? 1024 : 1536);
+    this.photo = new IslandMap(Q.tier === 'low' ? 12 : Q.tier === 'medium' ? 24 : 40);
+    this.mapImg = document.createElement('canvas');
+    this.mapImg.width = this.mapImg.height = 1024;
+    void islandPhoto().then((i) => {
+      const g = this.mapImg.getContext('2d')!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(i, 0, 0, 1024, 1024);
+    }, () => {});
+    this.pie = new PingPie(o.container, { send: (k) => this.ping(k), can: () => this.mode !== MODE.dead && this.mode !== MODE.wait && !this.uiOpen, tick: () => mixer.click() });
     this.resize();
     this.fpp = o.view === 'fpp';
     this.bind();
@@ -846,8 +866,16 @@ export class BrGame {
         break;
       }
       case 'pg':
-        this.pings = this.pings.filter((q) => q.a !== e.a || q.e !== e.e);
-        this.pings.push({ a: e.a, x: e.x, y: e.y, z: e.z, e: e.e, until: this.time + (e.e ? 9 : 22) });
+        if (e.pin === 2) {
+          this.pins.delete(e.a);
+          break;
+        }
+        if (e.pin) this.pins.set(e.a, { x: e.x, y: e.y, z: e.z, e: e.e });
+        else {
+          this.pings = this.pings.filter((q) => q.a !== e.a || (q.e === 1) !== (e.e === 1));
+          this.pings.push({ a: e.a, x: e.x, y: e.y, z: e.z, e: e.e, until: this.time + (e.e === 1 ? 9 : 22) });
+        }
+        if (e.a !== you && e.e !== 1) this.o.cb.toast(`${this.name(e.a)}: ${PINS[e.e]?.name ?? ''}`);
         mixer.click();
         break;
       case 'say':
@@ -1114,7 +1142,7 @@ export class BrGame {
       }
       if (e.button === 1) {
         e.preventDefault();
-        this.ping();
+        this.pie.press();
       }
       if (this.arm) {
         // second thoughts: the pin goes back in
@@ -1125,10 +1153,12 @@ export class BrGame {
     });
     on(window, 'mouseup', (e: MouseEvent) => {
       if (e.button === 0) this.trigger = false;
+      if (e.button === 1) this.pie.release();
       if (e.button === 2 && !this.o.settings.toggleAds) this.setAds(false);
     });
     on(el, 'contextmenu', (e: Event) => e.preventDefault());
     on(document, 'mousemove', (e: MouseEvent) => {
+      if (this.pie.open) return this.pie.move(e.movementX, e.movementY);
       if (!this.uiOpen && (this.mouse.locked || this.mouse.loose)) this.mouse.move(e);
     });
     on(document.documentElement, 'mouseleave', (e: MouseEvent) => this.mouse.loose && this.mouse.lean(e.clientX, e.clientY));
@@ -1157,6 +1187,7 @@ export class BrGame {
       const down = this.keys[c];
       this.keys[c] = false;
       if (c === 'KeyY') this.talk(false);
+      if (c === 'KeyN') this.pie.release();
       if (c === 'KeyG' && down) this.throwNade();
     });
     on(document, 'visibilitychange', () => this.audio.mute(document.hidden));
@@ -1169,6 +1200,7 @@ export class BrGame {
       this.keys = {};
       this.trigger = false;
       this.arm = null;
+      this.pie.cancel();
       this.talk(false);
     });
   }
@@ -1255,9 +1287,9 @@ export class BrGame {
       case 'KeyL': this.use('tape'); break;
       case 'KeyV': this.toggleView(); break;
       case 'Equal': this.sprintLock = !this.sprintLock; break;
-      case 'Delete': this.marker = null; break;
+      case 'Delete': this.dropPin(); break;
       case 'KeyB': this.fireMode(); break;
-      case 'KeyN': this.ping(); break;
+      case 'KeyN': this.pie.press(); break;
       case 'Digit7':
       case 'Digit8':
       case 'Digit9':
@@ -1512,10 +1544,34 @@ export class BrGame {
     this.audio.voice('jump', this.woman(this.init?.you ?? -1), 0, null);
     this.selfOp.play('throw', 0.75);
   }
-  setMarker(x: number, z: number) {
-    this.marker = { x, z };
-    // the squad sees it too, and bot mates walk there
-    if ([...this.roster].some(([idx, r]) => idx !== this.init?.you && r.team === this.myTeam())) this.act({ t: 'ping', x, y: Math.max(0, this.world.heightAt(x, z)) + 1, z, e: 0 });
+  /** A marker everybody on the team sees, on the map and in the world, until it is moved or taken away. */
+  setMarker(x: number, z: number, e: PinKind = this.pinKind) {
+    this.act({ t: 'ping', x, y: this.world.groundAt(x, z, 400, 0.05), z, e, pin: 1 });
+  }
+  dropPin() {
+    const p = this.pins.get(this.init?.you ?? -1);
+    if (p) this.act({ t: 'ping', x: p.x, y: p.y, z: p.z, e: p.e, pin: 2 });
+  }
+  /** The hold-and-pick ring, from a button on the screen. */
+  pingDown() {
+    this.pie.press();
+  }
+  pingMove(dx: number, dy: number) {
+    this.pie.move(dx, dy);
+  }
+  pingUp() {
+    this.pie.release();
+  }
+  /** Everybody on the team has a colour: the same on the list, the map and in the world. */
+  private hue(idx: number): string {
+    if (idx === this.init?.you) return '#ffffff';
+    let n = 0;
+    for (const [i, r] of this.roster) {
+      if (r.team !== this.myTeam() || i === this.init?.you) continue;
+      if (i === idx) return MATE[n % MATE.length];
+      n++;
+    }
+    return MATE[0];
   }
   applySettings(s: ControlSettings) {
     this.o.settings = s;
@@ -1607,16 +1663,20 @@ export class BrGame {
     this.town?.update(dt, this.time, this.snap?.zm ?? null, this.fx, (k, x, y, z) => this.audio.handle('fire', 0, x, y, z));
     const f = this.cam.getWorldDirection(tmp);
     mixer.listener(this.cam.position, f, { x: 0, y: 1, z: 0 });
-    this.gpu.begin();
-    this.post.render(dt);
-    this.gpu.end();
-    this.adapt(dt);
-    this.pace(dt);
+    if (this.big) this.drawBig(dt);
+    // nothing of the world shows behind the full map: a rest for the graphics card, and every frame of it for the map
+    if (!this.big || !this.bigFull) {
+      this.gpu.begin();
+      this.post.render(dt);
+      this.gpu.end();
+      this.adapt(dt);
+      this.pace(dt);
+    }
     this.hudT -= dt;
     if (this.hudT <= 0) {
       this.hudT = 0.1;
       this.pushHud();
-      if (this.big || Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02 || this.time - this.lastMiniT >= 0.4) {
+      if (Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02 || this.time - this.lastMiniT >= 0.4) {
         this.lastMiniX = this.M.x;
         this.lastMiniZ = this.M.z;
         this.lastMiniYaw = this.yaw;
@@ -2838,7 +2898,7 @@ export class BrGame {
     if (m === 'denied') this.o.cb.toast('ไมค์ถูกปิดอยู่ อนุญาตไมโครโฟนในเบราว์เซอร์ก่อน');
     else if (m === 'none') this.o.cb.toast('ไม่พบไมโครโฟนในเครื่องนี้');
   }
-  private pings: Array<{ a: number; x: number; y: number; z: number; e: 0 | 1; until: number; say?: string }> = [];
+  private pings: Array<{ a: number; x: number; y: number; z: number; e: PinKind; until: number; say?: string; pin?: boolean }> = [];
   /** Goals of the stage as labels in the world: what is still to do, and how far along it is. */
   private goals(): typeof this.pings {
     const zm = this.snap?.zm;
@@ -2853,9 +2913,9 @@ export class BrGame {
     }
     return out;
   }
-  private pingEls: HTMLDivElement[] = [];
+  private pingEls: Array<{ d: HTMLDivElement; t: Text; k: string }> = [];
   /** Points at whatever is under the crosshair; an enemy near the line is reported as such. */
-  ping() {
+  ping(kind?: PinKind) {
     if (this.mode === MODE.dead || this.mode === MODE.wait) return;
     const c = this.cam;
     const d = c.getWorldDirection(new THREE.Vector3());
@@ -2863,9 +2923,9 @@ export class BrGame {
     const o = c.position.clone().addScaledVector(d, skip);
     const h = this.world.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 900);
     let t = h ? h.t : 900;
-    let e: 0 | 1 = 0;
+    let e: PinKind = kind ?? 0;
     const team = this.myTeam();
-    for (const r of this.remotes.values()) {
+    if (kind === undefined || kind === 1) for (const r of this.remotes.values()) {
       if (!r.cur || r.cur.mode === MODE.dead || this.gone.has(r.idx) || this.roster.get(r.idx)?.team === team || this.time - r.seen > 1) continue;
       tmp.set(r.cur.x - o.x, r.cur.y + 1 - o.y, r.cur.z - o.z);
       const k = tmp.dot(d);
@@ -2883,41 +2943,68 @@ export class BrGame {
   }
   private drawPings() {
     this.pings = this.pings.filter((q) => q.until > this.time);
+    const you = this.init?.you ?? -1;
+    const mine = this.pins.get(you);
+    // reached: the marker has done its work
+    if (mine && this.mode === MODE.ground && Math.hypot(mine.x - this.M.x, mine.z - this.M.z) < 5 && this.time > this.pinQuiet) {
+      this.pinQuiet = this.time + 1;
+      this.dropPin();
+    }
     const el = this.renderer.domElement;
-    const list = this.zom ? [...this.goals(), ...this.pings] : this.pings;
+    const list = this.zom ? [...this.goals(), ...this.pings] : [...this.pings];
+    for (const [a, q] of this.pins) if (!this.gone.has(a)) list.push({ ...q, a, until: 1e9, pin: true });
     const n = this.uiOpen ? 0 : list.length;
     while (this.pingEls.length < n) {
       const d = document.createElement('div');
       d.className = 'br-ping';
+      d.innerHTML = '<span></span><i></i>';
+      const t = document.createTextNode('');
+      d.firstChild!.appendChild(t);
       this.o.container.appendChild(d);
-      this.pingEls.push(d);
+      this.pingEls.push({ d, t, k: '' });
     }
-    this.pingEls.forEach((d, i) => {
+    const W = el.clientWidth;
+    const H = el.clientHeight;
+    this.pingEls.forEach((m, i) => {
+      const { d } = m;
       const q = i < n ? list[i] : null;
       if (!q) {
         d.style.display = 'none';
         return;
       }
-      const p = tmp.set(q.x, q.y + 0.4, q.z);
+      const p = tmp.set(q.x, q.y + 0.15, q.z);
       const dist = p.distanceTo(this.cam.position);
       p.project(this.cam);
       // off screen: stick to the border so the squad still knows the direction
-      if (p.z > 1) p.set(-p.x * 9, -0.9, 0);
-      const W = el.clientWidth;
-      const H = el.clientHeight;
+      const behind = p.z > 1;
+      if (behind) p.set(-p.x * 9, -0.9, 0);
       // the stage's heading stays readable, and no label hangs over the edge
-      const x = clamp(((p.x + 1) / 2) * W, 64, W - 64);
-      const y = clamp(((1 - p.y) / 2) * H, this.zom ? (H < 480 ? 112 : 150) : H * 0.1, H * 0.85);
+      const px = ((p.x + 1) / 2) * W;
+      const py = ((1 - p.y) / 2) * H;
+      const x = clamp(px, 64, W - 64);
+      const y = clamp(py, this.zom ? (H < 480 ? 112 : 150) : H * 0.14, H * 0.85);
+      const off = behind || Math.abs(px - x) > 1 || Math.abs(py - y) > 1;
       d.style.display = '';
-      d.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-      const label = q.say ? `${q.say} ${Math.round(dist)} ม.` : `${q.e ? 'ศัตรู' : q.a === this.init?.you ? '' : this.name(q.a)} ${Math.round(dist)} ม.`.trim();
-      {
-        const say = tr(label);
-        if (d.textContent !== say) d.textContent = say;
-      }
-      d.dataset.k = q.e ? '1' : q.say ? '2' : '';
+      d.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      // through the sights a label in the middle steps back
+      d.style.opacity = this.ads > 0.4 && Math.hypot(x - W / 2, y - H / 2) < 90 ? '0.35' : '';
+      const who = q.a === you || q.a < 0 ? '' : this.name(q.a);
+      const label = q.say ? `${q.say} ${Math.round(dist)} ม.` : `${q.e === 1 ? 'ศัตรู' : who} ${Math.round(dist)} ม.`.trim();
+      const say = tr(label);
+      if (m.t.data !== say) m.t.data = say;
+      const k = `${q.say ? `g${q.e}` : `p${q.e}`}${off ? 'o' : ''}${q.a}`;
+      if (k === m.k) return;
+      m.k = k;
+      d.dataset.k = q.say ? (q.e ? '1' : '2') : q.e === 1 ? '1' : '';
+      d.dataset.off = off ? '1' : '';
+      const i2 = d.lastElementChild as HTMLElement;
+      d.classList.toggle('pin', !q.say);
+      i2.innerHTML = q.say ? '' : pinSvg(q.e);
+      d.style.setProperty('--ring', q.a < 0 ? '' : this.hue(q.a));
+      d.style.setProperty('--c', PINS[q.e].hue);
     });
   }
+  private pinQuiet = 0;
   /** Floating name tags over squad mates, visible through walls. */
   private drawTags() {
     const t = this.myTeam();
@@ -2983,32 +3070,53 @@ export class BrGame {
   setMini(c: HTMLCanvasElement | null) {
     this.mini = c;
   }
-  setBig(c: HTMLCanvasElement | null) {
+  /** `full`: the map covers the whole screen. */
+  setBig(c: HTMLCanvasElement | null, full = false) {
     this.big = c;
+    this.bigFull = full;
   }
-  zoomMap(z: number) {
-    this.mapZoom = clamp(z, 1, 4);
+  /** A drag on the big map, in CSS pixels. */
+  mapDrag(dx: number, dy: number, dt: number) {
+    this.bigDrag = true;
+    this.chart.pan(dx, dy, dt);
   }
-  /** Canvas pixel -> world position on the full map. */
-  mapToWorld(px: number, py: number, size: number): [number, number] {
-    const v = this.mapView();
-    return [v.x + (px / size - 0.5) * v.span, v.z + (py / size - 0.5) * v.span];
+  mapDrop() {
+    this.bigDrag = false;
   }
-  private mapView() {
-    const span = (HALF * 2) / this.mapZoom;
-    const lim = HALF - span / 2;
-    return { span, x: clamp(this.M.x, -lim, lim), z: clamp(this.M.z, -lim, lim) };
+  mapMe() {
+    this.chart.me(this.M.x, this.M.z);
+  }
+  /** Own marker under this spot of the map? Then a tap takes it away. */
+  pinAt(px: number, py: number): boolean {
+    const p = this.pins.get(this.init?.you ?? -1);
+    if (!p) return false;
+    const [x, z] = this.chart.at(px, py);
+    const k = this.chart.k;
+    return Math.abs(p.x - x) * k < 20 && (p.z - z) * k > -12 && (p.z - z) * k < 44;
   }
   private drawMini() {
     if (this.field) {
-      for (const c of [this.mini, this.big]) if (c) this.drawField(c);
+      if (this.mini) this.drawField(this.mini);
       return;
     }
-    if (this.mini) this.drawMap(this.mini, this.M.x, this.M.z, this.snap?.ph === 'sail' ? 620 : 270, false);
-    if (this.big) {
-      const v = this.mapView();
-      this.drawMap(this.big, v.x, v.z, v.span, true);
+    if (this.mini) this.drawMap(this.mini, this.M.x, this.M.z, this.mini.width / (this.snap?.ph === 'sail' ? 620 : 270), 2, false);
+  }
+  private drawBig(dt: number) {
+    const c = this.big!;
+    if (this.field) return this.drawField(c);
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    if (!w || !h) return;
+    const u = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / (w * h)));
+    const W = Math.round(w * u);
+    const H = Math.round(h * u);
+    if (c.width !== W || c.height !== H) {
+      c.width = W;
+      c.height = H;
     }
+    this.chart.size(w, h);
+    this.chart.step(Math.min(dt, 0.05), this.M.x, this.M.z, this.bigDrag);
+    this.drawMap(c, this.chart.x, this.chart.z, this.chart.k * u, u, true);
   }
   /** The whole field at once: own side always, the other side only while seen firing. */
   private drawField(c: HTMLCanvasElement) {
@@ -3038,39 +3146,39 @@ export class BrGame {
     }
     this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#9a9a92' : '#ffd23f', 11 * u);
   }
-  private drawMap(c: HTMLCanvasElement, cx: number, cz: number, span: number, big: boolean) {
+  /** `k`: canvas pixels per metre, `u`: canvas pixels per CSS pixel. */
+  private drawMap(c: HTMLCanvasElement, cx: number, cz: number, k: number, u: number, big: boolean) {
     const g = c.getContext('2d')!;
-    const S = c.width;
-    const k = S / span;
-    const X = (x: number) => (x - cx) * k + S / 2;
-    const Z = (z: number) => (z - cz) * k + S / 2;
-    g.fillStyle = '#1a4650';
-    g.fillRect(0, 0, S, S);
-    const i = this.mapImg.width / (HALF * 2);
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(this.mapImg, (cx - span / 2 + HALF) * i, (cz - span / 2 + HALF) * i, span * i, span * i, 0, 0, S, S);
+    const W = c.width;
+    const H = c.height;
+    const S = Math.max(W, H);
+    const X = (x: number) => (x - cx) * k + W / 2;
+    const Z = (z: number) => (z - cz) * k + H / 2;
+    this.photo.photo(g, W, H, cx, cz, k, big);
     const s = this.snap;
     const live = s && s.ph !== 'lobby' ? s.z : null;
-    if (live) drawStorm(g, X, Z, live, S, this.time, big, this.M.x, this.M.z, this.storm.safeDir?.x, this.storm.safeDir?.z);
-    if (big) drawDistricts(g, X, Z, live, S, tr);
-    if (big && s?.ph === 'lobby') this.drawLandings(g, X, Z, S);
+    const flat = { X, Z, W, H, u };
+    if (big) drawGrid(g, flat);
+    if (live) drawStorm(g, X, Z, live, S, this.time, big, u, this.M.x, this.M.z, this.storm.safeDir?.x, this.storm.safeDir?.z);
+    if (big) drawDistricts(g, flat, k, live, this.world.pois, tr);
+    if (big && s?.ph === 'lobby') this.drawLandings(g, X, Z, u);
+    const inside = (x: number, y: number, m: number): [number, number] => [clamp(x, m, W - m), clamp(y, m, H - m)];
     for (const q of this.vans) {
       // a little truck under a striped awning
-      const x = clamp(X(q.x), 12, S - 12);
-      const y = clamp(Z(q.z), 12, S - 12);
-      const u = big ? 1.5 : 1.05;
+      const [x, y] = inside(X(q.x), Z(q.z), 7 * u);
+      const v = u * (big ? 1.05 : 0.6);
       g.fillStyle = '#10201c';
-      g.fillRect(x - 9 * u, y - 7 * u, 18 * u, 13 * u);
+      g.fillRect(x - 9 * v, y - 7 * v, 18 * v, 13 * v);
       for (let n = 0; n < 4; n++) {
         g.fillStyle = n % 2 ? '#f6ecd2' : '#2f9a63';
-        g.fillRect(x - 8 * u + n * 4 * u, y - 6 * u, 4 * u, 4.4 * u);
+        g.fillRect(x - 8 * v + n * 4 * v, y - 6 * v, 4 * v, 4.4 * v);
       }
       g.fillStyle = '#f0b429';
-      g.fillRect(x - 8 * u, y - 1.2 * u, 16 * u, 4.4 * u);
+      g.fillRect(x - 8 * v, y - 1.2 * v, 16 * v, 4.4 * v);
       g.fillStyle = '#10201c';
       for (const n of [-4.5, 4.5]) {
         g.beginPath();
-        g.arc(x + n * u, y + 5 * u, 2.6 * u, 0, 7);
+        g.arc(x + n * v, y + 5 * v, 2.6 * v, 0, 7);
         g.fill();
       }
     }
@@ -3080,57 +3188,53 @@ export class BrGame {
       if (q.dead || (Math.hypot(q.x - this.M.x, q.z - this.M.z) > 170 && q.id !== this.me?.veh)) continue;
       g.fillStyle = '#cfe3ff';
       g.strokeStyle = '#10202e';
-      g.lineWidth = 1.5;
+      g.lineWidth = 1.2 * u;
       g.beginPath();
-      g.arc(X(q.x), Z(q.z), big ? 5 : 4.5, 0, 7);
+      g.arc(X(q.x), Z(q.z), (big ? 4 : 2.3) * u, 0, 7);
       g.fill();
       g.stroke();
-    }
-    if (this.marker) {
-      g.fillStyle = '#ffb020';
-      g.strokeStyle = '#1b1406';
-      g.lineWidth = 2;
-      const mx = clamp(X(this.marker.x), 8, S - 8);
-      const mz = clamp(Z(this.marker.z), 12, S - 4);
-      g.beginPath();
-      g.moveTo(mx, mz);
-      g.lineTo(mx - 6, mz - 13);
-      g.lineTo(mx + 6, mz - 13);
-      g.closePath();
-      g.stroke();
-      g.fill();
-    }
-    for (const q of this.pings) {
-      const mx = clamp(X(q.x), 7, S - 7);
-      const mz = clamp(Z(q.z), 7, S - 7);
-      const r = big ? 8 : 6;
-      g.fillStyle = q.e ? '#ff5a45' : '#ffd23f';
-      g.strokeStyle = '#10140f';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(mx, mz - r);
-      g.lineTo(mx + r, mz);
-      g.lineTo(mx, mz + r);
-      g.lineTo(mx - r, mz);
-      g.closePath();
-      g.stroke();
-      g.fill();
     }
     const team = this.myTeam();
-    for (const r of this.remotes.values()) if (r.cur && this.roster.get(r.idx)?.team === team && r.cur.mode !== MODE.dead) this.arrow(g, X(r.cur.x), Z(r.cur.z), r.cur.yaw, r.cur.knock ? '#ff6b5a' : '#58d68d', big ? 9 : 7);
-    this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#e0503c' : '#ffd23f', big ? 11 : 9);
+    const you = this.init?.you ?? -1;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const r of this.remotes.values()) if (r.cur && r.idx !== you && this.roster.get(r.idx)?.team === team && r.cur.mode !== MODE.dead) {
+      const x = X(r.cur.x);
+      const y = Z(r.cur.z);
+      const col = r.cur.knock ? '#ff6b5a' : this.hue(r.idx);
+      this.arrow(g, x, y, r.cur.yaw, col, (big ? 8.5 : 3.8) * u);
+      if (big) word(g, this.name(r.idx), x, y + 17 * u, 12.5 * u, col);
+    }
+    this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#e0503c' : '#ffd23f', (big ? 10.5 : 5) * u);
+    // markers lie over everything else; on the round one they wait at the rim
+    const pin = (q: { x: number; z: number; e: PinKind }, a: number) => {
+      let x = X(q.x);
+      let y = Z(q.z);
+      if (!big) {
+        const d = Math.hypot(x - W / 2, y - H / 2);
+        const m = W / 2 - 12 * u;
+        if (d > m) {
+          x = W / 2 + ((x - W / 2) * m) / d;
+          y = H / 2 + ((y - H / 2) * m) / d;
+        }
+        y += 9 * u;
+      }
+      drawPin(g, x, y, q.e, this.hue(a), big ? u * 1.12 : u * 0.62, big ? `${a === you ? '' : `${this.name(a)} `}${Math.round(Math.hypot(q.x - this.M.x, q.z - this.M.z))} ${tr('ม.')}` : '');
+    };
+    for (const q of this.pings) pin(q, q.a);
+    for (const [a, q] of this.pins) if (!this.gone.has(a)) pin(q, a);
+    if (big) drawScale(g, k, 22 * u, H - 20 * u, u, tr('ม.'));
   }
   /** Landing places as pennants on the shore, the chosen one with its course drawn in. */
-  private drawLandings(g: CanvasRenderingContext2D, X: (v: number) => number, Z: (v: number) => number, S: number) {
-    const u = S / 1000;
+  private drawLandings(g: CanvasRenderingContext2D, X: (v: number) => number, Z: (v: number) => number, u: number) {
     this.world.landings.forEach((l, i) => {
       const on = i === this.beach;
       const x = X(l.x);
       const y = Z(l.z);
       if (on) {
-        g.strokeStyle = '#c8452f';
-        g.lineWidth = 4 * u;
-        g.setLineDash([14 * u, 9 * u]);
+        g.strokeStyle = '#ffd065';
+        g.lineWidth = 3 * u;
+        g.setLineDash([9 * u, 6 * u]);
         g.lineDashOffset = -this.time * 24;
         g.beginPath();
         g.moveTo(X(l.sx), Z(l.sz));
@@ -3138,30 +3242,25 @@ export class BrGame {
         g.stroke();
         g.setLineDash([]);
       }
-      g.strokeStyle = '#2b3a3f';
-      g.lineWidth = 2.4 * u;
+      g.strokeStyle = 'rgba(5,20,25,.85)';
+      g.lineWidth = 2 * u;
       g.beginPath();
       g.moveTo(x, y);
-      g.lineTo(x, y - 30 * u);
+      g.lineTo(x, y - 24 * u);
       g.stroke();
-      g.fillStyle = on ? '#c8452f' : '#2f6f78';
+      g.fillStyle = on ? '#ff6b4d' : '#f8efd9';
       g.beginPath();
-      g.moveTo(x, y - 30 * u);
-      g.lineTo(x + 22 * u, y - 23 * u);
-      g.lineTo(x, y - 16 * u);
+      g.moveTo(x, y - 24 * u);
+      g.lineTo(x + 17 * u, y - 18.5 * u);
+      g.lineTo(x, y - 13 * u);
       g.closePath();
       g.fill();
       g.beginPath();
       g.arc(x, y, (on ? 6 : 4) * u, 0, 7);
       g.fill();
       if (!on) return;
-      g.font = `600 ${Math.round(24 * u)}px "Field", sans-serif`;
       g.textAlign = 'center';
-      g.lineWidth = 6 * u;
-      g.strokeStyle = 'rgba(250,243,222,.95)';
-      g.strokeText(tr(l.name), x, y + 24 * u);
-      g.fillStyle = '#a5341f';
-      g.fillText(tr(l.name), x, y + 24 * u);
+      word(g, tr(l.name), x, y + 20 * u, 17 * u, '#ffd9a0', 700);
     });
   }
   private arrow(g: CanvasRenderingContext2D, x: number, y: number, yaw: number, col: string, r: number) {
@@ -3237,6 +3336,8 @@ export class BrGame {
     this.off.forEach((f) => f());
     this.mouse.dispose();
     this.voice?.dispose();
+    this.pie.dispose();
+    this.photo.dispose();
     this.o.link.dispose();
     this.remotes.forEach((r) => r.op?.dispose());
     this.selfOp.dispose();
