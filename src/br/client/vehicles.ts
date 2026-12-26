@@ -201,8 +201,8 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
   P.push(face(-0.5, 0.5, 0.46, 0.6, 0.158, [0.012, 0.013, 0.014], 0.7, 0.1));
   // tailgate, lamps; the shared taxi is open at the back
   if (type !== 1) P.push(sheet(U, range(0, 1, 4), (u, v) => [u * 0.86, lerp(0.64, shoulder(2.5), v), 2.5 + 0.012 * Math.sin(v * Math.PI)], PAINT, 0.26, 0.12));
-  if (type !== 1) P.push(box(1.3, 0.24, 0.02, T(0, 0.93, 2.522), PAINT, 0.3, 0.12, 0.004), box(0.24, 0.05, 0.03, T(0, 1.02, 2.525), BLACK, 0.5, 0.2, 0.008), box(0.42, 0.018, 0.03, T(0, 0.885, 2.53), BLACK, 0.5, 0.2, 0.006));
-  if (type !== 1) plate(P, T(0, 0.8, 2.52), 0.36, 0.135, D);
+  if (type !== 1) P.push(box(1.3, 0.26, 0.024, T(0, 0.945, 2.518), PAINT, 0.3, 0.12, 0.01), box(0.24, 0.05, 0.03, T(0, 1.02, 2.535), BLACK, 0.5, 0.2, 0.008), box(0.42, 0.018, 0.03, T(0, 0.825, 2.54), BLACK, 0.5, 0.2, 0.006));
+  if (type !== 1) plate(P, T(0, 0.745, 2.535), 0.36, 0.135, D);
   plate(P, T(0, 0.55, -2.752, 0, Math.PI, 0), 0.34, 0.125, D);
   for (const s of [-1, 1]) P.push(box(0.1, 0.32, 0.07, T(s * 0.845, 0.94, 2.485), [0.36, 0.008, 0.007], 0.1, 0.05, 0.02), box(0.085, 0.06, 0.075, T(s * 0.845, 0.835, 2.488), [0.62, 0.62, 0.60], 0.1, 0.1, 0.02), box(0.085, 0.06, 0.075, T(s * 0.845, 1.05, 2.488), [0.60, 0.20, 0.02], 0.1, 0.05, 0.02));
   if (D >= 1) for (const s of [-1, 1]) for (let i = 0; i < 9; i++) P.push(box(0.088, 0.004, 0.004, T(s * 0.845, 0.80 + i * 0.034, 2.527), [0.10, 0.006, 0.005], 0.3, 0));
@@ -244,12 +244,12 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
     const LINE: C3 = [0.004, 0.004, 0.004];
     const hoodY = (u: number, z: number) => shoulder(z) + 0.06 * (1 - u * u) + 0.014 * sm(0.62, 0.5, Math.abs(u)) + 0.0025;
     for (const s of [-1, 1]) {
-      P.push(sheet([-0.0035, 0.0035], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z) + 0.004, z], LINE, 0.9, 0, true));
+      P.push(sheet([-0.007, 0.007], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z) + 0.009, z], LINE, 0.9, 0, true));
       // wipers parked at the foot of the windscreen
       const [x0, x1] = s < 0 ? [-0.62, -0.06] : [0.05, 0.6];
       P.push(tube([[x0, 1.155, -1.075], [(x0 + x1) / 2, 1.175, -1.085], [x1, 1.165, -1.07]], 0.007, BLACK, 0.7, 0, 6));
     }
-    P.push(sheet(range(-0.88, 0.88, 14), [-0.0035, 0.0035], (u, o) => [u * topX(-2.38), hoodY(u, zF(u) + 0.14) + 0.004, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
+    P.push(sheet(range(-0.88, 0.88, 14), [-0.007, 0.007], (u, o) => [u * topX(-2.38), hoodY(u, zF(u) + 0.14) + 0.009, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
     P.push(sheet(range(-0.9, 0.9, 14), [-1.105, -1.075], (u, z) => [u * topX(z), hoodY(u, z), z], [0.012, 0.012, 0.013], 0.85, 0, true));
   }
   // door shut lines, handles, mirrors, side steps, arch trims
