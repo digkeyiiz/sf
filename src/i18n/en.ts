@@ -152,7 +152,6 @@ const LINES = `
 ม.|m
 รอด|alive
 ทีม|squads
-ขนาดทีม|Team
 กำจัด|kills
 เข้าหัว|headshots
 ล้ม|down
@@ -1112,7 +1111,7 @@ Google ยืนยันตัวตนไม่สำเร็จ ลองใ
 ฝึกกับบอท|Practice vs Bots
 คลัง & ร้านค้า|Locker & Shop
 รูปแบบการเล่น|Play mode
-ขนาดทีม|Squad size
+ขนาดทีม|Team
 คู่|Duo
 ทีม 4 คน|Squad of 4
 เติมทีม|Fill squad

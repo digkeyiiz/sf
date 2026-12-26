@@ -552,8 +552,8 @@ export class BrGame {
       m.track.push(s.t - r.age, r);
     }
     if (s.me) {
-      const lag = (this.o.link.ping + 90) / 1000;
-      this.pending = this.o.link.online ? this.pending.filter((t) => now - t < lag) : [];
+      const lag = this.o.link.online ? (this.o.link.ping + 90) / 1000 : this.o.link.lag;
+      this.pending = lag ? this.pending.filter((t) => now - t < lag) : [];
       const was = this.me;
       this.me = s.me;
       if (s.me.rl > 0 && (!was || was.rl <= 0)) {
@@ -1612,7 +1612,7 @@ export class BrGame {
       this.net.step(performance.now() / 1000);
       this.clock = this.net.now;
     } else this.clock += dt;
-    this.past = this.o.link.online ? this.net.view : this.clock - 0.07;
+    this.past = this.o.link.online ? this.net.view : this.clock - 0.07 - this.o.link.lag * 0.4;
     this.applyLook(dt);
     if (this.snap) {
       this.move(dt);

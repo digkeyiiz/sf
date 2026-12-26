@@ -1,6 +1,7 @@
 import { cleanAvatar, dayOf, freshDay, jobsOf, levelOf, NEW_AVATAR, ownedAvatar, owns, packLook, shopItem } from './br/shared/avatar';
 import { rewardOf } from './lab-rew';
 const u = new URLSearchParams(location.search);
+(window as any).__brHere = u.has('here'); // keeps the bots on the page, where the console can reach them
 (window as any).__pack = (a: any) => packLook(cleanAvatar(a));
 if (u.has('m')) Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36' });
 const fresh = (name: string, a: any): any => ({ accountId: 'SF-LAB001', name, exp: 0, sp: 500, totalKills: 0, totalHeadshots: 0, totalDeaths: 0, matchesPlayed: 0, wins: 0, clearedStages: [], ownedItems: [], createdAt: Date.now(), avatar: cleanAvatar(a ?? NEW_AVATAR), bag: [], gifts: u.has('gift') ? { santa26: 0 } : { santa26: 1 }, tok: 0, gems: 0 });

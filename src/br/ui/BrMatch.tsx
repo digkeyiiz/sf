@@ -13,7 +13,7 @@ import { MODE, type BotLevel } from '../shared/sim';
 import { BR_QUALITY, learnSlower, type BrTier } from '../client/quality';
 import { brAssets, loadTier, pickTier } from '../client/loader';
 import { BrGame, type BrHud, type BrResult, type FeedItem } from '../client/BrGame';
-import { LocalLink, NetLink } from '../client/link';
+import { LocalLink, NetLink, WorkerLink, soloSeed } from '../client/link';
 import type { WeatherId } from '../client/weather';
 import { label, usePrefs } from '../client/prefs';
 import { ui as snd, uiVolume, wakeUiSound } from '../client/uiSound';
@@ -30,7 +30,7 @@ import { Chart } from './Chart';
 import { Bag } from './Bag';
 import { Fallen, FieldSheet, ScoreBar } from './Field';
 import type { GameKind, ViewKind } from '../shared/tdm';
-import { STAGES, surveyTown } from '../shared/horde';
+import { STAGES } from '../shared/horde';
 import { PerkRow, Perks, StageBar, TownSheet } from './Zom';
 
 const HOUR: Record<WeatherId, string> = { clear: '14:20 น.', golden: '17:45 น.', mist: '06:10 น.', rain: '15:30 น.', night: '23:40 น.' };
@@ -147,11 +147,8 @@ export function BrMatch(p: BrMatchProps) {
       await tick();
       if (dead) return;
       const pr = props.current;
-      if (pr.game === 'zom' && pr.kind !== 'online') while (!surveyTown(world, 24)) {
-        await new Promise((r) => setTimeout(r));
-        if (dead) return;
-      }
-      const link = pr.kind === 'online' && pr.socket ? new NetLink(pr.socket(), pr.join ?? {}) : new LocalLink(world, pr.name, pr.level, pr.look, pr.squad ?? 1, pr.weather ?? 'any', 50, pr.game, pr.view);
+      const solo = { seed: soloSeed(pr.weather ?? 'any'), name: pr.name, level: pr.level, look: pr.look, squad: pr.squad ?? 1, size: 50, game: pr.game ?? 'br', view: pr.view ?? 'tpp' };
+      const link = pr.kind === 'online' && pr.socket ? new NetLink(pr.socket(), pr.join ?? {}) : (window as { __brHere?: boolean }).__brHere ? new LocalLink(world, solo) : new WorkerLink(world, solo);
       const g = new BrGame({
         container: el, world, assets, quality: Q, link, settings: pr.settings, look: pr.look, touch, view: pr.view ?? 'tpp', game: pr.game,
         onSlow: () => {

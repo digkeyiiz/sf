@@ -111,6 +111,13 @@ export class World {
     this.genLandings();
   }
 
+  /** A copy that came through a message has the data and none of the methods. */
+  static revive(w: World): World {
+    Object.setPrototypeOf(w, World.prototype);
+    Object.setPrototypeOf(w.noise, Noise2.prototype);
+    return w;
+  }
+
   // ------------------------------------------------------------------ terrain
   private baseHeight(x: number, z: number): number {
     return landAt(this.noise, x, z);

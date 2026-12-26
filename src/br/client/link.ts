@@ -1,9 +1,9 @@
 import type { Socket } from 'socket.io-client';
-import type { Look } from '../shared/avatar';
 import type { World } from '../shared/world';
-import { BrSim, type BotLevel, type BrAction, type BrEvent, type BrPlayer, type RosterRow, type Snapshot } from '../shared/sim';
-import { TDM, type GameKind, type ViewKind } from '../shared/tdm';
+import type { BotLevel, BrAction, BrEvent, RosterRow, Snapshot } from '../shared/sim';
+import type { GameKind, ViewKind } from '../shared/tdm';
 import type { Loot } from '../shared/items';
+import { Solo, type SoloOpt } from './solo';
 import { weatherFor, type WeatherId } from './weather';
 
 export interface BrInit { seed: number; you: number; taken: number[]; dropped: Loot[]; roster: RosterRow[]; game?: GameKind; view?: ViewKind; level?: BotLevel; room?: string; vans?: Array<[number, number, number]>; squad?: number; at?: [number, number, number, number, number] }
@@ -11,6 +11,8 @@ export interface BrLinkEvents { init(i: BrInit): void; snap(s: Snapshot): void; 
 export interface BrLink {
   online: boolean;
   ping: number;
+  /** seconds until an action shows in a snapshot, when it is not a matter of ping */
+  lag: number;
   start(cb: BrLinkEvents): void;
   input(a: number[]): void;
   act(a: BrAction): void;
@@ -21,60 +23,125 @@ export interface BrLink {
   dispose(): void;
 }
 
-/** Offline match against bots: the full simulation runs inside the tab, so there is no lag at all. */
+/** the seed decides the weather, so a chosen sky just means picking a fitting seed */
+export function soloSeed(weather: WeatherId | 'any'): number {
+  let seed = Math.floor(Math.random() * 1e9);
+  for (let i = 0; i < 400 && weather !== 'any' && weatherFor(seed).id !== weather; i++) seed = Math.floor(Math.random() * 1e9);
+  return seed;
+}
+
+/** Match against bots on the page's own thread: the way out where no worker can be started, and for looking inside a match. */
 export class LocalLink implements BrLink {
   online = false;
   ping = 0;
-  sim: BrSim;
-  me: BrPlayer;
+  lag = 0;
   private cb!: BrLinkEvents;
-  private acc = 0;
-  private n = 0;
-  constructor(private world: World, name: string, level: BotLevel, look: Look, squad = 1, weather: WeatherId | 'any' = 'any', size = 50, private game: GameKind = 'br', private view: ViewKind = 'tpp') {
-    // the seed decides the weather, so a chosen sky just means picking a fitting seed
-    let seed = Math.floor(Math.random() * 1e9);
-    for (let i = 0; i < 400 && weather !== 'any' && weatherFor(seed).id !== weather; i++) seed = Math.floor(Math.random() * 1e9);
-    this.sim = new BrSim(world, { seed, size: game === 'tdm' ? TDM.side * 2 : size, bots: true, level, lobby: 6, squad: game === 'tdm' ? 1 : squad, game });
-    this.me = this.sim.addPlayer('me', name, false, undefined, look);
-    this.me.rtt = 0;
+  private solo: Solo;
+  constructor(world: World, o: SoloOpt) {
+    this.solo = new Solo(world, o, { events: (e) => this.cb.events(e), snap: (s) => this.cb.snap(s) });
+  }
+  get sim() {
+    return this.solo.sim;
+  }
+  get me() {
+    return this.solo.me;
   }
   start(cb: BrLinkEvents) {
     this.cb = cb;
-    cb.init({ seed: this.sim.opt.seed, you: this.me.idx, taken: [], dropped: [], roster: this.sim.roster(), level: this.sim.opt.level, game: this.game, view: this.view });
+    cb.init(this.solo.init());
   }
   input(a: number[]) {
-    this.sim.input(this.me, a);
+    this.solo.input(a);
   }
   act(a: BrAction) {
-    this.sim.act(this.me, a);
-    this.flush();
+    this.solo.act(a);
   }
   ready() {
-    this.sim.countdown = Math.min(this.sim.countdown, 0.1);
-  }
-  private flush() {
-    if (!this.sim.events.length) return;
-    const e = this.sim.events;
-    this.sim.events = [];
-    this.cb.events(e.filter((v) => !('to' in v) || v.to === this.me.idx));
+    this.solo.ready();
   }
   update(dt: number) {
-    this.acc += Math.min(dt, 0.25);
-    const step = 1 / 30;
-    let ran = false;
-    while (this.acc >= step) {
-      this.acc -= step;
-      this.sim.tick(step);
-      ran = true;
-    }
-    if (ran) {
-      this.flush();
-      this.cb.snap(this.sim.snapshot(this.me, null));
-      this.n++;
-    }
+    this.solo.step(dt);
   }
   dispose() {
     this.sim.players.length = 0;
+  }
+}
+
+type FromSolo = { k: 'i'; v: BrInit } | { k: 's'; v: Snapshot } | { k: 'e'; v: BrEvent[] } | { k: 'd' };
+
+/**
+ * Match against bots with the simulation in a worker, so forty-nine bots thinking never holds up a frame. The page sends the
+ * time that went by; the answer is there one frame later.
+ */
+export class WorkerLink implements BrLink {
+  online = false;
+  ping = 0;
+  lag = 0.05;
+  private w: Worker | null = null;
+  private local: LocalLink | null = null;
+  private cb!: BrLinkEvents;
+  private begun = false;
+  private out = 0;
+  private owed = 0;
+  constructor(private world: World, private o: SoloOpt) {}
+  start(cb: BrLinkEvents) {
+    this.cb = cb;
+    try {
+      const w = (this.w = new Worker(new URL('./solo.worker.ts', import.meta.url), { type: 'module' }));
+      w.onmessage = (e: MessageEvent<FromSolo>) => {
+        const m = e.data;
+        if (!this.w) return;
+        if (m.k === 's') cb.snap(m.v);
+        else if (m.k === 'e') cb.events(m.v);
+        else if (m.k === 'd') this.out--;
+        else {
+          this.begun = true;
+          cb.init(m.v);
+        }
+      };
+      w.onerror = () => {
+        if (!this.begun) this.here();
+      };
+      w.postMessage({ k: 'go', world: this.world, opt: this.o });
+    } catch {
+      this.here();
+    }
+  }
+  /** no worker to be had: carry on here */
+  private here() {
+    this.w?.terminate();
+    this.w = null;
+    if (this.local) return;
+    this.lag = 0;
+    this.local = new LocalLink(this.world, this.o);
+    this.local.start(this.cb);
+  }
+  input(a: number[]) {
+    if (this.local) this.local.input(a);
+    else if (this.begun) this.w?.postMessage({ k: 'in', a });
+  }
+  act(a: BrAction) {
+    if (this.local) this.local.act(a);
+    else if (this.begun) this.w?.postMessage({ k: 'act', a });
+  }
+  ready() {
+    if (this.local) this.local.ready();
+    else this.w?.postMessage({ k: 'ready' });
+  }
+  update(dt: number) {
+    if (this.local) return this.local.update(dt);
+    if (!this.begun) return;
+    // a worker that cannot keep up gets the time in one piece later, not a queue of small steps
+    this.owed = Math.min(0.25, this.owed + dt);
+    if (this.out > 1) return;
+    this.out++;
+    this.w?.postMessage({ k: 't', dt: this.owed });
+    this.owed = 0;
+  }
+  dispose() {
+    this.w?.terminate();
+    this.w = null;
+    this.local?.dispose();
   }
 }
 
@@ -82,6 +149,7 @@ export class LocalLink implements BrLink {
 export class NetLink implements BrLink {
   online = true;
   ping = 0;
+  lag = 0;
   private cb: BrLinkEvents | null = null;
   private timer = 0;
   private onInit = (i: BrInit) => this.cb?.init(i);
