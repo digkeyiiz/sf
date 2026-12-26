@@ -787,7 +787,7 @@
 .wr-g button.arm-card:not(.lock):not(.tok):not(.gift):not(.vip) .arm-meta small svg { color: var(--signal); }
 .wr-g button.arm-card.vip .arm-meta small { color: #7eeeff; }
 .wr-g button.arm-card.vip .arm-meta small svg { color: #54e8ff; }
-.wr-g button.arm-card.tok:not(.lock) .arm-meta small svg, .cn .tk { color: #9bd25a; } .cn .tk { margin-left: 10px; }
+.wr-g button.arm-card.tok:not(.lock) .arm-meta small svg, .cn .tk { color: #9bd25a; } .cn .tk { display: inline; margin: 0 0 0 10px; padding: 0; background: none; }
 .wr-g button.arm-card.gift .arm-meta small { color: #ffd9d2; }
 .wr-g button.arm-card.gift .arm-meta small svg { color: #ff8c7e; }
 
