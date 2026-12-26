@@ -3215,7 +3215,7 @@ export class BrGame {
       g.arc(X(this.M.x), Z(this.M.z), (10 + t * 20) * u, 0, 7);
       g.stroke();
     }
-    this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#e0503c' : '#ffd23f', (big ? 13 : 5) * u);
+    this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#e0503c' : '#ffd23f', (big ? (this.chart.k < 0.3 ? 9 : 13) : 5) * u);
     // markers lie over everything else; on the round one they wait at the rim
     const pin = (q: { x: number; z: number; e: PinKind }, a: number) => {
       let x = X(q.x);
@@ -3233,7 +3233,7 @@ export class BrGame {
     };
     for (const q of this.pings) pin(q, q.a);
     for (const [a, q] of this.pins) if (!this.gone.has(a)) pin(q, a);
-    if (big) drawScale(g, k, 22 * u, H - 20 * u, u, tr('ม.'));
+    if (big && this.chart.k > 0.3) drawScale(g, k, 22 * u, H - 20 * u, u, tr('ม.'));
   }
   /** Landing places as pennants on the shore, the chosen one with its course drawn in. */
   private drawLandings(g: CanvasRenderingContext2D, X: (v: number) => number, Z: (v: number) => number, u: number) {

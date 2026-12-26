@@ -345,7 +345,7 @@
   .mp-x { top: 10px; width: 46px; height: 46px; } .mp-z button { width: 44px; height: 44px; }
   .mp-p { bottom: 8px; padding: 4px; } .mp-p button { min-height: 44px; padding: 0 11px; gap: 6px; font-size: 13.5px; } .mp-p .del { width: 44px; }
   .mp-h { bottom: 64px; font-size: 12.5px; }
-  .ch-m.air .mp-z { right: 8px; } .ch-m.air .mp-z button { width: 40px; height: 40px; }
+  .ch-m.air .mp-z { display: none; } /* two fingers do it */
 }
 
 /* a marker in the world: the ring is the player's colour, the point stands on the spot */

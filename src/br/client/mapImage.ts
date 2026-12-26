@@ -185,7 +185,7 @@ export function drawDistricts(g: CanvasRenderingContext2D, f: Flat, k: number, z
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const near = Math.max(0, Math.min(1, (css - 1.15) / 0.4));
-  const big = Math.min(19, 11.5 + css * 6) * u;
+  const big = Math.min(19, 6 + css * 20) * u;
   DISTRICTS.forEach((d, i) => {
     const x = X(d.x);
     const y = Z(d.z);
