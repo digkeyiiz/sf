@@ -160,10 +160,18 @@ export class PostFx {
       this.aoPass = ao;
     }
     this.aerial = new AerialEffect(cam, sun, haze, glow);
-    c.addPass(new EffectPass(cam, this.aerial));
     this.grade = new GradeEffect();
-    const fx: Effect[] = [];
-    if (Q.bloom) fx.push(new BloomEffect({ intensity: 0.42, luminanceThreshold: 1.3, luminanceSmoothing: 0.4, mipmapBlur: true, radius: 0.72 }));
+    // haze goes in the same pass as the curve: one full-size copy of the frame less. Bloom then reads the frame before
+    // the haze, so the guard against a bad pixel has to stand at its door as well.
+    const fx: Effect[] = [this.aerial];
+    if (Q.bloom) {
+      const bloom = new BloomEffect({ intensity: 0.42, luminanceThreshold: 1.3, luminanceSmoothing: 0.4, mipmapBlur: true, radius: 0.72, levels: Q.tier === 'medium' ? 6 : 8 });
+      const lum = bloom.luminancePass.fullscreenMaterial as THREE.ShaderMaterial;
+      const read = /vec4 texel\s*=\s*texture2D\(\s*inputBuffer,\s*vUv\s*\);/;
+      if (!read.test(lum.fragmentShader)) console.warn('bloom: the bright-pixel shader changed, its guard is off');
+      lum.fragmentShader = lum.fragmentShader.replace(read, (t) => `${t} if (!(texel.r >= 0.0 && texel.r < 200.0 && texel.g >= 0.0 && texel.g < 200.0 && texel.b >= 0.0 && texel.b < 200.0)) texel = vec4(0.0);`);
+      fx.push(bloom);
+    }
     fx.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), this.grade, new VignetteEffect({ darkness: 0.42, offset: 0.28 }));
     const main = new EffectPass(cam, ...fx);
     c.addPass(main);
