@@ -35,6 +35,6 @@ function Standalone() {
     saveControlSettings(s);
   };
   if (match) return <BrMatch key={match.id} kind="solo" name={match.name} level={match.level} look={match.look} squad={match.squad} weather={match.weather} game={match.game} view={match.view} settings={settings} onSettings={save} onExit={() => setMatch(null)} onAgain={() => setMatch({ ...match, id: match.id + 1 })} />;
-  return <BrStart settings={settings} onSettings={save} me={{ avatar, bag: [], coins: 0, exp: 0, wear, buy: async () => 'เล่นแบบออฟไลน์อยู่ ร้านค้าเปิดเมื่อต่อเซิร์ฟเวอร์' }} onSolo={(s) => setMatch({ ...s, id: Date.now() })} />;
+  return <BrStart settings={settings} onSettings={save} me={{ avatar, bag: [], coins: 0, exp: 0, wear, buy: async () => 'รุ่นทดลองนี้ยังไม่เปิดร้านค้า เลือกชุดที่มีอยู่ได้เลย' }} onSolo={(s) => setMatch({ ...s, id: Date.now() })} />;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Standalone /></StrictMode>);

@@ -148,6 +148,7 @@ const LINES = `
 ระวัง|Watch out
 มีรถ|Vehicle
 รวมพล|Regroup
+รุ่นทดลองนี้ยังไม่เปิดร้านค้า เลือกชุดที่มีอยู่ได้เลย|The shop is closed in this trial. Pick from what you have
 ม.|m
 รอด|alive
 ทีม|squads

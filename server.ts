@@ -326,31 +326,27 @@ async function startServer() {
     const distDir = path.resolve(__dirname, 'dist');
     app.use('/assets', packed(path.join(distDir, 'assets'), 30 * 86400));
     app.use('/assets', express.static(path.join(distDir, 'assets'), { maxAge: '30d', immutable: true }));
-    // chat apps read these tags for the preview card of an invite link
-    app.get('/', (req, res, next) => {
-      const code = String(req.query.p ?? '').toUpperCase();
-      if (!/^[A-Z0-9]{4,8}$/.test(code)) return next();
+    const esc = (t: string) => t.replace(/[&<>"'$]/g, (c) => `&#${c.charCodeAt(0)};`);
+    // Chat apps want the whole address of the preview picture. It is the address the visitor came to, or PUBLIC_URL,
+    // so a second copy of the game never names the first one.
+    const here = (req: express.Request) =>
+      esc((process.env.PUBLIC_URL || `${req.headers['x-forwarded-proto'] === 'https' || req.secure ? 'https' : 'http'}://${String(req.headers.host || '')}`).replace(/\/+$/, ''));
+    /** The page names the hashed scripts, so it has to be asked for every time: a kept copy would start the previous version. */
+    const page = (req: express.Request, res: express.Response, next: express.NextFunction, card?: { title: string; text: string }) =>
       fs.readFile(path.join(distDir, 'index.html'), 'utf8', (err, html) => {
-        if (err) return next();
-        const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-        const host = island.peek(code)?.host;
-        const title = esc(host ? `${host} ชวนคุณเข้าทีม` : 'เพื่อนชวนคุณเข้าทีม');
-        const origin = `${req.headers['x-forwarded-proto'] === 'https' || req.secure ? 'https' : 'http'}://${esc(String(req.headers.host || ''))}`;
-        res.type('html').set('Cache-Control', 'no-store').send(
-          html
-            .replace(/(<meta property="og:title" content=")[^"]*/, `$1${title}`)
-            .replace(/(<meta property="og:description" content=")[^"]*/, '$1แตะเพื่อเล่นด้วยกันบนเกาะ ไม่ต้องติดตั้ง เล่นบนเบราว์เซอร์ได้เลย')
-            .replace('<meta property="og:type"', `<meta property="og:image" content="${origin}/assets/br/cover.jpg" />\n    <meta property="og:type"`)
-        );
+        if (err) return next(err);
+        html = html.replace(/(<meta property="og:image" content=")\//, `$1${here(req)}/`);
+        if (card) html = html.replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(card.title)}`).replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(card.text)}`);
+        res.type('html').set('Cache-Control', card ? 'no-store' : 'no-cache').send(html);
       });
+    app.get(['/', '/index.html'], (req, res, next) => {
+      const code = String(req.query.p ?? '').toUpperCase();
+      if (!/^[A-Z0-9]{4,8}$/.test(code)) return page(req, res, next);
+      const host = island.peek(code)?.host;
+      page(req, res, next, { title: host ? `${host} ชวนคุณเข้าทีม` : 'เพื่อนชวนคุณเข้าทีม', text: 'แตะเพื่อเล่นด้วยกันบนเกาะ ไม่ต้องติดตั้ง เล่นบนเบราว์เซอร์ได้เลย' });
     });
-    // The page names the hashed scripts, so it has to be asked for every time: a kept copy would start the previous version.
-    const fresh = (res: express.Response) => void res.set('Cache-Control', 'no-cache');
-    app.use(express.static(distDir, { setHeaders: (res, file) => void (file.endsWith('.html') && fresh(res)) }));
-    app.get('*', (_req, res) => {
-      fresh(res);
-      res.sendFile(path.join(distDir, 'index.html'), { cacheControl: false });
-    });
+    app.use(express.static(distDir, { index: false, setHeaders: (res, file) => void (file.endsWith('.html') && res.set('Cache-Control', 'no-cache')) }));
+    app.get('*', (req, res, next) => page(req, res, next));
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="th" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0e3036" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="image" href="/assets/br/cover.jpg" fetchpriority="high" />
+    <title>Silent Isle: Survivors (SIS)</title>
+    <meta name="description" content="รุ่นทดลอง เกมเอาตัวรอดบนเกาะใต้ของไทยที่แต่งขึ้นเอง นั่งเรือเข้าฝั่ง เก็บของ หนีมรสุม เล่นกับบอทได้ทันทีบนเบราว์เซอร์" />
+    <meta property="og:title" content="Silent Isle: Survivors (SIS)" />
+    <meta property="og:description" content="รุ่นทดลอง เกมเอาตัวรอดบนเกาะใต้ของไทยที่แต่งขึ้นเอง นั่งเรือเข้าฝั่ง เก็บของ หนีมรสุม เล่นกับบอทได้ทันทีบนเบราว์เซอร์" />
+    <meta property="og:image" content="__HERE__/assets/br/cover.jpg" />
+    <meta property="og:url" content="__HERE__/" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      window.addEventListener(
+        'error',
+        function (event) {
+          var src = (event && event.filename) || '';
+          var stack = (event && event.error && event.error.stack) || '';
+          if (
+            src.indexOf('chrome-extension://') === 0 ||
+            src.indexOf('moz-extension://') === 0 ||
+            src.indexOf('safari-extension://') === 0 ||
+            (src === '' && stack.indexOf('chrome-extension://') !== -1)
+          ) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        },
+        true
+      );
+    </script>
+  </head>
+  <body class="bg-[#0e3036] text-[#F3F4F6] antialiased selection:bg-amber-500/30 selection:text-amber-200 overflow-x-hidden">
+    <div id="root"></div>
+    <script type="module" src="/src/br/standalone.tsx"></script>
+  </body>
+</html>
