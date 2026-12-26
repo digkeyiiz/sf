@@ -32,7 +32,10 @@
 .sqm.gone { opacity: 0.42; --c: #8b9a98 !important; } .sqm.gone b { text-decoration: line-through; }
 /* same corner on a computer: pale sand behind pale words */
 .hu:not(.touch) .hu-sq:not(:empty) { margin-left: -10px; padding: 7px 12px 9px 10px; border-radius: 10px; background: linear-gradient(90deg, rgb(5 22 26 / 0.46), rgb(5 22 26 / 0.3) 70%, transparent); }
-.sqm-mic { display: flex; align-items: center; gap: 7px; font-size: 15px; color: var(--signal); }
+.sqm-mic { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin-top: 3px; padding: 3px 9px; border-radius: 999px; border: 0; background: rgb(5 22 26 / 0.42); font-size: 13px; color: var(--mist); cursor: pointer; transition: color .15s, background .15s, box-shadow .15s; }
+.sqm-mic.on { color: #7ef7b8; background: rgb(16 74 52 / 0.56); }
+.sqm-mic.live { color: #fff; background: rgb(32 146 92 / 0.72); box-shadow: 0 0 12px rgb(68 230 148 / 0.45); }
+.sqm-mic kbd { font-size: 11px; padding: 0 5px; border-radius: 4px; background: rgb(255 255 255 / 0.14); color: inherit; }
 
 /* ---------- life */
 .hu-bl { width: clamp(352px, 27vw, 430px); left: 28px; bottom: 22px; }

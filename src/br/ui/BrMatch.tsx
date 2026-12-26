@@ -328,13 +328,13 @@ export function BrMatch(p: BrMatchProps) {
             <Dial h={h} say={pf.compass || pf.bare} bare={pf.bare}><canvas ref={(c) => { mini.current = c; game.current?.setMini(c); }} width={416} height={416} /></Dial>
             <div className="hu-pl">{h.place ?? ''}</div>
             <StormLine h={h} />
-            {touch && <div className="hu-sq"><Squad h={h} /></div>}
+            {touch && <div className="hu-sq"><Squad h={h} touch onMic={() => game.current?.toggleTalk()} /></div>}
           </div>
           <div className="hu-tc">{Zm ? h.phase === 'play' && <StageBar z={Zm} /> : F ? h.phase !== 'lobby' && <ScoreBar f={F} /> : <StormAlert h={h} />}{Zm && game.current?.outside && <div className="sa bad"><b>ออกนอกเมืองแล้ว</b><span>กลับเข้าไปก่อนเลือดหมด</span></div>}{coached && <Coach h={h} touch={touch} isle={survival} ui={ui} />}</div>
           <div className="hu-tr"><MatchLine h={h} feed={feed} show={pf.feed && !pf.bare} /></div>
           {pf.stats && <div className="hu-fps num">{h.fps} FPS{p.kind === 'online' ? `  ${h.ping} ms` : ''}</div>}
 
-          {!touch && h.mode !== MODE.dead && <div className="hu-bl"><div className="hu-sq"><Squad h={h} />{Zm && <PerkRow z={Zm} />}</div><Health h={h} /></div>}
+          {!touch && h.mode !== MODE.dead && <div className="hu-bl"><div className="hu-sq"><Squad h={h} onMic={() => game.current?.toggleTalk()} />{Zm && <PerkRow z={Zm} />}</div><Health h={h} /></div>}
           {!touch && h.mode !== MODE.dead && !sailing && <div className="hu-br">{h.car?.busy ? <CarPanel c={h.car} touch={false} /> : <Weapon h={h} />}</div>}
           {h.mode !== MODE.dead && !sailing && (
             <div className="hu-bc">

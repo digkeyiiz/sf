@@ -113,7 +113,7 @@ export interface BrHud {
   carNear: string | null;
   team: Array<{ idx: number; name: string; hp: number; knock: boolean; dead: boolean; dist: number; /** heard right now */ talk: boolean }>;
   /** squad voice; null when nobody could hear it */
-  mic: { state: MicState; on: boolean } | null;
+  mic: { state: MicState; on: boolean; live: boolean } | null;
   knocked: { hp: number; revive: number } | null;
   helpNear: string | null;
 }
@@ -1173,7 +1173,7 @@ export class BrGame {
       // a held pointer is let go by Esc and that opens the menu; without one the key has to do it
       if (e.code === 'Escape' && !this.uiOpen && !this.mouse.locked) return this.o.cb.ui('menu');
       const c = gameCode(e.code);
-      if (c === 'KeyY' && !e.repeat) return this.talk(true);
+      if (c === 'KeyY' && !e.repeat) return this.toggleTalk();
       if (c === 'Tab' || c === 'KeyI') return this.o.cb.ui('inv');
       if (c === 'KeyM') return this.o.cb.ui('map');
       if (this.uiOpen || !c) return;
@@ -1186,7 +1186,6 @@ export class BrGame {
       if (!c) return;
       const down = this.keys[c];
       this.keys[c] = false;
-      if (c === 'KeyY') this.talk(false);
       if (c === 'KeyN') this.pie.release();
       if (c === 'KeyG' && down) this.throwNade();
     });
@@ -1201,7 +1200,6 @@ export class BrGame {
       this.trigger = false;
       this.arm = null;
       this.pie.cancel();
-      this.talk(false);
     });
   }
   lock() {
@@ -2819,7 +2817,7 @@ export class BrGame {
       field: this.fieldHud(s), zom: this.zom ? (s.zm ?? null) : null, by: this.fell?.name ?? '',
       alt: M.y - Math.max(0, this.world.heightAt(M.x, M.z)), speed: Math.hypot(M.vx, M.vz), stance: st, swim: M.swim, fps: Math.round(this.fps), ping: this.o.link.ping, scale: this.scale, semi: !!g && this.single.has(g.spec.id),
       spectating: this.mode === MODE.dead && this.spec >= 0 && this.time - this.deadT > 3 ? this.name(this.spec) : null,
-      place: this.field ? 'สนามบังเกอร์' : this.zom ? 'เมืองมรณะ' : this.world.poiAt(M.x, M.z)?.name ?? DISTRICTS[districtAt(M.x, M.z)].name, nades: this.carried(), nade: this.chosen() ?? 0, blind: clamp(this.blind / 1.4, 0, 1), car: this.carHud(), carNear: this.carPrompt(), team: this.teamHud(), mic: this.voice && this.mates() ? { state: this.voice.mic, on: this.voice.talking } : null, knocked: m?.kn && this.mode === MODE.ground ? { hp: m.hp, revive: m.rv > 0 ? 1 - m.rv / 7 : 0 } : null, helpNear: this.me?.useItem === -2 ? null : this.fallen() ? this.name(this.fallen()!.idx) : null,
+      place: this.field ? 'สนามบังเกอร์' : this.zom ? 'เมืองมรณะ' : this.world.poiAt(M.x, M.z)?.name ?? DISTRICTS[districtAt(M.x, M.z)].name, nades: this.carried(), nade: this.chosen() ?? 0, blind: clamp(this.blind / 1.4, 0, 1), car: this.carHud(), carNear: this.carPrompt(), team: this.teamHud(), mic: this.voice && this.mates() ? { state: this.voice.mic, on: this.voice.talking, live: this.voice.active } : null, knocked: m?.kn && this.mode === MODE.ground ? { hp: m.hp, revive: m.rv > 0 ? 1 - m.rv / 7 : 0 } : null, helpNear: this.me?.useItem === -2 ? null : this.fallen() ? this.name(this.fallen()!.idx) : null,
     });
   }
   private beach = -1;
@@ -2885,7 +2883,13 @@ export class BrGame {
     for (const [idx, r] of this.roster) if (r.team === t && !r.bot && idx !== this.init?.you) n++;
     return n;
   }
-  /** Push to talk. */
+  /** Toggle squad mic on/off. */
+  toggleTalk() {
+    if (!this.voice) return;
+    if (!this.voice.talking && !this.mates()) return;
+    this.voice.toggle();
+  }
+  /** Set squad mic on or off directly. */
   talk(on: boolean) {
     if (!this.voice || (on && !this.mates())) return;
     void this.voice.talk(on);

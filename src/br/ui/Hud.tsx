@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useSyncExternalStore } from 'react';
 import type { Reward } from '../shared/rank';
 import { RankLine } from './Career';
-import { Bomb, ChevronsUp, Cloud, CloudRainWind, Crosshair, Flag, Flame, House, Mic, RotateCcw, Volume2, Zap } from 'lucide-react';
+import { Bomb, ChevronsUp, Cloud, CloudRainWind, Crosshair, Flag, Flame, House, Mic, MicOff, RotateCcw, Volume2, Zap } from 'lucide-react';
 import { GUNS, THROWN, itemName, type ItemId } from '../shared/items';
 import { MODE } from '../shared/sim';
 import type { BrHud, BrResult, FeedItem } from '../client/BrGame';
@@ -80,7 +80,7 @@ export function MatchLine({ h, feed, show }: { h: BrHud; feed: FeedItem[]; show:
   );
 }
 
-export function Squad({ h }: { h: BrHud }) {
+export function Squad({ h, touch, onMic }: { h: BrHud; touch?: boolean; onMic?: () => void }) {
   return (
     <>
       {h.team.map((m, i) => (
@@ -89,7 +89,18 @@ export function Squad({ h }: { h: BrHud }) {
           {!m.dead && <i style={css({ '--v': `${m.hp}%` })} />}
         </div>
       ))}
-      {h.mic?.on && <div className="sqm-mic"><Mic size={16} />กำลังพูดกับทีม</div>}
+      {h.mic && (
+        <button
+          type="button"
+          className={`sqm-mic ${h.mic.on ? (h.mic.live ? 'on live' : 'on') : 'off'}`}
+          onClick={onMic}
+          title="เปิด-ปิดไมค์ทีม"
+        >
+          {h.mic.on ? <Mic size={15} /> : <MicOff size={15} />}
+          <span>{h.mic.state === 'asking' ? 'กำลังขอสิทธิ์ไมค์...' : h.mic.on ? 'ไมค์เปิด' : 'ไมค์ปิด'}</span>
+          {!touch && <kbd>{label('talk')}</kbd>}
+        </button>
+      )}
     </>
   );
 }
@@ -227,7 +238,7 @@ export function Hints({ h }: { h: BrHud }) {
   const old = performance.now() - t0 > 150_000;
   const rows: Array<[BrKey[], string]> = [[['bag'], 'กระเป๋า'], [['map'], 'แผนที่'], ...(h.fpp ? [] : [[['view'], 'สลับไหล่กล้อง'] as [BrKey[], string]]), [['leanL', 'leanR'], 'เอียงตัว'], [['crouch'], 'ย่อ'], [['prone'], 'หมอบ']];
   if (h.team.length) rows.push([['ping'], 'ชี้เป้าให้ทีม']);
-  if (h.mic) rows.push([['talk'], 'กดค้างพูดกับทีม']);
+  if (h.mic) rows.push([['talk'], 'เปิด-ปิดไมค์ทีม']);
   return <div className="hint" style={{ opacity: old || h.near.length || h.ads ? 0 : 0.92 }}>{rows.map(([k, t]) => <div key={t}><span>{k.map((x) => <K key={x} k={x} />)}</span><span>{t}</span></div>)}</div>;
 }
 export function Down({ k, touch, onGiveUp }: { k: NonNullable<BrHud['knocked']>; touch: boolean; onGiveUp: () => void }) {

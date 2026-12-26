@@ -76,6 +76,7 @@ export class Voice {
   private tap: AudioWorkletNode | null = null;
   private held = false;
   private linger = 0;
+  private voiceUntil = 0;
   private st: State = { p: 0, i: 0 };
   private seq = 0;
   private from = new Map<number, { at: number; heard: number }>();
@@ -104,13 +105,22 @@ export class Voice {
   get talking() {
     return this.held && this.mic === 'live';
   }
+  /** True while the mic is open and voice activity is currently transmitting. */
+  get active() {
+    return this.talking && performance.now() < this.voiceUntil;
+  }
+  /** Toggle open-mic on/off. */
+  toggle() {
+    void this.talk(!this.held);
+  }
   /** Call from a key or a tap: the browser asks for the microphone the first time. */
   async talk(on: boolean) {
     this.held = on;
     clearTimeout(this.linger);
     if (!on) {
-      // give the microphone back soon after the last word
-      this.linger = window.setTimeout(() => this.release(), 15_000);
+      this.voiceUntil = 0;
+      // give the microphone back soon after muting so the browser indicator clears
+      this.linger = window.setTimeout(() => this.release(), 8_000);
       this.changed();
       return;
     }
@@ -127,7 +137,15 @@ export class Voice {
         URL.revokeObjectURL(url);
         this.tap = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0 });
         this.tap.port.onmessage = (e: MessageEvent<Float32Array>) => {
-          if (this.held) this.send(pack(e.data, this.st, this.seq++).buffer);
+          if (!this.held) return;
+          // Gentle RMS noise gate so open-mic stays quiet when not speaking
+          const x = e.data;
+          let sum = 0;
+          for (let i = 0; i < x.length; i += 4) sum += x[i] * x[i];
+          const rms = Math.sqrt(sum / (x.length / 4));
+          const now = performance.now();
+          if (rms > 0.011) this.voiceUntil = now + 450;
+          if (now < this.voiceUntil) this.send(pack(x, this.st, this.seq++).buffer);
         };
       }
       this.stream = s;

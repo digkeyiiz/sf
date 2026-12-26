@@ -447,6 +447,10 @@ Alt ขวา|Right Alt
 โดย {0} ด้วย {1} ระยะ {2} ม.|by {0} with {1} from {2} m
 กดค้างเพื่อพูดกับทีม|Hold to talk to the squad
 กดค้างพูดกับทีม|Hold to talk
+เปิด-ปิดไมค์ทีม|Toggle squad mic
+ไมค์เปิด|Mic on
+ไมค์ปิด|Mic off
+กำลังขอสิทธิ์ไมค์...|Requesting mic...
 พูดกับทีม|Talk to the squad
 กำลังพูดกับทีม|Talking to the squad
 กำลังพูด|Talking

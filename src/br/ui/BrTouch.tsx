@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Backpack, CarFront, ChevronUp, CornerUpLeft, CornerUpRight, LogOut, Megaphone, MapPin, Mic, OctagonMinus, Repeat, Repeat2, ChevronDown, ChevronsDown, Crosshair, Eye, HeartPulse, Map as MapIcon, RotateCw, Settings2 } from 'lucide-react';
+import { ArrowUp, Backpack, CarFront, ChevronUp, CornerUpLeft, CornerUpRight, LogOut, Megaphone, MapPin, Mic, MicOff, OctagonMinus, Repeat, Repeat2, ChevronDown, ChevronsDown, Crosshair, Eye, HeartPulse, Map as MapIcon, RotateCw, Settings2 } from 'lucide-react';
 import type { BrGame, BrHud } from '../client/BrGame';
 import { MODE } from '../shared/sim';
 import { THROWN, itemName, type GunId, type ItemId } from '../shared/items';
@@ -152,7 +152,7 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
           {!h.fpp && <Btn label="สลับไหล่กล้อง" k={0.72} onDown={() => game.toggleView()} style={{ right: safeR, top: 50 }}><Repeat2 className="w-4 h-4" /></Btn>}
           {h.team.length > 0 && <Btn label="ชี้เป้า" k={0.72} onDown={() => game.pingDown()} onMove={(x, y) => game.pingMove(x, y)} onUp={() => game.pingUp()} style={{ right: `calc(${safeR} + ${S * 0.84}px)`, top: 50 }}><MapPin className="w-4 h-4" /></Btn>}
           {h.team.length > 0 && <Btn label="ตามมา" k={0.72} onDown={() => game.say(0)} style={{ right: `calc(${safeR} + ${S * 1.68}px)`, top: 50 }}><Megaphone className="w-4 h-4" /></Btn>}
-          {h.mic && <Btn label="พูดกับทีม" k={0.72} on={h.mic.on} onDown={() => game.talk(true)} onUp={() => game.talk(false)} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 2.52 : 0.84)}px)`, top: 50 }}><Mic className="w-4 h-4" /></Btn>}
+          {h.mic && <Btn label="เปิด-ปิดไมค์ทีม" k={0.72} on={h.mic.on} onDown={() => game.toggleTalk()} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 2.52 : 0.84)}px)`, top: 50 }}>{h.mic.on ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4 opacity-75" />}</Btn>}
           <div className="tb-r">
             {h.guns.map((g, i) => g && (
               <button key={i} type="button" onPointerDown={() => game.slot(i)} className={`tb-g ${h.cur === i ? 'on' : ''}`}>
