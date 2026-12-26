@@ -1,8 +1,8 @@
 /** Thai source text | English. `{0}` stands for a value, a trailing `*` matches the rest of a long sentence. */
 const LINES = `
-แดดบ่าย|Clear afternoon
+แดดบ่าย|Clear
 แดดเย็น|Golden hour
-หมอกเช้า|Morning mist
+หมอกเช้า|Mist
 ฝนตก|Rain
 ปืนกลมือ|Submachine gun
 ลูกซอง|Shotgun
@@ -152,6 +152,7 @@ const LINES = `
 ม.|m
 รอด|alive
 ทีม|squads
+ขนาดทีม|Team
 กำจัด|kills
 เข้าหัว|headshots
 ล้ม|down
@@ -1099,7 +1100,7 @@ Google ยืนยันตัวตนไม่สำเร็จ ลองใ
 ผู้เล่น|Player
 ปานกลาง|Normal
 สุ่มอากาศ|Random weather
-ยามเย็น|Golden hour
+ยามเย็น|Sunset
 พายุฝน|Storm rain
 เอาตัวรอดเป็นคนสุดท้าย เพื่อขึ้นเรือเที่ยวสุดท้าย|Survive as the last one standing to board the final ferry
 เดธแมตช์ {0} ต่อ {1} ในสนามบังเกอร์ เกิดใหม่ได้ตลอด|{0}v{1} deathmatch in the bunker field with instant respawns

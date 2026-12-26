@@ -174,8 +174,8 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
               </div>
               <div className="tt">
                 {!me.name && mode === 'bots' && <Option name="ชื่อในเกม"><input id="solo-name" className="fld" aria-label="ชื่อในเกม" value={name} maxLength={18} style={{ textAlign: 'center' }} onChange={(e) => (setName(e.target.value), keep('name', e.target.value))} /></Option>}
-                <Choice name="โหมด" list={modes} value={mode} onChange={(v) => (setModeS(v), keep('mode', v))} />
-                {free && mode !== 'friends' && <Choice name="ทีม" list={[[1, 'เดี่ยว'], [2, 'คู่'], [4, '4 คน']]} value={squad} onChange={(v) => (setSquadS(v), keep('squad', v))} />}
+                {modes.length > 1 && <Choice name="โหมด" list={modes} value={mode} onChange={(v) => (setModeS(v), keep('mode', v))} />}
+                {free && mode !== 'friends' && <Choice name="ขนาดทีม" list={[[1, 'เดี่ยว'], [2, 'คู่'], [4, '4 คน']]} value={squad} onChange={(v) => (setSquadS(v), keep('squad', v))} />}
                 {free && mode === 'online' && squad > 1 && <Choice name="เติมทีม" list={[[1, 'เติมครบ'], [0, 'เท่าที่มี']]} value={fill ? 1 : 0} onChange={(v) => (setFill(!!v), keep('fill', !!v))} />}
                 <Choice name="มุมมอง" list={VIEWS} value={view} onChange={(v) => (setViewS(v), keep('view', v))} />
                 {mode === 'bots' && <Choice name={zom ? 'ระดับ' : 'บอท'} list={LEVELS} value={level} onChange={(v) => (setLevelS(v), keep('level', v))} />}
