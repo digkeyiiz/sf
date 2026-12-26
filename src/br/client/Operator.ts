@@ -306,6 +306,47 @@ export class Operator {
       m.castShadow = true;
     }
     this.setLod(0);
+    this.thrift();
+  }
+
+  /** the skeleton's world matrices are current: every turn of a bone below refreshes what hangs from it */
+  private fresh = false;
+  /** a pose is being worked out: fingers wait for the end of it */
+  private busy = false;
+  /** posed since the scene last took the matrices over */
+  private posed = true;
+  /**
+   * Fifty skeletons of seventy joints: three.js would work out each joint again for the scene on every frame, and all
+   * of its parents again whenever anybody asks where a hand is. Both are skipped while the answer cannot have changed.
+   */
+  private thrift() {
+    const up = THREE.Object3D.prototype.updateWorldMatrix;
+    const down = THREE.Object3D.prototype.updateMatrixWorld;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const op = this;
+    const lazy = function (this: THREE.Object3D, parents: boolean, children: boolean) {
+      if (!op.fresh || children) up.call(this, parents, children);
+    };
+    for (const o of [this.root, this.pivot, this.model, ...Object.values(this.B)]) o.updateWorldMatrix = lazy;
+    for (let o = this.B.Hips.parent; o && o !== this.model; o = o.parent) o.updateWorldMatrix = lazy;
+    for (const sd of ['LeftHand', 'RightHand']) {
+      const h = this.B[sd];
+      h.updateMatrixWorld = (force) => {
+        if (!op.busy) return down.call(h, force);
+        h.updateMatrix();
+        h.matrixWorld.multiplyMatrices(h.parent!.matrixWorld, h.matrix);
+      };
+    }
+    const at = new THREE.Matrix4();
+    this.root.updateMatrixWorld = (force) => {
+      if (force) return down.call(this.root, true);
+      if (!this.root.visible) return;
+      this.root.updateMatrix();
+      if (!this.posed && at.equals(this.root.matrix)) return;
+      this.posed = false;
+      at.copy(this.root.matrix);
+      down.call(this.root, true);
+    };
   }
 
   private measureAxes() {
@@ -505,6 +546,7 @@ export class Operator {
   setLod(l: number) {
     if (l === this.lod) return;
     this.lod = l;
+    this.posed = true;
     if (this.dress) this.dress.mesh.geometry = this.dress.geo[Math.min(2, l)];
     if (this.gunId) this.gun.geometry = this.gunGeo(this.gunId);
     if (this.auraFx) this.auraFx.group.visible = !!this.gunId && this.auraIdx > 0 && l < 2;
@@ -543,6 +585,12 @@ export class Operator {
     this.push.set(x, y, z);
   }
   update(s: OperatorState, dt: number, near: boolean, close = true) {
+    this.busy = true;
+    this.pose(s, dt, near, close);
+    this.busy = this.fresh = false;
+    this.posed = true;
+  }
+  private pose(s: OperatorState, dt: number, near: boolean, close: boolean) {
     if (this.auraIdx > 0) tickAuraTime();
     if (s.mode === 5 && this.K.ground && close && !this.first && (this.rag || !this.dead)) {
       this.setGun(null);
@@ -805,6 +853,7 @@ export class Operator {
     this.pivot.position.set(0, boots * this.prone + 0.10 * proneTilt - 0.06 * proneMid * (1 - this.crouch) + 0.12 * this.dead + SWIM_Y * this.swim, 0.9 * proneTilt + 0.14 * proneMid + 0.8 * this.dead);
     this.model.rotation.y = FLIP + legs * (1 - this.prone);
     this.root.updateMatrixWorld(true);
+    this.fresh = true;
     this.first = false;
     if (isDead) {
       this.gearUp(s);

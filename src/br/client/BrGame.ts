@@ -2235,7 +2235,8 @@ export class BrGame {
       // a small dead band, so nobody flickers between two meshes at the border
       if (lod !== m.lod && (lod > m.lod ? dz > this.lodNear * (lod === 2 ? 3.2 : 1.07) : true)) m.op.setLod((m.lod = lod));
       const stride = dz > 200 || !seen ? 4 : dz > 95 ? 3 : dz > 42 ? 2 : 1;
-      if ((this.seqF + m.idx) % stride && !m.op.first) {
+      // behind the camera and too far to be heard: nobody can tell whether they move their legs
+      if (((this.seqF + m.idx) % stride || (!seen && d > 64 && r.mode !== MODE.dead)) && !m.op.first) {
         m.op.root.position.set(r.x, r.y, r.z);
         if (r.veh < 0) m.op.root.rotation.y = r.yaw;
         continue;
