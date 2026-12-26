@@ -732,6 +732,15 @@ export class WorldView {
         off[(j * n + i) * 2] = (i + R()) / n;
         off[(j * n + i) * 2 + 1] = (j + R()) / n;
       }
+      // in no order, so drawing fewer thins the whole meadow evenly
+      for (let i = n * n - 1; i > 0; i--) {
+        const j = Math.floor(R() * (i + 1));
+        for (const c of [0, 1]) {
+          const t = off[i * 2 + c];
+          off[i * 2 + c] = off[j * 2 + c];
+          off[j * 2 + c] = t;
+        }
+      }
       g.setAttribute('iOff', new THREE.InstancedBufferAttribute(off, 2));
       g.instanceCount = n * n;
       const m = new THREE.Mesh(g, grassMaterial(this.A, this.U, this.csm, { value: size }, far ? 1 : 0));
@@ -767,7 +776,12 @@ export class WorldView {
     this.view.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const at = this.terrain.position;
     for (const p of this.patches) p.m.visible = this.view.intersectsBox(B3.copy(p.box).translate(at));
-    this.grass.forEach((g, i) => (g.visible = !aerial && !(i > 0 && this.relief > 1)));
+    this.grass.forEach((g, i) => {
+      g.visible = !aerial;
+      const geo = g.geometry as THREE.InstancedBufferGeometry;
+      const all = geo.getAttribute('iOff').count;
+      geo.instanceCount = this.relief > 1 ? Math.round(all * (i ? 0.45 : 0.7)) : all; // thinner on a struggling machine, never a bare hillside
+    });
     for (const c of this.chunks) {
       const d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z, (c.y - cam.position.y) * 0.8) - c.r;
       if (c.main) {
