@@ -62,8 +62,9 @@ export function forEachQuad(world: World, cb: (q: Quad) => void) {
           if (p.f && !(p.f & (1 << (ax * 2 + (s < 0 ? 1 : 0))))) return;
           // u,v spans in metres, subdivided so baked occlusion has some resolution
           const [u0, u1, v0, v1] = ax === 0 ? [z0, z1, y0, y1] : ax === 1 ? [x0, x1, z0, z1] : [x0, x1, y0, y1];
-          const nu = q.detail ? 1 : Math.max(1, Math.round((u1 - u0) / CELL));
-          const nv = q.detail ? 1 : Math.max(1, Math.round((v1 - v0) / CELL));
+          const fine = !!p.f && p.f > 63;
+          const nu = q.detail && !fine ? 1 : Math.max(1, Math.round((u1 - u0) / CELL));
+          const nv = q.detail && !fine ? 1 : Math.max(1, Math.round((v1 - v0) / CELL));
           for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
             const a0 = u0 + ((u1 - u0) * i) / nu;
             const a1 = u0 + ((u1 - u0) * (i + 1)) / nu;

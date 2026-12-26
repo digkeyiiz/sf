@@ -14,7 +14,7 @@ export interface Part {
   x2?: number; y2?: number; z2?: number;
   /** kind 5: four corners, their normals and their texture places, counter-clockwise seen from outside */
   at?: number[]; nr?: number[]; uv?: number[];
-  /** box: only these faces are drawn (bits +x -x +y -y +z -z); left out: all */
+  /** box: only these faces are drawn (bits +x -x +y -y +z -z); left out: all. 64: cut up small enough for baked shade */
   f?: number;
 }
 
@@ -109,6 +109,24 @@ class B {
       this.box(x, y - 0.13, z + sz * (hd + 0.05), w - 0.04, 0.1, 0.11, MAT.metal, 0xa9b0b2, 0);
     }
   }
+  /** Plaster and paint on the room side of a wall built of something else. `at`: the wall's inner face, side: the way it looks. */
+  skin(axis: 'x' | 'z', at: number, from: number, to: number, y: number, h: number, side: 1 | -1, t: number, openings: Array<[number, number, number, number, number?]> = []) {
+    const f = 64 | (1 << ((axis === 'x' ? 4 : 0) + (side > 0 ? 0 : 1)));
+    const put = (a: number, b: number, y0: number, y1: number) => {
+      if (b - a < 0.02 || y1 - y0 < 0.02) return;
+      const [u, v] = [(a + b) / 2, at + side * 0.004];
+      if (axis === 'x') this.parts.push({ k: 0, x: u, y: y + y0, z: v, w: b - a, h: y1 - y0, d: 0.008, m: MAT.plaster, t, c: 0, f });
+      else this.parts.push({ k: 0, x: v, y: y + y0, z: u, w: 0.008, h: y1 - y0, d: b - a, m: MAT.plaster, t, c: 0, f });
+    };
+    let cur = from;
+    for (const [c, w, s0, s1] of openings.slice().sort((p, q) => p[0] - q[0])) {
+      put(cur, c - w / 2, 0, h);
+      put(c - w / 2, c + w / 2, 0, s0);
+      put(c - w / 2, c + w / 2, s1, h);
+      cur = c + w / 2;
+    }
+    put(cur, to, 0, h);
+  }
   /** Something stuffed and soft: pillow, cushion, rolled quilt. */
   soft(x: number, y: number, z: number, w: number, h: number, d: number, t: number) {
     this.parts.push({ k: 4, x, y, z, w, h, d, m: MAT.plaster, t, c: 0 });
@@ -184,7 +202,7 @@ class B {
       put(b - 0.02, b + f, s0, s1 - s0);
       put(a - f, b + f, s1, f);
       if (s0 > 0.1) {
-        put(a - 0.1, b + 0.1, s0 - f, f, th + 0.2);
+        put(a - 0.1, b + 0.1, s0 - f + 0.012, f, th + 0.2);
         put(c - 0.02, c + 0.02, s0, s1 - s0, 0.05);
       }
     }
@@ -324,6 +342,21 @@ function furniture(b: B, r: Rng, x: number, y: number, z: number, kind: number) 
   if (kind === 0) {
     b.box(x, y + 0.72, z, 1.5, 0.06, 0.85, MAT.wood, wood);
     for (const sx of [-0.66, 0.66]) for (const sz of [-0.34, 0.34]) b.box(x + sx, y, z + sz, 0.07, 0.72, 0.07, MAT.wood, wood, 0);
+    for (const q of [-0.36, 0.36]) b.box(x, y + 0.62, z + q, 1.3, 0.09, 0.03, MAT.wood, 0x8f6f48, 0);
+    // two chairs, one pulled out, and what was left on the table
+    for (const [cx, cz, s] of [[-0.3, 0.66, 1], [0.36, -0.5, -1]] as const) {
+      b.box(x + cx, y + 0.43, z + cz, 0.42, 0.04, 0.42, MAT.wood, 0x8b6b47, 0);
+      for (const a of [-0.18, 0.18]) {
+        b.box(x + cx + a, y, z + cz - s * 0.18, 0.045, 0.43, 0.045, MAT.wood, 0x6f5334, 0);
+        b.box(x + cx + a, y, z + cz + s * 0.19, 0.045, 0.92, 0.045, MAT.wood, 0x6f5334, 0);
+      }
+      for (const h of [0.6, 0.8]) b.box(x + cx, y + h, z + cz + s * 0.19, 0.34, 0.08, 0.025, MAT.wood, 0x8b6b47, 0);
+    }
+    b.cyl(x - 0.42, y + 0.78, z - 0.12, 0.13, 0.13, MAT.metal, 0xaeb6b8, 0);
+    b.cyl(x - 0.42, y + 0.91, z - 0.12, 0.03, 0.03, MAT.metal, 0x2b2f32, 0);
+    b.cyl(x + 0.1, y + 0.78, z + 0.12, 0.11, 0.018, MAT.metal, 0xe8e6de, 0);
+    b.cyl(x + 0.34, y + 0.78, z - 0.06, 0.035, 0.24, MAT.metal, 0x3b6f4d, 0);
+    b.box(x + 0.52, y + 0.78, z + 0.2, 0.24, 0.02, 0.32, MAT.plaster, 0xd9d2bf, 0);
   } else if (kind === 1) {
     b.box(x, y + 0.14, z, 1.35, 0.3, 2.0, MAT.wood, 0x8b6b47);
     const t = pick(r, [0xbfc9d6, 0xd8c3b3, 0x8fa38c]);
@@ -450,6 +483,13 @@ function house(r: Rng, two: boolean): Prefab {
   b.windows('x', -hd + th / 2, P, th, -1, rear, shut, cloth);
   b.windows('z', -hw + th / 2, P, th, -1, [[0, 1.4, 0.95, 2.2]], shut, cloth);
   b.windows('z', hw - th / 2, P, th, 1, [[hd * 0.35, 1.4, 0.95, 2.2]], shut, cloth);
+  if (brickBase) {
+    const paint = [0xe3dcc6, 0xcfd9cf, 0xd9cdb6, 0xc6d3d6][(roof >> 2) % 4];
+    b.skin('x', hd - th, -hw + th, hw - th, P, H, -1, paint, front);
+    b.skin('x', -hd + th, -hw + th, hw - th, P, H, 1, paint, rear);
+    b.skin('z', -hw + th, -hd + th, hd - th, P, H, 1, paint, [[0, 1.4, 0.95, 2.2]]);
+    b.skin('z', hw - th, -hd + th, hd - th, P, H, -1, paint, [[hd * 0.35, 1.4, 0.95, 2.2]]);
+  }
   // skirting along the inner faces
   b.dado('x', hd - th, -hw + th, hw - th, P, -1, 0x7d6a52, front, 0.11);
   b.dado('x', -hd + th, -hw + th, hw - th, P, 1, 0x7d6a52, rear, 0.11);

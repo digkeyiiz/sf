@@ -59,9 +59,9 @@ def plaster():
     sweep = noise(1, 1.7, ax=.35, ay=1, lo=5, hi=120) * step(-.6, .6, noise(2, 2.2, hi=9)) + noise(3, 1.7, ax=1, ay=.4, lo=5, hi=120) * step(.6, -.6, noise(2, 2.2, hi=9))
     grain, big = noise(4, .5, lo=120), noise(5, 2.8, hi=10)
     pits = np.clip(noise(6, .9, lo=40) - 2.3, 0, 1)
-    cr = cracks(7, 5, R)
+    cr = cracks(7, 2, R)
     a = rgb(.80, .785, .745) * (1 + .018 * sweep + .016 * grain + .02 * big)[..., None]
-    a *= (1 - .35 * pits - .42 * cr)[..., None]
+    a *= (1 - .35 * pits - .26 * cr)[..., None]
     h = .6 + .05 * sweep + .02 * grain - .16 * pits - .25 * cr
     return a, bump(h, 2.6)
 
@@ -252,11 +252,11 @@ def floor():
     a = np.dstack([val * 1.02, val * .985, val * .925])
     chip = np.clip(noise(76, 1.2, lo=30) - 2.4, 0, 1) * np.exp(-d / 6)
     g = np.clip((d - 1.7 - 4 * chip) / 1.3, 0, 1)
-    gv = .47 + .04 * mid + .06 * big + .03 * fine
+    gv = .53 + .04 * mid + .06 * big + .03 * fine
     grout = np.dstack([gv * 1.03, gv * .98, gv * .90])
     a = grout * (1 - g[..., None]) + a * g[..., None]
     grime = step(.6, 2.2, noise(77, 1.8, lo=3, hi=90) + .5 * np.exp(-d / 9))
-    a *= (1 - .13 * grime)[..., None]
+    a *= (1 - .09 * grime)[..., None]
     h = .45 + .47 * g * (1 - np.exp(-np.maximum(d - 2, 0) / 1.6) * .35) + .004 * fine
     return a, bump(h, 2.6)
 
@@ -274,8 +274,8 @@ def metal():
             scr[int(y + np.sin(an) * i) % S, int(x + np.cos(an) * i) % S] = R.uniform(.4, 1)
     scr = np.clip(blur(scr, .55) * 2, 0, 1)
     f = noise(85, 1.35, lo=9) + .6 * noise(86, 2.4, hi=7)
-    chip = step(2.35, 2.5, f)
-    halo = step(1.75, 2.45, f)
+    chip = step(2.95, 3.1, f)
+    halo = step(2.2, 3.0, f)
     a *= (1 - .10 * scr)[..., None]
     a = a * (1 - .30 * halo[..., None]) + rgb(.62, .50, .38) * .30 * halo[..., None]
     a = a * (1 - chip[..., None]) + (rgb(.34, .215, .14) * (1 + .15 * fine)[..., None]) * chip[..., None]

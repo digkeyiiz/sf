@@ -201,7 +201,7 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
   P.push(face(-0.5, 0.5, 0.46, 0.6, 0.158, [0.012, 0.013, 0.014], 0.7, 0.1));
   // tailgate, lamps; the shared taxi is open at the back
   if (type !== 1) P.push(sheet(U, range(0, 1, 4), (u, v) => [u * 0.86, lerp(0.64, shoulder(2.5), v), 2.5 + 0.012 * Math.sin(v * Math.PI)], PAINT, 0.26, 0.12));
-  if (type !== 1) P.push(box(1.3, 0.24, 0.012, T(0, 0.93, 2.512), PAINT, 0.3, 0.12, 0.004), box(0.24, 0.05, 0.03, T(0, 1.02, 2.525), BLACK, 0.5, 0.2, 0.008), box(0.42, 0.018, 0.03, T(0, 0.885, 2.53), BLACK, 0.5, 0.2, 0.006));
+  if (type !== 1) P.push(box(1.3, 0.24, 0.02, T(0, 0.93, 2.522), PAINT, 0.3, 0.12, 0.004), box(0.24, 0.05, 0.03, T(0, 1.02, 2.525), BLACK, 0.5, 0.2, 0.008), box(0.42, 0.018, 0.03, T(0, 0.885, 2.53), BLACK, 0.5, 0.2, 0.006));
   if (type !== 1) plate(P, T(0, 0.8, 2.52), 0.36, 0.135, D);
   plate(P, T(0, 0.55, -2.752, 0, Math.PI, 0), 0.34, 0.125, D);
   for (const s of [-1, 1]) P.push(box(0.1, 0.32, 0.07, T(s * 0.845, 0.94, 2.485), [0.36, 0.008, 0.007], 0.1, 0.05, 0.02), box(0.085, 0.06, 0.075, T(s * 0.845, 0.835, 2.488), [0.62, 0.62, 0.60], 0.1, 0.1, 0.02), box(0.085, 0.06, 0.075, T(s * 0.845, 1.05, 2.488), [0.60, 0.20, 0.02], 0.1, 0.05, 0.02));
@@ -244,12 +244,12 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
     const LINE: C3 = [0.004, 0.004, 0.004];
     const hoodY = (u: number, z: number) => shoulder(z) + 0.06 * (1 - u * u) + 0.014 * sm(0.62, 0.5, Math.abs(u)) + 0.0025;
     for (const s of [-1, 1]) {
-      P.push(sheet([-0.0035, 0.0035], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z), z], LINE, 0.9, 0, true));
+      P.push(sheet([-0.0035, 0.0035], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z) + 0.004, z], LINE, 0.9, 0, true));
       // wipers parked at the foot of the windscreen
       const [x0, x1] = s < 0 ? [-0.62, -0.06] : [0.05, 0.6];
       P.push(tube([[x0, 1.155, -1.075], [(x0 + x1) / 2, 1.175, -1.085], [x1, 1.165, -1.07]], 0.007, BLACK, 0.7, 0, 6));
     }
-    P.push(sheet(range(-0.88, 0.88, 14), [-0.0035, 0.0035], (u, o) => [u * topX(-2.38), hoodY(u, -2.38) - 0.004, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
+    P.push(sheet(range(-0.88, 0.88, 14), [-0.0035, 0.0035], (u, o) => [u * topX(-2.38), hoodY(u, zF(u) + 0.14) + 0.004, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
     P.push(sheet(range(-0.9, 0.9, 14), [-1.105, -1.075], (u, z) => [u * topX(z), hoodY(u, z), z], [0.012, 0.012, 0.013], 0.85, 0, true));
   }
   // door shut lines, handles, mirrors, side steps, arch trims
@@ -722,13 +722,13 @@ function wheelGeometry(R: number, D: number, w = 0.13): THREE.BufferGeometry {
   return g;
 }
 
-const COLORS = [0xd9d8d2, 0x23272b, 0x7d1712, 0x1f3d5c, 0x6f747a];
+const COLORS = [0xbdbcb5, 0x23272b, 0x7d1712, 0x1f3d5c, 0x6f747a];
 /** Taxis and shops on wheels are painted to be seen. */
 const LIVERY: Record<number, number[]> = {
-  1: [0xb3261a, 0x1d5b99, 0x1f7046, 0xd9d8d2, 0xd18a14],
+  1: [0xb3261a, 0x1d5b99, 0x1f7046, 0xbdbcb5, 0xd18a14],
   4: [0x1c5fa8, 0x1f7a45, 0xb3261a, 0x6b2c86, 0x12808a],
-  5: [0xb3261a, 0x23272b, 0x1d5b99, 0xd9d8d2, 0xd18a14],
-  6: [0xd9d8d2, 0x1d5b99, 0xd9d8d2, 0x1f7046, 0xb3261a],
+  5: [0xb3261a, 0x23272b, 0x1d5b99, 0xbdbcb5, 0xd18a14],
+  6: [0xbdbcb5, 0x1d5b99, 0xbdbcb5, 0x1f7046, 0xb3261a],
 };
 const paintOf = (type: number, paint: number) => (LIVERY[type] ?? COLORS)[paint % 5];
 
@@ -768,13 +768,13 @@ function carMaterial(color: number, noise: THREE.Texture, adopt: (m: THREE.Mater
         diffuseColor.rgb = paint ? uPaint * vColor.r : vColor.rgb;
         float dn = cn3(vOp) * 0.6 + cn3(vOp * 4.3 + 3.0) * 0.4;
         float splash = smoothstep(1.02, 0.34, vOp.y + (dn - 0.5) * 0.5), film = smoothstep(0.35, 0.95, on.y) * (0.10 + 0.22 * smoothstep(0.42, 0.62, dn)) + 0.20 * smoothstep(0.5, 0.95, on.z) * smoothstep(1.5, 0.6, vOp.y);
-        brDirt = clamp(splash * 0.8 + 0.09 * dn + film, 0.0, 0.85) * (1.0 - uBurn);
+        brDirt = clamp(splash * 0.95 + 0.10 * dn + film, 0.0, 0.88) * (1.0 - uBurn);
         if (paint) { float sun = smoothstep(0.6, 0.98, on.y) * smoothstep(0.40, 0.66, cn3(vOp * 1.7 + 9.0)); vec3 fade = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.80) * 1.08 + 0.012; diffuseColor.rgb = mix(diffuseColor.rgb, fade, sun * 0.8); }
         vec3 soil = mix(vec3(0.19, 0.125, 0.07), vec3(0.30, 0.255, 0.20), clamp(film * 2.0 - splash, 0.0, 1.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, soil, brDirt * (0.45 + 0.55 * dn));
+        diffuseColor.rgb = mix(diffuseColor.rgb, soil, brDirt * (0.62 + 0.50 * dn));
         if (brPane) {
           float wipe = on.z < -0.35 ? 1.0 - smoothstep(0.50, 0.53, min(length(vOp.xy - vec2(-0.40, 1.13)), length(vOp.xy - vec2(0.24, 1.13)))) : 0.0;
-          brDirt = (0.10 + 0.20 * smoothstep(0.45, 0.7, dn) + 0.16 * smoothstep(1.30, 1.12, vOp.y)) * (1.0 - 0.85 * wipe) * (1.0 - uBurn);
+          brDirt = (0.03 + 0.12 * smoothstep(0.45, 0.7, dn) + 0.14 * smoothstep(1.30, 1.12, vOp.y)) * (1.0 - 0.85 * wipe) * (1.0 - uBurn);
           diffuseColor.rgb = mix(vec3(0.004), vec3(0.24, 0.215, 0.175), brDirt);
         }
         if (uBurn > 0.5) diffuseColor.rgb = mix(vec3(0.018, 0.017, 0.016), vec3(0.16, 0.065, 0.028), smoothstep(0.52, 0.8, dn) * 0.8);`)
@@ -785,7 +785,7 @@ function carMaterial(color: number, noise: THREE.Texture, adopt: (m: THREE.Mater
           // clear lacquer over the colour, and glass: both mirror the sky, more so at a glancing angle
           vec3 vN = normal, vV = normalize(vViewPosition); float nv = saturate(dot(vN, vV)), fr = 0.045 + 0.955 * pow(1.0 - nv, 5.0); if (brPane) fr = 0.075 + 0.925 * pow(1.0 - nv, 5.0);
           #ifdef USE_ENVMAP
-          vec3 sky = getIBLRadiance(vV, vN, brPane ? 0.03 : 0.07) * (brPane ? 1.0 : 1.15); outgoingLight = outgoingLight * (1.0 - fr * 0.6) + sky * fr * (1.0 - brDirt) * (brPane ? 1.25 : 1.0);
+          vec3 sky = min(getIBLRadiance(vV, vN, brPane ? 0.03 : 0.07), vec3(1.25)); outgoingLight = outgoingLight * (1.0 - fr * 0.6) + sky * fr * (1.0 - brDirt);
           #endif
           if (brPane) { vec3 vd = normalize(vOp - vOc); outgoingLight += (abs(vOp.x) < 0.9 && vOp.y > 1.05 && vOp.y < 1.85 && abs(vOp.z) < 1.2 ? brCab(vOp + vd * 0.02, vd) : vec3(0.10, 0.12, 0.11)) * (1.0 - fr) * (1.0 - brDirt) * clamp(dot(getIBLIrradiance((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), vec3(0.33)) * 0.55, 0.02, 1.4); }
         }
