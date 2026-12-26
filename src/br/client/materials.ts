@@ -284,7 +284,7 @@ export function roadMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
         float side = 1.0 - smoothstep(0.16, 0.16 + aa, abs(u - (hw - 1.6)));
         c = mix(c, vec3(0.62), max(mid, side) * (0.4 + 0.5 * wear) * smoothstep(0.4, 0.6, vRoad.w));
       }
-      float dm = smoothstep(1.3, 0.0, edge + n2.r * 0.9 - 0.4 + (1.0 - vRoad.w) * 0.8) * 0.9 + smoothstep(0.62, 0.85, n2.a) * 0.45; c = mix(c, dirt, clamp(dm, 0.0, 1.0));
+      float dm = smoothstep(1.3, 0.0, edge + n2.r * 0.9 - 0.4 + (1.0 - vRoad.w) * 0.8) * 0.9 + smoothstep(0.62, 0.85, n2.a) * 0.45; if (vEnd < 0.0) dm = min(dm, smoothstep(0.62, 0.85, n2.a) * 0.45); c = mix(c, dirt, clamp(dm, 0.0, 1.0));
       rdN = texture(uTN, vec3(vWp.xz * 0.30, 5.0)).rg * 2.0 - 1.0; rdR = mix(0.86, 0.72, track);
       if (uWet > 0.0) { float pud = smoothstep(0.57, 0.74, n2.r * 0.62 + n1.b * 0.38) * uWet * smoothstep(0.5, 1.0, uWet); c *= mix(1.0, 0.58, uWet); rdR = mix(rdR, 0.36, uWet); rdR = mix(rdR, 0.045, pud); rdN *= 1.0 - pud * 0.96; if (pud > 0.02) rdN += brRipple(vWp.xz, uTime, uWet, length(vViewPosition)) * pud * 0.36; }
       diffuseColor.rgb = c;`);
