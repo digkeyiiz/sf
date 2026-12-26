@@ -4,6 +4,7 @@ import { useLang } from './i18n';
 import { useQueue } from './br/client/queue';
 import { codeFromUrl, useParty } from './br/client/party';
 import { auth, call, forget, keep, savedId, savedName, token as loadSessionToken, type AuthReply, type Links } from './lib/session';
+import { apiUrl } from './lib/api';
 import { GIFTS, NEW_AVATAR, cleanAvatar, packLook, type Avatar, type Look } from './br/shared/avatar';
 import type { Want } from './br/shared/queue';
 import type { GameKind, ViewKind } from './br/shared/tdm';
@@ -175,7 +176,7 @@ export default function App() {
     if (!profile || island) return;
     let stop = false;
     const load = () =>
-      fetch('/api/health')
+      fetch(apiUrl('/api/health'))
         .then((r) => r.json())
         .then((d) => !stop && setIslandOnline(d?.island?.players))
         .catch(() => {});
@@ -203,7 +204,7 @@ export default function App() {
       });
     }
     try {
-      const res = await fetch('/api/br/solo-result', {
+      const res = await fetch(apiUrl('/api/br/solo-result'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-session-token': loadSessionToken() },
         body: JSON.stringify({

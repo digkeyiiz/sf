@@ -174,6 +174,26 @@ async function startServer() {
     pingTimeout: 20000,
   });
 
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    const forwardedHost = Array.isArray(req.headers['x-forwarded-host'])
+      ? req.headers['x-forwarded-host'][0]
+      : req.headers['x-forwarded-host'];
+    const reqHost = forwardedHost || req.headers.host;
+    if (origin && isAllowedOrigin(origin, reqHost)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-session-token');
+      if (req.method === 'OPTIONS') {
+        res.sendStatus(204);
+        return;
+      }
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '32kb' }));
   accounts.sockets(io);
   accounts.routes(app);

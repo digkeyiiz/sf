@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { TIERS, divisionOf, freshCareer, seasonOf, standing, type Career, type TopRow } from '../shared/rank';
 import { useLang } from '../../i18n';
+import { apiUrl } from '../../lib/api';
 
 /** Tier name with its division, e.g. Gold II. */
 export function RankName({ rp }: { rp: number }) {
@@ -64,7 +65,7 @@ export function CareerTab({ c: got, name }: { c: Career | null; name: string }) 
   const [bad, setBad] = useState(false);
   useEffect(() => {
     let on = true;
-    fetch('/api/br/top').then((r) => r.json()).then((d) => on && (Array.isArray(d.rows) ? setTop(d.rows) : setBad(true))).catch(() => on && setBad(true));
+    fetch(apiUrl('/api/br/top')).then((r) => r.json()).then((d) => on && (Array.isArray(d.rows) ? setTop(d.rows) : setBad(true))).catch(() => on && setBad(true));
     return () => {
       on = false;
     };

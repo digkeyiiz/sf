@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { API_BASE } from './api';
 import { token } from './session';
 
 let socketInstance: Socket | null = null;
@@ -7,7 +8,7 @@ let shown = '';
 
 export function getSocket(): Socket {
   if (!socketInstance) {
-    socketInstance = io({
+    socketInstance = io(API_BASE || undefined, {
       transports: ['polling', 'websocket'],
       // read on every attempt, so a reconnect after signing in proves the new account
       auth: (cb) => cb({ token: (shown = token()) }),

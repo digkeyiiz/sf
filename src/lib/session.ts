@@ -1,5 +1,6 @@
 import type { PlayerProfile } from '../shared/types';
 import type { Avatar } from '../br/shared/avatar';
+import { apiUrl } from './api';
 
 /** Ways the profile can be opened from another device. */
 export interface Links { user: string; google: boolean }
@@ -38,7 +39,7 @@ export function forget() {
 }
 export async function call(path: string, body: Record<string, unknown> = {}): Promise<AuthReply> {
   try {
-    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': token() }, body: JSON.stringify(body) });
+    const r = await fetch(apiUrl(path), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': token() }, body: JSON.stringify(body) });
     return (await r.json()) as AuthReply;
   } catch {
     return { ok: false, error: 'ต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่' };
@@ -59,7 +60,7 @@ export const auth = {
 interface Gsi { accounts: { id: { initialize(o: object): void; renderButton(el: HTMLElement, o: object): void } } }
 let id: Promise<string> | null = null;
 /** The site's Google client id, or '' while Google sign-in is not set up. */
-export const googleId = () => (id ??= fetch('/api/auth/config').then((r) => r.json()).then((d: { google?: string }) => d.google || '').catch(() => ''));
+export const googleId = () => (id ??= fetch(apiUrl('/api/auth/config')).then((r) => r.json()).then((d: { google?: string }) => d.google || '').catch(() => ''));
 let script: Promise<Gsi> | null = null;
 const gsi = () => (script ??= new Promise((ok, no) => {
   const s = document.createElement('script');

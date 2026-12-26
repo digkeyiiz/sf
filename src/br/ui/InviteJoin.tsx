@@ -4,6 +4,7 @@ import type { PartyView } from '../shared/party';
 import { detectTouchDevice, toggleFullscreenLandscape } from '../../shared/controls';
 import { coverUrl } from './cover';
 import { Logo } from './Logo';
+import { apiUrl } from '../../lib/api';
 
 /** First screen behind an invite link: one name, one button. Kept free of the 3D code so it opens at once. */
 export function InviteJoin({ code, name0, busy, error, onJoin, onOther }: { code: string; name0: string; busy: boolean; error: string; onJoin: (name: string) => void; onOther: () => void }) {
@@ -11,7 +12,7 @@ export function InviteJoin({ code, name0, busy, error, onJoin, onOther }: { code
   const [info, setInfo] = useState<{ host: string; names: string[]; full: boolean; phase: PartyView['phase'] } | null>(null);
   useEffect(() => {
     let on = true;
-    fetch(`/api/party/${code}`).then((r) => r.json()).then((d) => on && setInfo(d?.party ?? null)).catch(() => {});
+    fetch(apiUrl(`/api/party/${code}`)).then((r) => r.json()).then((d) => on && setInfo(d?.party ?? null)).catch(() => {});
     return () => {
       on = false;
     };

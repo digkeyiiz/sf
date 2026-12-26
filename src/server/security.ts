@@ -98,12 +98,20 @@ export function isAllowedOrigin(
       host.endsWith('.run.app') ||
       host.endsWith('.googleusercontent.com') ||
       host.endsWith('.web.app') ||
-      host.endsWith('.firebaseapp.com')
+      host.endsWith('.firebaseapp.com') ||
+      host.endsWith('.vercel.app')
     ) {
       return true;
     }
     const customAllowed = process.env.ALLOWED_ORIGIN;
-    if (customAllowed && origin === customAllowed) return true;
+    if (customAllowed) {
+      const normalized = origin.replace(/\/+$/, '').toLowerCase();
+      const allowedList = customAllowed
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, '').toLowerCase())
+        .filter(Boolean);
+      if (allowedList.includes(normalized)) return true;
+    }
     return false;
   } catch {
     return false;
