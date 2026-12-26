@@ -1,6 +1,6 @@
 /**
  * Procedural 3D character accessories: eyewear (glasses/goggles/cyber visor), face masks
- * (cloth/bandana/respirator/cyber LED), necklaces (amulet/dog tags/Cuban chains/diamond),
+ * (cloth/bandana/respirator/cyber LED), necklaces (seashell/dog tags/Cuban chains/diamond),
  * and waist belts (canvas/leather/tactical pouches/street chain/24K gold VIP).
  * Every piece is fitted directly to the target Male/Female body vertices and skinned to its bones.
  */
@@ -29,7 +29,7 @@ export const AS = {
 export interface AccSpec {
   glasses: number; // k: 0 none, 1 aviator, 2 square, 3 goggles, 4 gold aviator, 5 cyber visor
   mask: number; // k: 0 none, 1 cloth, 2 bandana, 3 respirator, 4 cyber LED
-  neck: number; // k: 0 none, 1 amulet cord, 2 dog tags, 3 silver Cuban, 4 gold 24K Cuban, 5 diamond pendant
+  neck: number; // k: 0 none, 1 seashell on a cord, 2 dog tags, 3 silver Cuban, 4 gold 24K Cuban, 5 diamond pendant
   belt: number; // k: 0 none, 1 canvas, 2 leather+brass, 3 tactical pouches, 4 street chain, 5 24K gold VIP
 }
 
@@ -649,7 +649,7 @@ export function accessories(B: Body, spec: AccSpec): Extra {
   }
 
   // =========================================================================
-  // 3. NECKLACES (สร้อย: Amulet, Dog Tags, Silver Cuban, 24K Gold VIP, Diamond VIP)
+  // 3. NECKLACES (สร้อย: Seashell, Dog Tags, Silver Cuban, 24K Gold VIP, Diamond VIP)
   // =========================================================================
   if (spec.neck > 0) {
     const k = spec.neck;
@@ -726,12 +726,20 @@ export function accessories(B: Body, spec: AccSpec): Extra {
     const p0 = loop[0];
 
     if (k === 1) {
-      // Cord + Thai gold-framed oval amulet pendant
+      // Twisted cord + a ribbed fan shell picked up on the beach
       tube(loop, 0.0024, 6, true, nkWt, AS.nkMain);
-      const c: V3 = [p0[0], p0[1] - 0.016, p0[2] - 0.003];
-      // Gold oval casing + dark sacred core
-      cyl(c, [0, 0, -1], 0.011, 0.0035, 12, nkWt, AS.nkAcc);
-      box([c[0], c[1] + 0.011, c[2]], 0.003, 0.004, 0.003, nkWt, AS.nkAcc);
+      const top: V3 = [p0[0], p0[1] - 0.003, p0[2] - 0.0025];
+      const RIB = 9;
+      net(RIB * 2, 5, false, (i, j) => {
+        const a = (i / (RIB * 2) - 0.5) * 2.36;
+        const t = j / 5;
+        const up = i % 2;
+        const r = 0.0275 * t * (1 + (j === 5 ? 0.05 * up : 0));
+        return [top[0] + Math.sin(a) * r, top[1] - Math.cos(a) * r, top[2] - Math.sin(Math.min(1, t * 1.05) * 2.5) * 0.0058 * Math.cos(a * 0.8) - up * 0.0011 * t];
+      }, nkWt, AS.nkAcc, { double: true, lo: [2, 1], far: [3, 5], shade: (i, j) => (i % 2 ? 1 : 0.7) * (j === 3 ? 0.86 : 1) });
+      // the two ears of the hinge, and the knot that holds it
+      box([top[0], top[1] - 0.0012, top[2]], 0.0075, 0.0024, 0.0016, nkWt, AS.nkAcc, undefined, -1, 0.85);
+      cyl([top[0], top[1] + 0.002, top[2]], [1, 0, 0], 0.0034, 0.0028, 8, nkWt, AS.nkMain);
     } else if (k === 2) {
       // Military ball chain + twin overlapping metallic dog tags
       tube(loop, (t) => 0.0019 + 0.0005 * Math.sin(t * 220), 6, true, nkWt, AS.nkMain);

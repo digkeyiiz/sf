@@ -1187,6 +1187,146 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 ยิงเสร็จแล้วย้ายที่ คนอื่นได้ยินเสียงปืนของคุณ|Move after you fire, others can hear your gun
 หมอบในหญ้าแล้วรอให้เขาเดินมาใกล้ก่อนยิง|Lie in the grass and let them come close before you fire
 พายุ|Storm
+ไม่มีออร่า|No aura
+ออร่าเพลิงสุริยะ|Solar flame aura
+ออร่าสายฟ้าคราม VIP|Blue lightning aura VIP
+ออร่ามรกตไซเบอร์ VIP|Cyber emerald aura VIP
+ออร่าพลาสม่าทมิฬ VIP|Dark plasma aura VIP
+ออร่ามังกรทองจักรพรรดิ VIP|Golden dragon aura VIP
+ไม่ใส่เข็มขัดเสริม|No extra belt
+เข็มขัดผ้าใบยุทธวิธี|Canvas utility belt
+เข็มขัดหนังหัวทองเหลือง|Leather belt, brass buckle
+เข็มขัดแทคติคอลกระเป๋าข้าง|Belt with side pouches
+เข็มขัดหนังโซ่เงินสตรีท|Leather belt, silver chain
+เข็มขัดหัวทองคำ 24K VIP|24K gold buckle belt VIP
+ตามชุดเซ็ต|As in the outfit
+ขาสั้นสปอร์ตดำ|Black sport shorts
+ขาสั้นกากีชายฝั่ง|Khaki coast shorts
+ขาสั้นลายดอกทะเล|Sea flower shorts
+ขาสั้นมวยไทยแดงทอง|Red and gold Muay Thai shorts
+ขาสั้นผ้าขาวม้า|Checked loincloth shorts
+ยีนส์ขายาวน้ำเงิน|Blue jeans
+ยีนส์สลิมขายาวดำ|Slim black jeans
+คาร์โก้ขายาวเขียวทหาร|Olive cargo trousers
+คาร์โก้แทคติคอลดำ|Black cargo trousers
+ขายาวสลิมดำทอง VIP|Slim black and gold trousers VIP
+รองเท้าแตะหนีบช้างดาว|Classic flip-flops
+แตะหนีบดำทองชายหาด|Black and gold flip-flops
+แตะสวมสปอร์ตขาวดำ|White and black slides
+แตะสวมนีออนสตรีท|Neon slides
+ผ้าใบขาวคลาสสิก|Classic white sneakers
+ผ้าใบแดงดำไฮท็อป|Red and black high-tops
+ผ้าใบสตรีทเขียวนีออน|Neon green sneakers
+ผ้าใบไซเบอร์เรืองแสง VIP|Glowing cyber sneakers VIP
+บูทหนังน้ำตาลลุยป่า|Brown leather trail boots
+บูทคอมแบตทหารดำ|Black combat boots
+บูททะเลทรายยุทธวิธี|Desert boots
+บูทหุ้มเกราะทองคำ VIP|Gold plated boots VIP
+ชุดซานต้าเกาะใต้|Southern isle Santa
+ไม่ใส่แว่น|No glasses
+แว่นกันแดดนักบิน|Aviator sunglasses
+แว่นทรงเหลี่ยมดำ|Square black glasses
+แว่นกันแดดเลนส์ชา|Tea-tint sunglasses
+แว่นกันลมแทคติคอล|Wind goggles
+แว่นกรอบทองหรู VIP|Gold frame glasses VIP
+แว่นไซเบอร์เรืองแสง VIP|Glowing cyber glasses VIP
+หมวกบักเก็ตดำ|Black bucket hat
+หมวกแก๊ปดำทอง VIP|Black and gold cap VIP
+ไม่ใส่ที่ปิดปาก|No face cover
+หน้ากากผ้าสีดำ|Black cloth mask
+ผ้าปิดปากผ้าขาวม้า|Checked cloth face wrap
+ผ้าปิดปากสตรีทขาวดำ|Black and white bandana
+หน้ากากกรองแทคติคอล|Filter mask
+หน้ากากไซเบอร์นีออน VIP|Neon cyber mask VIP
+ไม่ใส่สร้อย|No necklace
+สร้อยเชือกจี้เปลือกหอย|Seashell cord necklace
+สร้อยด็อกแท็กทหาร|Dog tags
+สร้อยโซ่เงินคิวบา|Silver Cuban chain
+สร้อยทองคำ 24K เส้นใหญ่ VIP|Heavy 24K gold chain VIP
+สร้อยจี้เพชรจักรพรรดิ VIP|Diamond pendant VIP
+เสื้อกล้ามขาว|White tank top
+เสื้อกล้ามดำสลิม|Slim black tank top
+เสื้อยืดขาวคลีน|Plain white tee
+เสื้อยืดดำสตรีท|Black street tee
+เสื้อยืดลายทางกะลาสี|Striped sailor tee
+เสื้อฮาวายลายดอก|Flowered beach shirt
+เชิ้ตม่อฮ่อมแขนยาว|Indigo farm shirt
+เสื้อคอมแบตแขนยาว|Long-sleeved combat shirt
+เชิ้ตไหมดำทอง VIP|Black and gold silk shirt VIP
+ไม่ใส่เสื้อนอก|No jacket
+แจ็กเก็ตยีนส์เปิดอก|Open denim jacket
+แจ็กเก็ตหนังน้ำตาลเปิดอก|Open brown leather jacket
+แจ็กเก็ตไบค์เกอร์ดำเปิดอก|Open black biker jacket
+บอมเบอร์ทหารเปิดอก|Open bomber jacket
+แจ็กเก็ตผ้าขาวม้าเปิดอก|Open checked cloth jacket
+ฮู้ดดี้สตรีทดำนีออน|Black and neon hoodie
+เสื้อคลุมกู้ภัยสะท้อนแสง|Reflective rescue coat
+แจ็กเก็ตมังกรดำทอง VIP|Black and gold dragon jacket VIP
+แจ็กเก็ตไซเบอร์นีออน VIP|Neon cyber jacket VIP
+กรองรายการ|Filter
+กางเกง|Trousers
+กางเกงขายาว ทรงพอดีตัว|Long trousers, regular fit
+กางเกงขาสั้น ระบายอากาศคล่องตัว|Shorts, light and easy to move in
+กางเกงคาร์โก้|Cargo trousers
+กำลังใส่อยู่|Wearing it
+ขายาว|Long
+ขาสั้น|Shorts
+ชุดเซ็ต|Outfits
+ตำนาน|Legendary
+ทั่วไป|Common
+ทั้งหมด|All
+ที่ปิดปาก|Face
+ที่ปิดปาก 3D เข้ารูปสันจมูกและคาง|Follows the shape of nose and chin
+ที่มีแล้ว|Owned
+บูท|Boots
+ผู้รอด|Survivor
+มหากาพย์|Epic
+มาตรฐาน|Standard
+ยังไม่มีรายการในหมวดนี้|Nothing here yet
+รองเท้า|Shoes
+รองเท้าบูท|Boots
+รองเท้าแตะ|Sandals
+รองเท้าแตะสวม|Slides
+รองเท้าแตะหนีบ|Flip-flops
+ราคาสูง|High price
+สร้อย|Necklaces
+สร้อยคอเห็นชัดเมื่อใส่เสื้อกล้ามหรือเปิดอก|Shows best with a tank top or an open jacket
+หมวดย่อย|Section
+หายาก|Rare
+ออร่าปืน|Gun aura
+แสงรอบตัวปืน เห็นทั้งมุมมองบุคคลที่ 1 และ 3 แลกด้วยเหรียญหรือเพชร VIP|A glow around the gun, seen in both views. Costs coins or VIP gems
+เข็มขัด|Belts
+เข็มขัด 3D สวมทับรอบเอว|Worn over the waist
+เติมเงิน VIP|VIP
+เติมเพชร VIP|Get VIP gems
+เทพเจ้า VIP|Mythic VIP
+เทศกาล|Festive
+เสื้อคลุมกันลมแบบสวมทับ|Wind coat worn on top
+เสื้อนอก|Jackets
+เสื้อนอกเปิดอก|Open jackets
+เสื้อนอกแบบเปิดอก เห็นเสื้อในและสร้อยคอชัดเจน|Open at the front, shows the shirt and necklace
+เสื้อผ้า|Clothes
+เสื้อใน|Shirts
+แยกประเภท|By type
+แลกด้วยเหรียญผู้รอดจากเมืองมรณะ|Paid with survivor tokens from Dead Town
+แว่น|Glasses
+แว่นตา 3D กระชับรับโครงหน้าทั้งชายและหญิง|Fits every face
+แสดงเมื่อไม่ได้สวมหมวกเกราะ|Shown while no helmet is worn
+ใช้กางเกงตามชุดเซ็ตหลัก|Uses the outfit's trousers
+ใช้รองเท้าตามชุดเซ็ตหลัก|Uses the outfit's shoes
+ใช้เข็มขัดมาตรฐานตามชุด|Uses the outfit's belt
+ใช้เสื้อในตามชุดเซ็ตหลัก|Uses the outfit's shirt
+ใส่เดี่ยวหรือซ้อนใต้เสื้อนอกเปิดอกได้|Wear it alone or under an open jacket
+ไม่สวมที่ปิดปาก|No face cover
+ไม่สวมสร้อยคอ|No necklace
+ไม่สวมเสื้อคลุมด้านนอก|No jacket
+ไม่สวมแว่นตา|No glasses
+ไอเทมพรีเมียมสำหรับเติมเงิน VIP (เพชร VIP)|Premium item for VIP gems
+เวลาอยู่รอด|Time alive
+เพชร VIP|VIP gems
+อยู่ในพายุ • หลบใต้หลังคาลดดาเมจ 50%|In the storm • a roof halves the damage
+ใต้หลังคา • ลดดาเมจพายุ 50%|Under a roof • storm damage halved
+พายุกำลังเข้า {0}|Storm coming to {0}
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

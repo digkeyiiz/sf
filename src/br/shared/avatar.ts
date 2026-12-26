@@ -243,10 +243,10 @@ export const MASKS: AccItem[] = [
   { id: 'mk-cyber-vip', name: 'หน้ากากไซเบอร์นีออน VIP', price: 0, level: 1, k: 4, c: '#141820', c2: '#ff3468', glow: true, gem: 120 },
 ];
 
-/** Necklaces (สร้อย): k: 0 none, 1 cord amulet pendant, 2 dog tags, 3 silver Cuban chain, 4 thick 24K gold Cuban chain, 5 glowing diamond crystal pendant. */
+/** Necklaces (สร้อย): k: 0 none, 1 cord with a seashell, 2 dog tags, 3 silver Cuban chain, 4 thick 24K gold Cuban chain, 5 glowing diamond crystal pendant. */
 export const NECKS: AccItem[] = [
   { id: 'nk-none', name: 'ไม่ใส่สร้อย', price: 0, level: 1, k: 0, c: '#000000' },
-  { id: 'nk-amulet', name: 'สร้อยเชือกจี้เครื่องราง', price: 600, level: 1, k: 1, c: '#242220', c2: '#cfa042' },
+  { id: 'nk-amulet' /* the id players already own, kept from an earlier design */, name: 'สร้อยเชือกจี้เปลือกหอย', price: 600, level: 1, k: 1, c: '#5f4731', c2: '#efd6c0' },
   { id: 'nk-dogtag', name: 'สร้อยด็อกแท็กทหาร', price: 1100, level: 2, k: 2, c: '#8e959e', c2: '#d6dce2' },
   { id: 'nk-silver', name: 'สร้อยโซ่เงินคิวบา', price: 2200, level: 5, k: 3, c: '#d8dee6', c2: '#ffffff' },
   { id: 'nk-gold-vip', name: 'สร้อยทองคำ 24K เส้นใหญ่ VIP', price: 0, level: 1, k: 4, c: '#f6c63a', c2: '#ffe680', gem: 110 },

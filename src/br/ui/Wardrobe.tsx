@@ -138,7 +138,9 @@ export function Swatch({ it, shot }: { it: ShopItem; shot?: string }) {
     return (
       <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
         <path d="M16 6c0 16 10 22 16 22s16-6 16-22" fill="none" stroke={c1} strokeWidth="2.8" />
-        <circle cx="32" cy="30" r="5" fill={c2} stroke={c1} strokeWidth="1.4" />
+        {it.id === 'nk-amulet'
+          ? <><path d="M32 25c-7 3-9 9-8 12 2 1 4 1 5 0 1 2 5 2 6 0 1 1 3 1 5 0 1-3-1-9-8-12z" fill={c2} stroke={c1} strokeWidth="1.2" /><path d="M32 26v12M30 27l-3 10M34 27l3 10" stroke={c1} strokeOpacity=".5" strokeWidth=".9" /></>
+          : <circle cx="32" cy="30" r="5" fill={c2} stroke={c1} strokeWidth="1.4" />}
       </svg>
     );
   }
@@ -363,7 +365,7 @@ export function Wardrobe({ me, live }: { me: Locker; live: (look: Look) => void 
         {activeKind === 'aura' && (
           <div className="wr-aura-note">
             <Sparkles size={14} />
-            <span>ออร่าปืนเป็นเอฟเฟค 3D ระดับพรีเมียม แยกสายฟาร์มราคาสูง (เหรียญ) และสายเติมเงิน VIP (เพชร VIP) แสดงผลทั้งมุมมอง 1 และ 3</span>
+            <span>แสงรอบตัวปืน เห็นทั้งมุมมองบุคคลที่ 1 และ 3 แลกด้วยเหรียญหรือเพชร VIP</span>
           </div>
         )}
 
@@ -499,7 +501,7 @@ function describeItem(it: ShopItem, have: boolean): string {
   if (it.kind === 'belt') return it.i === 0 ? 'ใช้เข็มขัดมาตรฐานตามชุด' : 'เข็มขัด 3D สวมทับรอบเอว';
   if (it.kind === 'glasses') return it.i === 0 ? 'ไม่สวมแว่นตา' : 'แว่นตา 3D กระชับรับโครงหน้าทั้งชายและหญิง';
   if (it.kind === 'mask') return it.i === 0 ? 'ไม่สวมที่ปิดปาก' : 'ที่ปิดปาก 3D เข้ารูปสันจมูกและคาง';
-  if (it.kind === 'neck') return it.i === 0 ? 'ไม่สวมสร้อยคอ' : 'สร้อยคอ 3D พาดลำคอ เด่นชัดเมื่อใส่เสื้อกล้ามหรือเสื้อนอกเปิดอก';
+  if (it.kind === 'neck') return it.i === 0 ? 'ไม่สวมสร้อยคอ' : 'สร้อยคอเห็นชัดเมื่อใส่เสื้อกล้ามหรือเปิดอก';
   if (it.kind === 'gun') return 'ใช้กับปืนทุกกระบอกที่ถือ';
   return 'แสดงเมื่อไม่ได้สวมหมวกเกราะ';
 }

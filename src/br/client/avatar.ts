@@ -539,7 +539,7 @@ function paint(s: Shape, a: ReturnType<typeof readLook>, w: ResolvedWear) {
     [AS.mkAcc]: [rgb(mk.c2 ?? '#7a828a'), rgb(mk.c2 ?? '#7a828a'), mk.k === 3 ? K.metal : K.cotton, 0],
     [AS.mkGlow]: [rgb(mk.c2 ?? '#ff3468'), rgb(mk.c2 ?? '#ff3468'), K.glow, 0],
     [AS.nkMain]: [rgb(nk.c), rgb(nk.c), nk.k === 1 ? K.cotton : K.metal, 0],
-    [AS.nkAcc]: [rgb(nk.c2 ?? '#e8b638'), rgb(nk.c2 ?? '#e8b638'), K.metal, 0],
+    [AS.nkAcc]: [rgb(nk.c2 ?? '#e8b638'), rgb(nk.c2 ?? '#e8b638'), nk.k === 1 ? K.leather : K.metal, 0],
     [AS.nkGlow]: [rgb(nk.c2 ?? '#46ecff'), rgb(nk.c2 ?? '#46ecff'), K.glow, 0],
     [AS.blStrap]: [rgb(bl.c), rgb(bl.c), bl.k === 1 || bl.k === 3 ? K.cotton : K.leather, 0],
     [AS.blBuckle]: [rgb(bl.c2 ?? '#d8a63c'), rgb(bl.c2 ?? '#d8a63c'), K.metal, 0],
