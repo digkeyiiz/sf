@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FS, festive, type Body, type Extra } from './festive';
 import { AS, accessories } from './accessories';
+import { drape } from './drape';
 import type { Torso } from './worn';
 import {
   AURAS, BELTS, FINISHES, GLASSES, HATS, MASKS, NECKS, SKINS, TINTS_HAIR,
@@ -42,6 +43,7 @@ export async function loadAvatar(url: (f: string) => string, aniso: number): Pro
       i.src = url('avatar.jpg');
     }),
   ]);
+  drape(meta, bin);
   const map = new THREE.Texture(img);
   map.flipY = false;
   map.colorSpace = THREE.NoColorSpace;
@@ -814,25 +816,25 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           float p = floor(vC2.a * 10.2 + 0.5);
           vec3 s = p > 0.5 ? avPrint(c1, c2, p) : c1;
           vec2 uvC = vec2(vRest.x + vRest.z, vRest.y);
-          float nearCloth = 1.0 - smoothstep(0.0008, 0.0038, fine);
+          float nearCloth = 1.0 - smoothstep(0.0008, 0.0038, fine), thread = 1.0 - smoothstep(0.0002, 0.0009, fine);
           float w = texture2D(uCam3, uvC * 30.0).g, big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
           float fzRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.6);
           float fold = 1.0;
           avSpec = avKind < 3.5 || avKind > 7.5 ? 0.32 : 1.0; // loose fibres swallow harsh plastic shine
           if (avKind < 1.5) {
             // cotton: fine orthogonal weave + soft grazing peach fuzz
-            float wv = (sin(uvC.x * 360.0) * sin(uvC.y * 360.0)) * 0.5 + 0.5;
-            s = s * (0.85 + 0.24 * w) * (0.94 + 0.12 * mix(0.5, wv, nearCloth)) + s * fzRim * 0.18;
-            avH = (wv - 0.5) * 0.00028 * nearCloth;
+            float wv = (sin(uvC.x * 2300.0) * sin(uvC.y * 2300.0)) * 0.5 + 0.5; // threads a millimetre or so apart, not a quilt
+            s = s * (0.85 + 0.24 * w) * (0.92 + 0.16 * mix(0.5, wv, thread)) + s * fzRim * 0.18;
+            avH = (wv - 0.5) * 0.00012 * thread;
             avRough = 0.88 + 0.08 * w;
             avSpec = 0.26 + 0.14 * fzRim;
           } else if (avKind < 2.5) {
             // authentic diagonal denim twill + realistic knee/thigh wash fade
-            float twill = sin((uvC.x * 260.0 + uvC.y * 260.0)) * 0.5 + 0.5;
+            float twill = sin((uvC.x * 1500.0 + uvC.y * 1500.0)) * 0.5 + 0.5;
             float worn = smoothstep(0.40, 0.72, big) * 0.5 + smoothstep(0.76, 0.95, at.b) * 0.5;
-            vec3 dBase = s * (0.76 + 0.36 * w) * (0.92 + 0.16 * mix(0.5, twill, nearCloth));
+            vec3 dBase = s * (0.76 + 0.36 * w) * (0.90 + 0.20 * mix(0.5, twill, thread));
             s = mix(dBase, s * 1.46 + 0.045, worn * 0.44) + s * fzRim * 0.12;
-            avH = (twill - 0.5) * 0.00038 * nearCloth;
+            avH = (twill - 0.5) * 0.00014 * thread;
             avRough = 0.86 + 0.08 * (1.0 - worn);
             avSpec = 0.28 + 0.12 * worn;
           } else if (avKind < 3.5) {
@@ -905,6 +907,16 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
             diffuseColor.rgb = s;
           } else {
             avSlope = (at.rg - 0.5) * 2.0 * fold;
+            if (avKind < 4.5) {
+              // worn outdoors: dye washed out and uneven, ridges bleached, the road's dust on shins, knees and boots
+              float cl = step(avKind, 3.5), l = dot(s, vec3(0.3, 0.6, 0.1));
+              s = mix(s, mix(vec3(l), s, 0.80) * (0.86 + 0.28 * big), cl);
+              s += (s * 0.22 + 0.008) * smoothstep(0.80, 0.97, at.b) * cl;
+              float du = smoothstep(0.52, 0.10, vRest.y) * 0.62 + 0.30 * exp(-pow((vRest.y - 0.56) * 11.0, 2.0)) * step(0.0, vRest.z) + 0.05;
+              du *= smoothstep(0.22, 0.75, big * 0.55 + w * 0.55);
+              s = mix(s, vec3(0.215, 0.165, 0.105) * (0.75 + 0.5 * w), du * 0.62);
+              avRough = mix(avRough, 0.97, du); avSpec *= 1.0 - 0.7 * du;
+            }
             diffuseColor.rgb = s * mix(1.0, at.b * 1.2, 0.8);
           }
         }
@@ -929,7 +941,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           normal = normalize(abs(dt) * normal - sign(dt) * (hd.x * r1 + hd.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => (zed ? 'br-avatar-z16' : 'br-avatar16');
+  m.customProgramCacheKey = () => (zed ? 'br-avatar-z17' : 'br-avatar17');
   return m;
 }
 
