@@ -303,6 +303,8 @@ export function roadMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
       if (uWet > 0.0) { float pud = smoothstep(0.57, 0.74, n2.r * 0.62 + n1.b * 0.38) * uWet * smoothstep(0.5, 1.0, uWet); c *= mix(1.0, 0.58, uWet); rdR = mix(rdR, 0.36, uWet); rdR = mix(rdR, 0.045, pud); rdN *= 1.0 - pud * 0.96; if (pud > 0.02) rdN += brRipple(vWp.xz, uTime, uWet, length(vViewPosition)) * pud * 0.36; }
       diffuseColor.rgb = c;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = rdR;');
+    // houses and trees stand between a wet road and the low sky, so it never mirrors the full white of an overcast day
+    s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= mix(1.0, 0.4, uWet);');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = brPerturb(normal, -vViewPosition, vWp.xz, vec2(rdN.x, rdN.y), 0.5);');
   });
   return m;
@@ -363,6 +365,8 @@ export function trackMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
       float a = smoothstep(0.0, 1.1, hw - abs(vRoad.x) - n1.r * 0.7) * smoothstep(0.05, 0.7, vRoad.w) * smoothstep(420.0, 260.0, length(vViewPosition));
       diffuseColor = vec4(c, a * 0.94);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = rdR;');
+    // houses and trees stand between a wet road and the low sky, so it never mirrors the full white of an overcast day
+    s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= mix(1.0, 0.4, uWet);');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = brPerturb(normal, -vViewPosition, vWp.xz, rdN, 0.7); normal = brPerturb(normal, -vViewPosition, vRoad.xy, vec2(rdH, 0.0), 0.6);');
   });
   return m;

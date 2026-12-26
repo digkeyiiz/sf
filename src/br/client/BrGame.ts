@@ -3328,11 +3328,12 @@ export class BrGame {
     if (this.scaler.stuck < 3.5 || this.time < 6) return;
     this.scaler.stuck = 0;
     const v = this.view;
-    if (this.scaler.cpu && !v.lazy) v.lazy = true;
+    // far shadows drawn at half the rate save a quarter of the graphics time and nobody can tell, so that goes first
+    if (!v.lazy) v.lazy = true;
     else if (v.relief < 2 && ++v.relief === 1) {
       this.post.dropAo();
       this.o.onSlow?.();
-    } else v.lazy = true;
+    }
   }
 
   /** Small debug surface for automated tests. */

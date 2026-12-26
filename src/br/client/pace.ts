@@ -51,6 +51,8 @@ export class Scaler {
   private probe = 6;
   private calm = 0;
   private raised = false;
+  /** seconds since the size last changed: a new size costs a frame, so growing waits until things have settled */
+  private still = 0;
   /** seconds the game has been too slow at the smallest size, or because of the processor */
   stuck = 0;
   /** the processor, not the graphics card, is what holds the frame up */
@@ -69,6 +71,7 @@ export class Scaler {
     const span = this.acc;
     this.acc = 0;
     this.times = [];
+    this.still += span;
     if (ms > 900) return scale;
     // one frame in twelve shown twice is felt as a judder long before the typical frame is slow
     const missed = s.filter((t) => t > 25).length > s.length * 0.08;
@@ -81,7 +84,7 @@ export class Scaler {
     if (gpu > 0) {
       if (late && (gpu > ROOM || (missed && gpu > ROOM - 1.6)) && !floor) return this.go(Math.max(Math.min(scale - 0.04, scale * Math.sqrt((ROOM - 0.7) / gpu)), scale - 0.16));
       // grow only as far as the clock says there is room for
-      if (!late && !missed && scale < 1 && gpu * ((scale + 0.05) / scale) ** 2 < ROOM - 1.6) return this.go(scale + 0.05);
+      if (!late && !missed && this.still > 5 && scale < 1 && gpu * ((scale + 0.05) / scale) ** 2 < ROOM - 1.6) return this.go(scale + 0.05);
       return scale;
     }
     if (this.tried) {
@@ -118,6 +121,7 @@ export class Scaler {
   }
   private go(s: number) {
     this.cool = 1.5;
+    this.still = 0;
     return this.fit(s);
   }
 }
