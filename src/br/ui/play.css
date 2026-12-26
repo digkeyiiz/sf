@@ -160,11 +160,13 @@
 .touch { --plate: rgb(5 22 26 / 0.24); }
 .touch .di-n { width: 12px; height: 12px; font-size: 8.5px; } .touch .di u { display: none; }
 .touch .hu-pl { margin-top: 5px; font-size: 14px; padding-bottom: 3px; }
-.touch .sm { position: absolute; left: 96px; top: 44px; width: 170px; margin: 0; padding: 3px 8px; font-size: 11px; gap: 6px; grid-template-columns: 15px 1fr; background: linear-gradient(90deg, rgb(5 22 26 / 0.44), rgb(5 22 26 / 0.18) 72%, transparent); backdrop-filter: none; text-shadow: 0 1px 3px rgb(4 16 20 / 0.95); } .touch .sm svg { width: 15px; } .touch .sm b { font-size: 12.5px; } .touch .sm em { font-size: 10px; }
-.touch .hu-sq { left: 96px; top: 84px; width: 122px; gap: 3px; }
+.touch .sm { position: absolute; left: 96px; top: 44px; width: 170px; margin: 0; padding: 3px 8px; font-size: 11px; gap: 6px; grid-template-columns: 15px 1fr; background: linear-gradient(90deg, rgb(5 22 26 / 0.66), rgb(5 22 26 / 0.42) 78%, transparent); border-radius: 8px 0 0 8px; backdrop-filter: none; text-shadow: 0 1px 3px rgb(4 16 20 / 0.95); } .touch .sm svg { width: 15px; } .touch .sm b { font-size: 12.5px; } .touch .sm em { font-size: 10px; }
+.touch .hu-sq { left: 92px; top: 82px; width: 134px; gap: 3px; } .touch .hu-sq:not(:empty) { padding: 3px 8px 5px 5px; border-radius: 8px; background: linear-gradient(90deg, rgb(5 22 26 / 0.6), rgb(5 22 26 / 0.4)); }
+/* noon on white sand: small words need a dark plate behind them, thumbs do not cover this corner */
+.touch .hu-tl, .touch .hu-tr { opacity: 1; } .touch .tv-r > span:not(.vt-g) { padding: 1px 8px; border-radius: 999px; background: rgb(5 22 26 / 0.5); }
 .touch .sqm { grid-template-columns: 14px 1fr auto; font-size: 12px; gap: 0 5px; } .touch .sqm em { width: 14px; height: 17px; font-size: 9.5px; } .touch .sqm span { font-size: 11px; } .touch .sqm i { height: 2.5px; }
 .touch .hu-tr { right: max(10px, env(safe-area-inset-right)); top: 6px; }
-.touch .tk { padding: 3px 8px 4px 14px; gap: 8px; background: linear-gradient(270deg, rgb(5 22 26 / 0.42), rgb(5 22 26 / 0.16) 74%, transparent); backdrop-filter: none; } .touch .tk > div { gap: 8px; } .touch .tk b { font-size: 15px; } .touch .tk > div:last-child b { font-size: 16px; } .touch .tk span { font-size: 10.5px; } .touch .tk-gem { height: 18px; }
+.touch .tk { padding: 3px 8px 4px 14px; gap: 8px; background: linear-gradient(270deg, rgb(5 22 26 / 0.64), rgb(5 22 26 / 0.44) 74%, transparent); backdrop-filter: none; } .touch .tk > div { gap: 8px; } .touch .tk b { font-size: 15px; } .touch .tk > div:last-child b { font-size: 16px; } .touch .tk span { font-size: 10.5px; } .touch .tk-gem { height: 18px; }
 .touch .fe { font-size: 11px; height: 20px; gap: 5px; padding: 0 7px 0 14px; } .touch .fe span { font-size: 10px; } .touch .fe .ii { width: 34px; height: 14px; }
 .touch .hu-bc { bottom: max(6px, env(safe-area-inset-bottom)); width: min(256px, 31vw); }
 .tv { width: 100%; }
