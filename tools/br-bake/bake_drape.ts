@@ -413,7 +413,15 @@ for (const sex of ['m', 'f']) for (const [name, on] of [['top-tee', /Arm/], ['le
   const [at, n, ix, ...c] = p;
   const old = Buffer.from(bin, at, n * REC);
   const idx = new Uint16Array(bin, ix, c[0] + c[1] + c[2]);
+  const J = (b: string) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(meta.sex[sex as 'm'].inv[meta.bones.indexOf(b)]).invert());
+  const axes = ['Left', 'Right'].map((s) => (name === 'top-tee' ? [J(`${s}Arm`), J(`${s}ForeArm`)] : [J(`${s}UpLeg`), J(`${s}Leg`)]));
   const tube = Array.from({ length: n }, (_, i) => {
+    // the baked hem already turns inwards for a finger's width: that band has no other side to show
+    const v = new THREE.Vector3(old.readInt16LE(i * REC), old.readInt16LE(i * REC + 2), old.readInt16LE(i * REC + 4)).divideScalar(POS);
+    const [a, e] = axes[v.x * axes[0][0].x > 0 ? 0 : 1];
+    const u = e.clone().sub(a);
+    v.sub(a).addScaledVector(u, -v.dot(u) / u.lengthSq());
+    if ((v.x * old.readInt8(i * REC + 8) + v.y * old.readInt8(i * REC + 9) + v.z * old.readInt8(i * REC + 10)) / 127 < 0.5 * v.length()) return false;
     let w = 0;
     for (let k = 0; k < 4; k++) if (on.test(meta.bones[old[i * REC + 20 + k]])) w += old[i * REC + 24 + k];
     return w > 215;
