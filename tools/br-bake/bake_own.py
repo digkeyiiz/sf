@@ -1,5 +1,5 @@
-"""Brick, floor boards, water ripples and the grass tuft, drawn from nothing but noise and geometry.
-Replaces layers 2 and 3 of the structure strips, water_normal.jpg and layer 8 of the plant strips."""
+"""Water ripples and the grass tuft, drawn from nothing but noise and geometry: water_normal.jpg and layer 8 of the plant
+strips. Brick and boards below are the older drawings; the building textures now come from struct_tex.py."""
 import os
 import cv2
 import numpy as np
@@ -184,10 +184,6 @@ def patch(name, layer, img, size, q):
 
 
 if __name__ == '__main__':
-    for i, make in ((2, brick), (3, boards)):
-        a, n = make()
-        patch('struct_color.jpg', i, a[..., ::-1].astype(np.uint8), S, 86)
-        patch('struct_normal.jpg', i, n, S, 88)
     cv2.imwrite(O + 'water_normal.jpg', water(), [cv2.IMWRITE_JPEG_QUALITY, 90])
     c, a = tuft()
     patch('veg_color.jpg', 8, c, 512, 90)

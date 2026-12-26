@@ -16,7 +16,8 @@
 | ลายผ้า ป้ายร้าน ป้ายถนน แผนที่เดินเรือ | `avatar.ts`, `signs.ts`, `mapImage.ts` |
 | เสียงเรือหางยาว ตุ๊กตุ๊ก ไก่ขัน เพลงรถพุ่มพวง เสียงเมนู | `src/br/client/thai.ts`, `uiSound.ts`, `audio.ts` |
 | กระสุนแฉลบ ไฟไหม้ | `tools/br-snd/build.py` ฟังก์ชัน `ricochet`, `blaze` |
-| อิฐ พื้นไม้ ระลอกน้ำ กอหญ้า | `tools/br-bake/bake_own.py` |
+| ลายวัสดุอาคารทั้ง 8 ชั้น (`struct_color*.jpg`, `struct_normal*.jpg`) | `tools/br-bake/struct_tex.py` |
+| ระลอกน้ำ กอหญ้า | `tools/br-bake/bake_own.py` |
 | ปูน คอนกรีต กระเบื้อง สังกะสี เหล็ก ถนน ทางดิน เปลือกและใบมะพร้าว ใบกล้วย ก้อนหิน | `tools/br-bake/bake_tex.py`, `bake.js` |
 | โลโก้ ไอคอน ภาพปก (`cover.jpg` ถ่ายจากในเกม) | `src/br/ui/Logo.tsx`, `public/icon*`, ตัวเกมเอง |
 
