@@ -398,6 +398,32 @@ export class WorldView {
         });
       }
       for (const s of run) for (let k = 0; k <= X; k++) end.push(Math.min(free[0] ? s : 99, free[1] ? along - s : 99));
+      // where two roads meet at an angle each gets a round cap, or a wedge is missing on the outside of the bend
+      const hw = (r.width + extra) / 2;
+      if (paved) for (const e of [0, 1]) {
+        if (free[e]) continue;
+        const i = e ? n - 1 : 0;
+        const j = e ? n - 2 : 1;
+        const l = Math.hypot(r.pts[i * 2] - r.pts[j * 2], r.pts[i * 2 + 1] - r.pts[j * 2 + 1]) || 1;
+        const tx = (r.pts[i * 2] - r.pts[j * 2]) / l;
+        const tz = (r.pts[i * 2 + 1] - r.pts[j * 2 + 1]) / l;
+        const b0 = pos.length / 3;
+        for (let c = 0; c <= 3; c++) for (let k = 0; k <= X; k++) {
+          const o = (k / X - 0.5) * hw * 2;
+          const over = (c / 3) * hw;
+          const x = r.pts[i * 2] - tz * o + tx * over;
+          const z = r.pts[i * 2 + 1] + tx * o + tz * over;
+          this.world.normalAt(x, z, v);
+          pos.push(x, this.world.heightAt(x, z) + 0.045 + (ri % 7) * 0.004, z);
+          nrm.push(v.x, v.y, v.z);
+          dat.push(o, along, hw, 0);
+          end.push(-over);
+          if (c < 3 && k < X) {
+            const q = b0 + c * (X + 1) + k;
+            idx.push(q, q + 1, q + X + 1, q + 1, q + X + 2, q + X + 1);
+          }
+        }
+      }
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

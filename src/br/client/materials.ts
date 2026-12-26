@@ -267,7 +267,8 @@ export function roadMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       vec4 n1 = texture2D(uNoise, vWp.xz / 9.0), n2 = texture2D(uNoise, vWp.xz / 61.0);
       float hw = vRoad.z, u = abs(vRoad.x);
-      float edge = min(hw - u - n1.r * 0.55, vEnd - n1.r * 2.4 - n2.b * 1.2 - u * u * 0.10); if (edge < 0.0) discard;
+      // vEnd: metres left before a loose end crumbles away, or minus the metres into a round cap
+      float edge = vEnd < 0.0 ? hw - length(vec2(u, vEnd)) - n1.r * 0.55 : min(hw - u - n1.r * 0.55, vEnd - n1.r * 2.4 - n2.b * 1.2 - u * u * 0.10); if (edge < 0.0) discard;
       vec3 c = texture(uTC, vec3(vWp.xz * 0.21, 5.0)).rgb; vec3 c2 = texture(uTC, vec3(vWp.zx * 0.047, 5.0)).rgb; c = mix(c, c2, 0.4);
       vec3 dirt = texture(uTC, vec3(vWp.xz * 0.30, 6.0)).rgb; dirt = mix(vec3(dot(dirt, vec3(0.33))), dirt, 0.62) * 0.8;
       c *= 0.95 + 0.5 * n2.g;
@@ -300,13 +301,14 @@ vec3 gC(float h){
   const vec3 P[8] = vec3[8](vec3(0.42, 0.035, 0.03), vec3(0.60, 0.33, 0.05), vec3(0.045, 0.11, 0.27), vec3(0.07, 0.20, 0.09), vec3(0.62, 0.58, 0.48), vec3(0.45, 0.17, 0.04), vec3(0.20, 0.09, 0.05), vec3(0.30, 0.42, 0.44));
   return P[int(h * 7.999)];
 }
-vec3 brGoods(vec2 uv, vec3 raw, vec3 wp){
-  vec3 fn = cross(dFdx(wp), dFdy(wp)); if (abs(normalize(fn).y) > 0.7) return vec3(0.16, 0.12, 0.08) * (0.7 + 0.5 * gH(raw.r, 1.0));
+// the slope of the pattern and the facing come in from outside: with derivatives in here every wall would pay for the shelves
+vec3 brGoods(vec2 uv, vec3 raw, float up, float fw){
+  if (up > 0.7) return vec3(0.16, 0.12, 0.08) * (0.7 + 0.5 * gH(raw.r, 1.0));
   float seed = raw.r, H = raw.b / 510.0, v = clamp(fract(uv.y - raw.g / 255.0 + 0.01) / H, 0.0, 1.0);
   float kind = gH(seed, 7.0), w = kind < 0.45 ? 0.12 : kind < 0.75 ? 0.078 : 0.07, i = floor(uv.x / w), f = fract(uv.x / w);
   // neighbours usually carry the same brand, two or three in a row
   float brand = floor(i / 2.0 + gH(seed, 3.0)), a = gH(brand, seed), b = gH(brand, seed + 5.0); vec3 A = gC(a), B = mix(vec3(0.72, 0.68, 0.58), gC(fract(a + 0.37)), step(0.6, b)); vec3 c; float g = 1.0, dark = 0.025;
-  float px = fwidth(uv.x) / w;
+  float px = fw / w;
   if (kind < 0.45) { // cartons
     float top = 0.80 + 0.2 * gH(brand, 9.0); c = mix(A, B, smoothstep(0.30, 0.31, v) * step(v, 0.62)); c = mix(c, A * 0.45, step(abs(f - 0.5), 0.26) * step(abs(v - 0.46), 0.055)); c = mix(c, B, step(abs(v - 0.10), 0.02));
     g = smoothstep(0.0, 0.03 + px, f) * smoothstep(0.0, 0.03 + px, 1.0 - f) * step(v, top);
@@ -370,15 +372,15 @@ ${GOODS_GLSL}
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       bool goods = vLay > 7.5; int L = goods ? 7 : int(vLay + 0.5); vec2 su = vSuv * SCL[L]; vec3 c = texture(uSC, vec3(su, float(L))).rgb;
       if (L == 3) { float wl = dot(c, vec3(0.33)); c = mix(vec3(wl), c, 0.55); c = mix(vec3(0.128, 0.113, 0.094), c, 0.6) * 5.6; } float mean = L == 2 ? 1.0 : 1.12; c = c * vTint * mean; if (L == 3) { float wg = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(wg) * vec3(1.06, 1.0, 0.9), c, 0.62); c /= 0.86 + 0.9 * wg; }
-      bool level = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y) > 0.6; vec2 gq = level ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
+      float flatY = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y), gfw = fwidth(vSuv.x); bool level = flatY > 0.6; vec2 gq = level ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
       vec4 g1 = texture2D(uNoise, gq / 11.0), g2 = texture2D(uNoise, level ? gq / 5.0 : vec2(gq.x, gq.y * 0.25) / 5.0);
-      float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.68 : L == 1 ? 0.5 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * dot(texture(uSC, vec3(su, float(L)), 6.0).rgb, vec3(0.333)), cloud); // less of the painted clouds, the plaster itself stays
+      float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.68 : L == 1 ? 0.5 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * (L == 0 ? 0.53 : 0.29), cloud); // less of the painted clouds, the plaster itself stays
       if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.25, inside));
       // splashed soil and damp climb the first half metre of anything standing on the ground
       if (!level && !goods) { float gr = (1.0 - smoothstep(0.0, 0.95, vFoot + (g1.g - 0.62) * 0.9 + (g2.r - 0.62) * 0.6)) * mix(0.84, 0.42, inside); c = mix(c, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * g2.b), gr); }
       stN = texture(uSN, vec3(su, float(L))).rg * 2.0 - 1.0; stS = NRM[L];
       stR = clamp(RGH[L] + (g1.b - 0.5) * 0.22, 0.2, 1.0); stM = MET[L] * (0.6 + 0.4 * g1.g);
-      if (goods) { c = brGoods(vSuv, vRaw, vWp); stN *= 0.15; stR = 0.42; stM = 0.0; }
+      if (goods) { c = brGoods(vSuv, vRaw, flatY, gfw); stN *= 0.15; stR = 0.42; stM = 0.0; }
       float sw = uWet * smoothstep(0.42, 0.8, vAo); c *= 1.0 - 0.32 * sw; stR = mix(stR, max(0.12, stR * 0.42), sw);
       diffuseColor.rgb = c * mix(0.72, 1.0, smoothstep(0.0, 0.55, vAo));`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = stR;');
