@@ -1,535 +1,311 @@
-import { useEffect, useState } from 'react';
-import { getSocket } from './lib/socket';
-import { GuestLoginScreen } from './components/GuestLoginScreen';
-import { LobbyBrowser } from './components/LobbyBrowser';
-import { RoomLobby } from './components/RoomLobby';
-import { MatchView } from './components/MatchView';
-import { MobileLandscapeGuard } from './components/MobileLandscapeGuard';
-import { PRIMARY_WEAPONS } from './shared/weapons';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import type { Reward } from './br/shared/rank';
+import { useLang } from './i18n';
+import { useQueue } from './br/client/queue';
+import { codeFromUrl, useParty } from './br/client/party';
+import { auth, call, forget, keep, savedId, savedName, token as loadSessionToken, type AuthReply, type Links } from './lib/session';
+import { GIFTS, NEW_AVATAR, cleanAvatar, packLook, type Avatar } from './br/shared/avatar';
+import type { Want } from './br/shared/queue';
+import type { GameKind, ViewKind } from './br/shared/tdm';
+import { getSocket, proveSocket } from './lib/socket';
+import type { BotLevel } from './br/shared/sim';
+import type { BrResult } from './br/client/BrGame';
 import {
   loadControlSettings,
   saveControlSettings,
   type ControlSettings,
 } from './shared/controls';
-import type {
-  BotDifficulty,
-  CharacterLoadout,
-  ChatMessage,
-  GameMode,
-  MapId,
-  MatchRewardEvent,
-  PlayerProfile,
-  PrimaryWeaponId,
-  RoomSettings,
-  RoomState,
-  RoomSummary,
-  TeamId,
-  TeamSize,
-  WeaponRule,
-} from './shared/types';
 
-function loadSavedAccountId(): string | null {
-  try {
-    return localStorage.getItem('sf_account_id');
-  } catch {
-    return null;
-  }
-}
+import type { PlayerProfile } from './shared/types';
 
-function loadSessionToken(): string {
-  try {
-    return localStorage.getItem('sf_session_token') || '';
-  } catch {
-    return '';
-  }
-}
+// 3D screens are separate chunks: the login screen and invite links open light
+const BrMatch = lazy(() => import('./br/ui/BrMatch').then((m) => ({ default: m.BrMatch })));
+const PartyLobby = lazy(() => import('./br/ui/PartyLobby').then((m) => ({ default: m.PartyLobby })));
+const Welcome = lazy(() => import('./br/ui/Welcome').then((m) => ({ default: m.Welcome })));
+const InviteJoin = lazy(() => import('./br/ui/InviteJoin').then((m) => ({ default: m.InviteJoin })));
+const BrStart = lazy(() => import('./br/ui/BrStart').then((m) => ({ default: m.BrStart })));
 
-function saveSessionStorage(profile: PlayerProfile, sessionToken?: string) {
-  try {
-    localStorage.setItem('sf_account_id', profile.accountId);
-    localStorage.setItem('sf_callsign', profile.name);
-    if (sessionToken) {
-      localStorage.setItem('sf_session_token', sessionToken);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function clearSessionStorage() {
-  try {
-    localStorage.removeItem('sf_account_id');
-    localStorage.removeItem('sf_session_token');
-  } catch {
-    // ignore
-  }
-}
-
-function loadSavedWeapon(): PrimaryWeaponId {
-  try {
-    const saved = localStorage.getItem('sf_weapon') as PrimaryWeaponId | null;
-    if (saved && PRIMARY_WEAPONS.includes(saved)) return saved;
-  } catch {
-    // ignore
-  }
-  return 'm4a1';
-}
-
-function getInitialRoomCodeFromUrl(): string {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return (params.get('room') || '').toUpperCase().slice(0, 8);
-  } catch {
-    return '';
-  }
+interface IslandMatch {
+  id: number;
+  kind: 'solo' | 'online';
+  level: BotLevel;
+  look: number;
+  party: string;
+  squad?: number;
+  /** public match the queue found a seat in */
+  room?: string;
+  weather?: import('./br/client/weather').WeatherId | 'any';
+  game?: GameKind;
+  view?: ViewKind;
 }
 
 export default function App() {
+  useLang();
   const [connected, setConnected] = useState(false);
-  const [socketId, setSocketId] = useState('');
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [primaryWeapon, setPrimaryWeapon] = useState<PrimaryWeaponId>(loadSavedWeapon);
   const [controlSettings, setControlSettings] = useState<ControlSettings>(loadControlSettings);
-  const [rooms, setRooms] = useState<RoomSummary[]>([]);
-  const [currentRoom, setCurrentRoom] = useState<RoomState | null>(null);
-  const [matchReward, setMatchReward] = useState<MatchRewardEvent | null>(null);
-  const [initialJoinCode] = useState<string>(getInitialRoomCodeFromUrl);
+  const [island, setIsland] = useState<IslandMatch | null>(null);
+  const [islandOnline, setIslandOnline] = useState<number | undefined>(undefined);
+
+  // friend rooms: /?p=CODE goes straight to the room, asking for a name only the first time
+  const [invite, setInvite] = useState(codeFromUrl);
+  const [oldAccount, setOldAccount] = useState(false);
+  const [link, setLink] = useState<Links>({ user: '', google: false });
+  /** one place for every answer that carries the player: signing in, shopping, changing clothes */
+  const accept = (r: AuthReply) => {
+    if (!r.ok || !r.profile) return false;
+    keep(r);
+    if (r.link) setLink(r.link);
+    setProfile(r.profile);
+    if (r.sessionToken) proveSocket();
+    return true;
+  };
+  const avatar = profile ? cleanAvatar(profile.avatar ?? NEW_AVATAR) : NEW_AVATAR;
+  const look = packLook(avatar);
+  const enterFriends = (p: { code: string; game: GameKind; view: ViewKind }) => setIsland({ id: Date.now(), kind: 'online', level: 'normal', look, party: p.code, squad: 4, game: p.game, view: p.view });
+  const lastQ = useRef<{ want: Want; fill: boolean }>({ want: { game: 'br', view: 'tpp', squad: 1 }, fill: true });
+  const queue = useQueue(getSocket, profile?.accountId, (m) => setIsland({ id: Date.now(), kind: 'online', level: 'normal', look, party: '', squad: m.squad, room: m.room, game: m.game, view: m.view }));
+  const party = useParty({ socket: getSocket, accountId: profile?.accountId, connected, onGo: enterFriends });
+  useEffect(() => {
+    if (!invite || !profile || !connected || island) return;
+    const code = invite;
+    setInvite('');
+    void party.join(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invite, profile, connected, island]);
 
   const handleUpdateControlSettings = (next: ControlSettings) => {
     setControlSettings(next);
     saveControlSettings(next);
   };
 
-  // Auto-restore remembered Guest Session on load
+  // Open what this device already knows
   useEffect(() => {
-    const savedId = loadSavedAccountId();
-    if (!savedId) {
+    const id = savedId();
+    if (!id && !loadSessionToken()) {
       setAuthChecking(false);
       return;
     }
     let cancelled = false;
-    fetch(`/api/profile/${encodeURIComponent(savedId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        if (data?.ok && data.profile) {
-          setProfile(data.profile);
-          saveSessionStorage(data.profile, data.sessionToken);
-        } else {
-          clearSessionStorage();
-        }
-      })
-      .catch(() => {
-        // fallback to login screen
-      })
-      .finally(() => {
-        if (!cancelled) setAuthChecking(false);
-      });
+    void auth.resume(id || undefined).then((r) => {
+      if (cancelled) return;
+      // offline is not signed out: the secret stays for the next try
+      if (!accept(r) && r.error && !/ต่อเซิร์ฟเวอร์ไม่ได้/.test(r.error)) forget();
+      setAuthChecking(false);
+    });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleLoginGuest = async (opts: {
-    name: string;
-    starterUniformId: string;
-    existingAccountId?: string;
-  }) => {
+  const enter = async (job: Promise<AuthReply>) => {
     setAuthLoading(true);
     setAuthError(null);
-    try {
-      if (opts.existingAccountId) {
-        const res = await fetch(`/api/profile/${encodeURIComponent(opts.existingAccountId)}`);
-        const data = await res.json();
-        if (!res.ok || !data?.ok || !data.profile) {
-          setAuthError('ไม่พบรหัสผู้เยี่ยมชมนี้ในระบบ กรุณาตรวจสอบรหัส ID หรือสร้างตัวละครใหม่');
-          return;
-        }
-        setProfile(data.profile);
-        saveSessionStorage(data.profile, data.sessionToken);
-        return;
-      }
-
-      const res = await fetch('/api/profile/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: opts.name,
-          starterUniformId: opts.starterUniformId,
-        }),
-      });
-      const data = await res.json();
-      if (data?.ok && data.profile) {
-        setProfile(data.profile);
-        saveSessionStorage(data.profile, data.sessionToken);
-      } else {
-        setAuthError(data?.error || 'ไม่สามารถเข้าสู่ระบบผู้เยี่ยมชมได้');
-      }
-    } catch {
-      setAuthError('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง');
-    } finally {
-      setAuthLoading(false);
-    }
+    const r = await job;
+    setAuthLoading(false);
+    if (!accept(r)) setAuthError(r.error || 'เข้าเกมไม่สำเร็จ ลองใหม่อีกครั้ง');
   };
-
-  const handleRenameProfile = async (name: string) => {
-    if (!profile) return;
-    try {
-      const res = await fetch('/api/profile/update', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-token': loadSessionToken(),
-        },
-        body: JSON.stringify({ accountId: profile.accountId, name }),
-      });
-      const data = await res.json();
-      if (data?.ok && data.profile) {
-        setProfile(data.profile);
-        saveSessionStorage(data.profile);
-      }
-    } catch {
-      // ignore network error
-    }
+  const handleLoginGuest = (opts: { name: string; existingAccountId?: string; avatar?: Avatar }) => enter(opts.existingAccountId ? auth.resume(opts.existingAccountId) : auth.guest(opts.name, opts.avatar));
+  const handleRenameProfile = async (name: string) => void accept(await call('/api/me/avatar', { name }));
+  const wear = async (a: Avatar) => {
+    // shown at once, corrected by the answer
+    setProfile((p) => (p ? { ...p, avatar: a } : p));
+    if (accept(await call('/api/me/avatar', { avatar: a }))) party.set({ look: 1 });
   };
-
-  const handleEquipLoadout = async (loadout: CharacterLoadout) => {
-    if (!profile) return;
-    try {
-      const res = await fetch('/api/profile/update', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-token': loadSessionToken(),
-        },
-        body: JSON.stringify({ accountId: profile.accountId, loadout }),
-      });
-      const data = await res.json();
-      if (data?.ok && data.profile) {
-        setProfile(data.profile);
-      }
-    } catch {
-      // ignore
-    }
+  const box = GIFTS.find((g) => profile?.gifts?.[g.id] === 0);
+  const gift = box && {
+    gift: box,
+    take: async (w: Partial<Avatar> | null) => {
+      const r = await call('/api/me/gift', { id: box.id, wear: w });
+      if (!accept(r)) return r.error || 'เปิดของขวัญไม่สำเร็จ ลองใหม่อีกครั้ง';
+      if (w) party.set({ look: 1 });
+      return '';
+    },
   };
-
-  const handlePurchaseItem = async (itemId: string): Promise<string | null> => {
-    if (!profile) return 'กรุณาเข้าสู่ระบบก่อน';
-    try {
-      const res = await fetch('/api/profile/purchase', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-token': loadSessionToken(),
-        },
-        body: JSON.stringify({ accountId: profile.accountId, itemId, autoEquip: true }),
-      });
-      const data = await res.json();
-      if (data?.ok && data.profile) {
-        setProfile(data.profile);
-        return null;
-      }
-      return data?.error || 'ไม่สามารถซื้อไอเทมได้';
-    } catch {
-      return 'การเชื่อมต่อขัดข้อง';
-    }
+  const buy = async (id: string) => {
+    const r = await call('/api/me/buy', { id });
+    if (!accept(r)) return r.error || 'ซื้อไม่สำเร็จ ลองใหม่อีกครั้ง';
+    return '';
   };
 
   const handleSwitchAccount = () => {
-    if (currentRoom) {
-      getSocket().emit('room:leave');
-      setCurrentRoom(null);
-    }
-    clearSessionStorage();
+    void auth.logout();
+    forget();
+    proveSocket();
+    setLink({ user: '', google: false });
     setProfile(null);
     setAuthError(null);
   };
 
-  const handleChangePrimaryWeapon = (w: PrimaryWeaponId) => {
-    setPrimaryWeapon(w);
-    try {
-      localStorage.setItem('sf_weapon', w);
-    } catch {
-      // ignore
-    }
-    if (currentRoom) {
-      getSocket().emit('room:setWeapon', w);
-    }
-  };
-
   useEffect(() => {
     const socket = getSocket();
-
-    const onConnect = () => {
-      setConnected(true);
-      setSocketId(socket.id || '');
-      socket.emit('rooms:refresh');
-      const savedId = loadSavedAccountId();
-      if (savedId) {
-        socket.emit(
-          'room:reconnect',
-          { accountId: savedId },
-          (res: { ok: boolean; room?: RoomState }) => {
-            if (res?.ok && res.room) {
-              setCurrentRoom(res.room);
-            }
-          }
-        );
-      }
-    };
-
-    const onDisconnect = () => {
-      setConnected(false);
-    };
-
-    const onRoomsList = (list: RoomSummary[]) => {
-      setRooms(list);
-    };
-
-    const onRoomState = (state: RoomState) => {
-      setCurrentRoom(state);
-      if (state.status === 'playing' || state.status === 'waiting') {
-        setMatchReward(null);
-      }
-    };
-
-    const onChatMessage = (msg: ChatMessage) => {
-      setCurrentRoom((prev) => {
-        if (!prev) return prev;
-        if (prev.chat.some((c) => c.id === msg.id)) return prev;
-        return { ...prev, chat: [...prev.chat, msg].slice(-45) };
-      });
-    };
-
-    const onMatchReward = (reward: MatchRewardEvent) => {
-      setMatchReward(reward);
-      if (reward?.profile) {
-        setProfile(reward.profile);
-        saveSessionStorage(reward.profile);
-      }
-    };
-
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
-    socket.on('rooms:list', onRoomsList);
-    socket.on('room:state', onRoomState);
-    socket.on('room:chatMessage', onChatMessage);
-    socket.on('profile:matchReward', onMatchReward);
-
-    if (socket.connected) {
-      onConnect();
-    }
-
+    const up = () => setConnected(true);
+    const down = () => setConnected(false);
+    socket.on('connect', up);
+    socket.on('disconnect', down);
+    if (socket.connected) up();
     return () => {
-      socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
-      socket.off('rooms:list', onRoomsList);
-      socket.off('room:state', onRoomState);
-      socket.off('room:chatMessage', onChatMessage);
-      socket.off('profile:matchReward', onMatchReward);
+      socket.off('connect', up);
+      socket.off('disconnect', down);
     };
   }, []);
 
-  const handleCreateRoom = (opts: {
-    roomName: string;
-    mapId: MapId;
-    mode: GameMode;
-    teamSize: TeamSize;
-    weaponRule: WeaponRule;
-    botDifficulty: BotDifficulty;
-    stageId?: string;
-    targetKills: number;
-    botCount: number;
-    password: string;
-    autoStart?: boolean;
-  }): Promise<string | null> => {
-    return new Promise((resolve) => {
-      if (!profile) {
-        resolve('กรุณาเข้าสู่ระบบผู้เยี่ยมชมก่อน');
-        return;
-      }
-      const socket = getSocket();
-      socket.emit(
-        'room:create',
-        {
-          accountId: profile.accountId,
-          playerName: profile.name,
-          loadout: profile.loadout,
-          primaryWeapon,
-          ...opts,
-        },
-        (res: { ok: boolean; error?: string; room?: RoomState }) => {
-          if (res?.ok && res.room) {
-            setMatchReward(null);
-            setCurrentRoom(res.room);
-            resolve(null);
-          } else {
-            resolve(res?.error || 'ไม่สามารถสร้างห้องได้');
-          }
-        }
-      );
-    });
-  };
+  useEffect(() => {
+    if (!profile || island) return;
+    let stop = false;
+    const load = () =>
+      fetch('/api/health')
+        .then((r) => r.json())
+        .then((d) => !stop && setIslandOnline(d?.island?.players))
+        .catch(() => {});
+    void load();
+    const t = window.setInterval(load, 10_000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [profile, island]);
 
-  const handleJoinRoom = (code: string, password?: string): Promise<string | null> => {
-    return new Promise((resolve) => {
-      if (!profile) {
-        resolve('กรุณาเข้าสู่ระบบผู้เยี่ยมชมก่อน');
-        return;
-      }
-      const socket = getSocket();
-      socket.emit(
-        'room:join',
-        {
-          code,
-          password,
-          accountId: profile.accountId,
-          playerName: profile.name,
-          loadout: profile.loadout,
-          primaryWeapon,
-        },
-        (res: { ok: boolean; error?: string; room?: RoomState }) => {
-          if (res?.ok && res.room) {
-            setMatchReward(null);
-            setCurrentRoom(res.room);
-            resolve(null);
-          } else {
-            resolve(res?.error || 'ไม่สามารถเข้าร่วมห้องได้');
-          }
-        }
-      );
-    });
-  };
-
-  const handleQuickPlay = (mapId?: MapId): Promise<string | null> => {
-    return new Promise((resolve) => {
-      if (!profile) {
-        resolve('กรุณาเข้าสู่ระบบผู้เยี่ยมชมก่อน');
-        return;
-      }
-      const socket = getSocket();
-      socket.emit(
-        'room:quickPlay',
-        {
-          accountId: profile.accountId,
-          playerName: profile.name,
-          loadout: profile.loadout,
-          primaryWeapon,
-          mapId,
-        },
-        (res: { ok: boolean; error?: string; room?: RoomState }) => {
-          if (res?.ok && res.room) {
-            setMatchReward(null);
-            setCurrentRoom(res.room);
-            resolve(null);
-          } else {
-            resolve(res?.error || 'ไม่สามารถจับคู่เล่นด่วนได้');
-          }
-        }
-      );
-    });
-  };
-
-  const handleLeaveRoom = () => {
-    getSocket().emit('room:leave');
-    setCurrentRoom(null);
-    setMatchReward(null);
+  const handleIslandResult = async (r: BrResult): Promise<Reward | null> => {
+    if (!profile || !island) return null;
+    if (island.kind === 'online') {
+      return new Promise((resolve) => {
+        const socket = getSocket();
+        const done = (w: (Reward & { profile: PlayerProfile }) | null) => {
+          window.clearTimeout(timer);
+          socket.off('br:reward', done);
+          if (w?.profile) setProfile(w.profile);
+          resolve(w);
+        };
+        const timer = window.setTimeout(() => done(null), 6000);
+        socket.on('br:reward', done);
+      });
+    }
+    try {
+      const res = await fetch('/api/br/solo-result', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-session-token': loadSessionToken() },
+        body: JSON.stringify({
+          game: island.game,
+          place: r.place,
+          kills: r.kills,
+          headshots: r.hs,
+          seconds: r.time,
+          level: island.level,
+        }),
+      });
+      const d = await res.json();
+      if (!d?.ok || !d.exp) return null;
+      setProfile(d.profile);
+      return { exp: d.exp, sp: d.sp, tok: d.tok, level: d.level, up: d.up, prize: d.prize };
+    } catch {
+      return null;
+    }
   };
 
   const renderContent = () => {
     if (authChecking) {
       return (
-        <div className="min-h-screen bg-[#090C12] text-slate-300 flex items-center justify-center text-sm font-display">
-          กำลังโหลดข้อมูลหน่วยรบ STRIKE OPS...
+        <div className="min-h-screen bg-[#0b0f10] text-slate-300 flex items-center justify-center text-sm font-display">
+          กำลังเปิดเกม...
         </div>
       );
     }
 
+    if (!profile && invite && !oldAccount) {
+      return (
+        <InviteJoin
+          code={invite}
+          name0={savedName()}
+          busy={authLoading}
+          error={authError ?? ''}
+          onJoin={(name) => void handleLoginGuest({ name })}
+          onOther={() => setOldAccount(true)}
+        />
+      );
+    }
     if (!profile) {
       return (
-        <GuestLoginScreen
-          loading={authLoading}
-          error={authError}
-          onLoginGuest={handleLoginGuest}
+        <Welcome
+          name0={savedName()}
+          busy={authLoading}
+          error={authError ?? ''}
+          onStart={(name, a) => void handleLoginGuest({ name, avatar: a })}
+          onCode={(id) => void handleLoginGuest({ name: '', existingAccountId: id })}
+          onDone={accept}
+        />
+      );
+    }
+    if (invite && !island) {
+      return (
+        <div className="min-h-screen bg-[#0b0f0c] text-white/85 flex items-center justify-center text-lg font-display">
+          {connected ? 'กำลังเข้าห้องเพื่อน' : 'กำลังต่อเซิร์ฟเวอร์'}
+        </div>
+      );
+    }
+
+    if (island) {
+      return (
+        <BrMatch
+          key={island.id}
+          kind={island.kind}
+          name={profile.name}
+          level={island.level}
+          look={island.look}
+          squad={island.squad}
+          weather={island.weather}
+          game={island.game}
+          view={island.view}
+          settings={controlSettings}
+          onSettings={handleUpdateControlSettings}
+          socket={getSocket}
+          join={{ accountId: profile.accountId, party: island.party, squad: island.squad ?? 1, room: island.room, game: island.game, view: island.view }}
+          onResult={handleIslandResult}
+          onExit={() => setIsland(null)}
+          onAgain={() => {
+            if (island.kind !== 'online') return setIsland({ ...island, id: Date.now() });
+            setIsland(null);
+            // friends go back to their room, everybody else back into the line
+            if (!party.state) queue.join(lastQ.current.want, lastQ.current.fill);
+          }}
+          friends={island.kind === 'online' && (party.state || (island.squad === 4 && (island.game ?? 'br') === 'br')) ? { code: party.state?.code ?? '', busy: party.busy, error: party.error, open: () => !party.state && void party.create() } : undefined}
         />
       );
     }
 
-    if (currentRoom) {
-      if (currentRoom.status === 'playing' || currentRoom.status === 'ended') {
-        return (
-          <MatchView
-            room={currentRoom}
-            myId={socketId}
-            myLoadout={profile.loadout}
-            controlSettings={controlSettings}
-            onChangeControlSettings={handleUpdateControlSettings}
-            matchReward={matchReward}
-            onLeaveRoom={handleLeaveRoom}
-            onSetWeapon={handleChangePrimaryWeapon}
-            onStartRematch={() => {
-              setMatchReward(null);
-              getSocket().emit('room:startMatch');
-            }}
-            onReturnToLobby={() => {
-              setMatchReward(null);
-              getSocket().emit('room:returnToLobby');
-            }}
-            onSendChat={(text) => getSocket().emit('room:chat', text)}
-          />
-        );
-      }
-
-      return (
-        <RoomLobby
-          room={currentRoom}
-          myId={socketId}
-          onLeave={handleLeaveRoom}
-          onSwitchTeam={() => getSocket().emit('room:switchTeam')}
-          onMoveSlot={(team: TeamId, slotIndex: number) =>
-            getSocket().emit('room:moveSlot', { team, slotIndex })
-          }
-          onToggleReady={() => getSocket().emit('room:toggleReady')}
-          onSetWeapon={handleChangePrimaryWeapon}
-          onUpdateSettings={(patch: Partial<RoomSettings>) =>
-            getSocket().emit('room:updateSettings', patch)
-          }
-          onStartMatch={() => getSocket().emit('room:startMatch')}
-          onSendChat={(text) => getSocket().emit('room:chat', text)}
-        />
-      );
+    if (party.state) {
+      return <PartyLobby party={party} gift={gift} onEnter={() => enterFriends(party.state!)} onLeave={party.leave} />;
     }
 
     return (
-      <LobbyBrowser
+      <BrStart
+        settings={controlSettings}
+        onSettings={handleUpdateControlSettings}
+        me={{
+          name: profile.name, link, day: profile.day, career: profile.island ?? null, avatar, bag: profile.bag ?? [], coins: profile.sp, tok: profile.tok ?? 0, exp: profile.exp,
+          wear: (a) => void wear(a), buy, gift, rename: (n) => void handleRenameProfile(n), linked: accept, leave: handleSwitchAccount,
+          claim: (i) => void call('/api/me/claim', { i }).then(accept),
+        }}
+        onParty={(game, view) => void party.create({ game, view })}
+        onCode={(code) => void party.join(code)}
+        partyBusy={party.busy}
+        partyError={party.error}
         connected={connected}
-        profile={profile}
-        controlSettings={controlSettings}
-        onChangeControlSettings={handleUpdateControlSettings}
-        onRenameProfile={handleRenameProfile}
-        onEquipLoadout={handleEquipLoadout}
-        onPurchaseItem={handlePurchaseItem}
-        onSwitchAccount={handleSwitchAccount}
-        primaryWeapon={primaryWeapon}
-        onChangePrimaryWeapon={handleChangePrimaryWeapon}
-        rooms={rooms}
-        onRefreshRooms={() => getSocket().emit('rooms:refresh')}
-        onCreateRoom={handleCreateRoom}
-        onJoinRoom={handleJoinRoom}
-        onQuickPlay={handleQuickPlay}
-        initialJoinCode={initialJoinCode}
+        onlineCount={islandOnline}
+        onSolo={(q) => setIsland({ id: Date.now(), kind: 'solo', level: q.level, look: q.look, squad: q.squad, weather: q.weather, party: '', game: q.game, view: q.view })}
+        queue={{ ...queue, join: (want, fill) => ((lastQ.current = { want, fill }), queue.join(want, fill)) }}
       />
     );
   };
 
   return (
-    <>
+    <Suspense fallback={<div className="min-h-screen bg-[#090C12] text-slate-300 flex items-center justify-center text-sm font-display">กำลังเปิดเกม...</div>}>
       {renderContent()}
-      <MobileLandscapeGuard />
-    </>
+    </Suspense>
   );
 }

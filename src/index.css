@@ -2,9 +2,9 @@
 
 @layer base {
   :root {
-    --font-display: 'Chakra Petch', 'Noto Sans Thai', sans-serif;
-    --font-sans: 'Noto Sans Thai', 'Chakra Petch', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --font-display: 'Sign', 'Field', sans-serif;
+    --font-sans: 'Field', 'Noto Sans Thai', sans-serif;
+    --font-mono: 'Field', monospace;
   }
 
   html, body {
@@ -57,3 +57,24 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #3b4761;
 }
+
+/* Open-world HUD micro animations */
+@keyframes br-hit { 0% { transform: scale(1.5); opacity: 1 } 60% { opacity: 1 } 100% { transform: scale(0.9); opacity: 0 } }
+.br-hit { animation: br-hit 0.28s ease-out forwards }
+@keyframes br-hurt { 0% { opacity: 1 } 100% { opacity: 0 } }
+.br-hurt { animation: br-hurt 1.1s ease-in forwards }
+@keyframes br-low { 50% { box-shadow: 0 0 14px rgba(230, 50, 40, 0.9) } }
+.br-low { animation: br-low 0.9s infinite }
+@media (prefers-reduced-motion: reduce) { .br-low { animation: none } }
+
+.br-rotate { display: none; }
+@media (orientation: portrait) { .br-rotate { display: flex; } }
+
+.br-tag { position: absolute; left: 0; top: 0; font: 600 15px/1.25 "Field", "Noto Sans Thai", sans-serif; color: #b8f5cf; text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; pointer-events: none; will-change: transform; }
+.br-tag::after { content: ""; display: block; margin: 1px auto 0; width: 0; border: 4px solid transparent; border-top-color: #58d68d; border-bottom: 0; }
+.br-ping { position: absolute; left: 0; top: 0; padding-bottom: 14px; font: 600 15px/1.2 "Field", "Noto Sans Thai", sans-serif; color: #ffe08a; text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; pointer-events: none; will-change: transform; }
+.br-ping::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 9px; height: 9px; background: #ffd23f; outline: 1.5px solid #10140f; transform: translateX(-50%) rotate(45deg); }
+.br-ping[data-k="1"] { color: #ffb3a6; }
+.br-ping[data-k="1"]::after { background: #ff5a45; }
+.br-tag[data-k="1"] { color: #ffb3a6; }
+.br-tag[data-k="1"]::after { border-top-color: #ff6b5a; }

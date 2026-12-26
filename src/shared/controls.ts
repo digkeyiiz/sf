@@ -72,50 +72,12 @@ export const DEFAULT_KEYBINDS: KeyBindings = {
   toggleHud: 'KeyH',
 };
 
-export const KEY_ACTION_LABELS: Array<{
-  action: KeyAction;
-  label: string;
-  group: 'move' | 'combat' | 'utility';
-}> = [
-  { action: 'forward', label: 'เดินหน้า', group: 'move' },
-  { action: 'backward', label: 'ถอยหลัง', group: 'move' },
-  { action: 'left', label: 'เดินซ้าย', group: 'move' },
-  { action: 'right', label: 'เดินขวา', group: 'move' },
-  { action: 'jump', label: 'กระโดด', group: 'move' },
-  { action: 'sprint', label: 'วิ่งเร็ว (Sprint)', group: 'move' },
-  { action: 'crouch', label: 'ย่อ / สไลด์ (เมื่อวิ่ง)', group: 'move' },
-  { action: 'leanLeft', label: 'เอียงตัวหลบซ้าย', group: 'move' },
-  { action: 'leanRight', label: 'เอียงตัวหลบขวา', group: 'move' },
-  { action: 'reload', label: 'รีโหลดกระสุน', group: 'combat' },
-  { action: 'grenade', label: 'ปาระเบิด M67 ทันที', group: 'combat' },
-  { action: 'quickSwitch', label: 'สลับอาวุธด่วน', group: 'combat' },
-  { action: 'quickMelee', label: 'ฟันมีดฉับพลัน', group: 'combat' },
-  { action: 'inspect', label: 'หมุนชมอาวุธ', group: 'utility' },
-  { action: 'radio', label: 'เมนูวิทยุสื่อสารทีม', group: 'utility' },
-  { action: 'toggleHud', label: 'ซ่อน/แสดงแถบปุ่มลัด', group: 'utility' },
-];
-
 export const CROSSHAIR_COLORS = [
   { id: 'green', label: 'เขียว', value: '#22c55e' },
   { id: 'amber', label: 'อำพัน', value: '#ffb020' },
   { id: 'cyan', label: 'ฟ้า', value: '#4fd1ff' },
   { id: 'white', label: 'ขาว', value: '#ffffff' },
   { id: 'red', label: 'แดง', value: '#ef4444' },
-];
-
-export const CROSSHAIR_STYLES: Array<{ id: CrosshairStyle; label: string }> = [
-  { id: 'classic', label: 'กากบาท Tactical' },
-  { id: 'tshape', label: 'T-Shape โปร' },
-  { id: 'circle', label: 'วงกลมจุดกลาง' },
-  { id: 'dot', label: 'จุด Dot คม' },
-];
-
-export const RADIO_COMMANDS: Array<{ key: string; code: string; label: string; chatText: string }> = [
-  { key: '1', code: 'Digit1', label: 'บุกโจมตี!', chatText: '[วิทยุ] บุกโจมตีเลย! Go Go Go!' },
-  { key: '2', code: 'Digit2', label: 'คุ้มกันฉันด้วย!', chatText: '[วิทยุ] คุ้มกันฉันด้วย! Cover Me!' },
-  { key: '3', code: 'Digit3', label: 'พบข้าศึก!', chatText: '[วิทยุ] พบข้าศึกอยู่ข้างหน้า! Enemy Spotted!' },
-  { key: '4', code: 'Digit4', label: 'ถอยตั้งหลัก!', chatText: '[วิทยุ] ถอยกลับมาตั้งหลัก! Fall Back!' },
-  { key: '5', code: 'Digit5', label: 'ยอดเยี่ยม!', chatText: '[วิทยุ] ยอดเยี่ยมมาก! Nice Shot!' },
 ];
 
 /**

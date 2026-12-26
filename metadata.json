@@ -1,6 +1,6 @@
 {
-  "name": "Special Force: Strike Ops",
-  "description": "เกมยิงปืน 3D ออนไลน์สไตล์ Special Force สร้างห้องเล่นกับเพื่อนได้ทันที พร้อมแผนที่รบ 3 สนาม และอาวุธครบมือ",
+  "name": "War Lock Zone Survivors",
+  "description": "เกมเอาตัวรอดออนไลน์บนเกาะใต้ของไทยที่แต่งขึ้นเอง นั่งเรือเข้าฝั่ง เก็บของ หนีมรสุม เล่นกับเพื่อนหรือบอทได้บนเบราว์เซอร์",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

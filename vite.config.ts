@@ -1,13 +1,23 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+/** Changes whenever the island asset pack changes, so browsers never mix old and new files. */
+function assetVersion(): string {
+  const dir = path.resolve(__dirname, 'public/assets/br');
+  const h = crypto.createHash('md5');
+  if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) h.update(f).update(fs.readFileSync(path.join(dir, f)));
+  return h.digest('hex').slice(0, 8);
+}
+
 export default defineConfig(() => {
   return {
+    define: { __BR_ASSET_V__: JSON.stringify(assetVersion()) },
     plugins: [
-      react(),
+      react({ jsxImportSource: '@i18n' }),
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
@@ -30,6 +40,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
+        '@i18n': path.resolve(__dirname, 'src/i18n'),
         '@': path.resolve(__dirname, '.'),
       },
     },

@@ -1,0 +1,16 @@
+War Lock Zone Survivors - recorded sounds
+Every recording below is CC0 1.0 or public domain. Credit is not required; it is given with thanks.
+
+Firearms          The Free Firearm Sound Library, Ben Jaszczak and team (Still North Media), CC0
+                  mirror: https://github.com/buddingmonkey/FreeFirearmsSFXLibrary
+Footsteps, casings, voices, clothes, cars, weather, creatures
+                  Meta Open Sound, Oculus Audio Pack, CC0, https://github.com/facebookincubator/Meta-open-sound
+Blasts, debris, mud, splashes, monsters
+                  rubberduck CC0 packs; Kenney (kenney.nl) impact and sci-fi packs, CC0
+                  collected in https://github.com/Robj1925/free-sfx-library (LICENSE-NOTES.md there)
+Explosion roar    explosion2.wav by IdkMrGarcia (freesound.org), CC0, via https://github.com/Deases/GunLib
+Wind              felix.blume (freesound.org 217506 and 711106), CC0,
+                  via https://github.com/rafaelmardojai/blanket and https://github.com/funcoder/omarchy-ambient
+
+Ricochets, fire, the long-tail boat, tuk-tuk, cockerel and grocery tune are synthesised in this project.
+Mixed, layered and encoded by tools/br-snd/build.py.

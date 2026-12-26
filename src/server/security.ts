@@ -7,27 +7,13 @@ const ACCOUNT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
  */
 export function generateSecureAccountId(exists: (id: string) => boolean): string {
   for (let attempt = 0; attempt < 16; attempt++) {
-    let out = 'SF-';
+    let out = 'WL-';
     for (let i = 0; i < 6; i++) {
       out += ACCOUNT_ALPHABET[crypto.randomInt(0, ACCOUNT_ALPHABET.length)];
     }
     if (!exists(out)) return out;
   }
-  return `SF-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-}
-
-/**
- * Cryptographically strong Room Code generator.
- */
-export function generateSecureRoomCode(exists: (code: string) => boolean): string {
-  for (let attempt = 0; attempt < 16; attempt++) {
-    let code = '';
-    for (let i = 0; i < 6; i++) {
-      code += ACCOUNT_ALPHABET[crypto.randomInt(0, ACCOUNT_ALPHABET.length)];
-    }
-    if (!exists(code)) return code;
-  }
-  return crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `WL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
 /**
