@@ -615,7 +615,7 @@ const ZED_GLSL = /* glsl */ `
           }
         }`;
 function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uAv = { value: D.map };
     sh.uniforms.uCam3 = { value: noise };
@@ -712,7 +712,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           float nearSkin = 1.0 - smoothstep(0.0007, 0.0032, fine);
           float microPore = mix(0.5, pore * 0.65 + pore2 * 0.35, 0.45 + 0.55 * nearSkin);
           c1 *= 0.58 / max(0.58, c1.r); // prevent chalky over-exposure in direct sun
-          vec3 s = mix(vec3(dot(c1, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 0.99, 0.92), c1, 0.72) * 1.04 * (0.955 + 0.045 * microPore);
+          vec3 s = mix(vec3(dot(c1, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 0.99, 0.92), c1, 0.62) * 1.04 * (0.955 + 0.045 * microPore);
           // painter's 3-zone facial color & capillary warmth (warm T-zone, rosy mid-face/cheeks/ears, neutral-cool jaw)
           float warm = texture2D(uCam3, vRest.xy * 3.6).r;
           float fxDist = abs(fu.x - 0.5);
@@ -724,7 +724,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
             + exp(-pow(fxDist / 0.024, 2.0)) * smoothstep(0.36, 0.45, fu.y) * (1.0 - smoothstep(0.56, 0.66, fu.y))) * isFace;
           float jawCool = smoothstep(0.32, 0.12, fu.y) * isFace * (1.0 - lipM);
           ${zed ? '' : `
-          s *= vec3(1.018, 0.986, 0.938);
+          s *= vec3(1.0, 0.99, 0.965);
           s *= mix(vec3(1.0), vec3(1.048, 0.942, 0.915), smoothstep(0.36, 0.70, warm) * 0.42);
           s = mix(s, s * vec3(1.055, 0.910, 0.875) + vec3(0.009, 0.002, 0.002), rosy * 0.36);
           s *= mix(vec3(1.0), vec3(1.025, 1.008, 0.975), tzone * 0.35);
@@ -816,7 +816,8 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           vec3 s = p > 0.5 ? avPrint(c1, c2, p) : c1;
           vec2 uvC = vec2(vRest.x + vRest.z, vRest.y);
           float nearCloth = 1.0 - smoothstep(0.0008, 0.0038, fine), thread = 1.0 - smoothstep(0.0002, 0.0009, fine);
-          float w = mix(texture2D(uCam3, uvC * 30.0).g, texture2D(uCam3, uvC.yx * 7.3 + 0.37).r, 0.5 + 0.35 * smoothstep(0.0008, 0.002, fine)), big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
+          float big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
+          float w = texture2D(uCam3, uvC * 13.0 + big * 2.1).g; // bent by the slow noise, or its tile shows as a grid on every leg
           float fzRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.6);
           float fold = 1.0;
           avSpec = avKind < 3.5 || avKind > 7.5 ? 0.32 : 1.0; // loose fibres swallow harsh plastic shine
@@ -909,10 +910,10 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
             if (avKind < 4.5) {
               // worn outdoors: dye washed out and uneven, ridges bleached, the road's dust on shins, knees and boots
               float cl = step(avKind, 3.5), l = dot(s, vec3(0.3, 0.6, 0.1));
-              s = mix(s, mix(vec3(l), s, 0.80) * (0.86 + 0.28 * big), cl);
+              s = mix(s, mix(vec3(l), s, 0.62) * (0.86 + 0.28 * big), cl);
               s += (s * 0.22 + 0.008) * smoothstep(0.80, 0.97, at.b) * cl;
               float du = smoothstep(0.52, 0.10, vRest.y) * 0.62 + 0.30 * exp(-pow((vRest.y - 0.56) * 11.0, 2.0)) * step(0.0, vRest.z) + 0.05;
-              du *= smoothstep(0.25, 0.70, texture2D(uCam3, uvC.yx * 3.1 + 0.6).g * 0.7 + w * 0.35);
+              du *= smoothstep(0.30, 0.62, big * 0.6 + w * 0.4);
               s = mix(s, vec3(0.215, 0.165, 0.105) * (0.75 + 0.5 * w), du * 0.62);
               avRough = mix(avRough, 0.97, du); avSpec *= 1.0 - 0.7 * du;
             }
@@ -940,7 +941,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           normal = normalize(abs(dt) * normal - sign(dt) * (hd.x * r1 + hd.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => (zed ? 'br-avatar-z18' : 'br-avatar18');
+  m.customProgramCacheKey = () => (zed ? 'br-avatar-z19' : 'br-avatar19');
   return m;
 }
 

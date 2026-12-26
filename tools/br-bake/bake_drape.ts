@@ -403,6 +403,53 @@ const meta = JSON.parse(fs.readFileSync(new URL('raw/avatar.json', here), 'utf8'
 const raw = gunzipSync(fs.readFileSync(new URL('raw/avatar.bin.gz', here)));
 const bin = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer;
 drape(meta, bin);
+
+/** Short sleeves and shorts are seen from below: the inside of the tube gets cloth of its own, dark, facing the arm. */
+const extra: Buffer[] = [];
+let end = bin.byteLength;
+for (const sex of ['m', 'f']) for (const [name, on] of [['top-tee', /Arm/], ['legs-shorts', /UpLeg|Leg$/]] as const) {
+  const p = meta.pieces[`${sex}/${name}`];
+  if (!p) continue;
+  const [at, n, ix, ...c] = p;
+  const old = Buffer.from(bin, at, n * REC);
+  const idx = new Uint16Array(bin, ix, c[0] + c[1] + c[2]);
+  const tube = Array.from({ length: n }, (_, i) => {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (on.test(meta.bones[old[i * REC + 20 + k]])) w += old[i * REC + 24 + k];
+    return w > 215;
+  });
+  const twin = new Map<number, number>();
+  const verts: Buffer[] = [];
+  const copy = (i: number) => {
+    let k = twin.get(i);
+    if (k === undefined) {
+      twin.set(i, (k = n + verts.length));
+      const v = Buffer.from(old.subarray(i * REC, i * REC + REC));
+      for (let a = 0; a < 3; a++) {
+        const nr = v.readInt8(8 + a);
+        v.writeInt16LE(Math.round(v.readInt16LE(a * 2) - (nr / 127) * 0.003 * POS), a * 2);
+        v.writeInt8(Math.max(-127, -nr), 8 + a);
+      }
+      v[16] = Math.round(v[16] * 0.5);
+      verts.push(v);
+    }
+    return k;
+  };
+  const lists: number[][] = [];
+  let o = 0;
+  for (const count of c) {
+    const l = [...idx.subarray(o, o + count)];
+    for (let t = o; t < o + count; t += 3) if (tube[idx[t]] && tube[idx[t + 1]] && tube[idx[t + 2]]) l.push(copy(idx[t]), copy(idx[t + 2]), copy(idx[t + 1]));
+    lists.push(l);
+    o += count;
+  }
+  const V = Buffer.concat([old, ...verts]);
+  const I = Buffer.from(Uint16Array.from(lists.flat()).buffer);
+  const pad = Buffer.alloc((4 - ((V.length + I.length) % 4)) % 4);
+  meta.pieces[`${sex}/${name}`] = [end, n + verts.length, end + V.length, lists[0].length, lists[1].length, lists[2].length];
+  extra.push(V, I, pad);
+  end += V.length + I.length + pad.length;
+}
 const to = new URL('../../public/assets/br/', here);
-fs.writeFileSync(new URL('avatar.bin', to), Buffer.from(bin));
+fs.writeFileSync(new URL('avatar.bin', to), Buffer.concat([Buffer.from(bin), ...extra]));
 fs.writeFileSync(new URL('avatar.json', to), JSON.stringify(meta));
