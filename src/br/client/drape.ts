@@ -7,7 +7,7 @@ import * as THREE from 'three';
  */
 interface Meta {
   bones: string[];
-  sex: Record<'m' | 'f', { inv: number[][] }>;
+  sex: Record<'m' | 'f', { inv: number[][]; move: Record<string, [number, number, number]> }>;
   pieces: Record<string, [number, number, number, number, number, number]>;
 }
 const REC = 28;
@@ -38,11 +38,70 @@ const HANG: Record<string, { k: number; tuck?: boolean }> = {
   combat: { k: 0.88, tuck: true }, tee: { k: 0.9 }, hoodie: { k: 0.96 }, jacket: { k: 0.95 }, open: { k: 0.96 }, tank: { k: 0.82 },
 };
 /** least radius of a sleeve at the shoulder, the elbow and the wrist, metres */
-const SLEEVE: Record<string, [number, number, number]> = { combat: [0.078, 0.066, 0.05], tee: [0.084, 0.08, 0.08], hoodie: [0.09, 0.076, 0.062], jacket: [0.088, 0.074, 0.06], open: [0.09, 0.077, 0.063] };
+const SLEEVE: Record<string, [number, number, number]> = { combat: [0.07, 0.061, 0.049], tee: [0.074, 0.07, 0.07], hoodie: [0.08, 0.07, 0.059], jacket: [0.079, 0.069, 0.057], open: [0.081, 0.071, 0.06] };
 /** the same for a trouser leg: hip, knee, ankle */
 const LEG: Record<string, [number, number, number]> = { cargo: [0.112, 0.1, 0.082], jeans: [0.106, 0.088, 0.074] };
 
+/** Shoulders in from a film hero's to a grown man's: metres off each side, and how thick the arms stay. */
+const FRAME = { in: 0.028, arm: 0.9 };
+
+function frame(meta: Meta, bin: ArrayBuffer) {
+  const S = meta.sex.m;
+  const M = (b: string) => new THREE.Matrix4().fromArray(S.inv[meta.bones.indexOf(b)]).invert();
+  const J = (b: string) => new THREE.Vector3().setFromMatrixPosition(M(b));
+  const sides = (['Left', 'Right'] as const).map((s) => {
+    const along = J(`${s}Arm`).sub(J(`${s}Shoulder`)).normalize();
+    return {
+      by: along.clone().multiplyScalar(-FRAME.in),
+      moved: meta.bones.map((b) => new RegExp(`^${s}(Arm|ForeArm|Hand)`).test(b)),
+      thin: meta.bones.map((b) => b === `${s}Arm` || b === `${s}ForeArm`),
+      bones: [[J(`${s}Arm`), J(`${s}ForeArm`)], [J(`${s}ForeArm`), J(`${s}Hand`)]],
+      name: `${s}Arm`,
+    };
+  });
+  const [p, u, r, best] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const seen = new Set<number>();
+  for (const [k, [at, n]] of Object.entries(meta.pieces)) {
+    if (!k.startsWith('m/') || seen.has(at)) continue;
+    seen.add(at);
+    const q = new Int16Array(bin, at, (n * REC) / 2);
+    const b = new Uint8Array(bin, at, n * REC);
+    for (let i = 0; i < n; i++) for (const s of sides) {
+      let w = 0;
+      let t = 0;
+      for (let c = 0; c < 4; c++) {
+        const x = b[i * REC + 24 + c] / 255;
+        if (s.moved[b[i * REC + 20 + c]]) w += x;
+        if (s.thin[b[i * REC + 20 + c]]) t += x;
+      }
+      if (!w) continue;
+      const o = (i * REC) / 2;
+      p.set(q[o], q[o + 1], q[o + 2]).divideScalar(POS);
+      let d = 1e9;
+      for (const [a, e] of s.bones) {
+        u.subVectors(e, a);
+        r.subVectors(p, a);
+        r.addScaledVector(u, -Math.min(1, Math.max(0, r.dot(u) / u.lengthSq())));
+        if (r.length() < d) best.copy(r), (d = r.length());
+      }
+      p.addScaledVector(best, (FRAME.arm - 1) * t * t).addScaledVector(s.by, w);
+      for (let c = 0; c < 3; c++) q[o + c] = Math.round(p.getComponent(c) * POS);
+    }
+  }
+  for (const s of sides) {
+    const m = S.move[s.name];
+    if (m) {
+      const L = Math.hypot(...m);
+      S.move[s.name] = m.map((v) => v * (1 - (FRAME.in * 100) / L)) as [number, number, number];
+    }
+    s.moved.forEach((on, i) => {
+      if (on) S.inv[i] = new THREE.Matrix4().fromArray(S.inv[i]).multiply(new THREE.Matrix4().makeTranslation(-s.by.x, -s.by.y, -s.by.z)).toArray();
+    });
+  }
+}
+
 export function drape(meta: Meta, bin: ArrayBuffer) {
+  frame(meta, bin);
   for (const sex of ['m', 'f'] as const) {
     const at = (b: string) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(meta.sex[sex].inv[meta.bones.indexOf(b)]).invert());
     const id = (r: RegExp) => meta.bones.map((b) => r.test(b));
@@ -231,7 +290,7 @@ export function drape(meta: Meta, bin: ArrayBuffer) {
       };
       const ring = hoop(1.26, 1.37, 1);
       const hips = h.tuck ? null : hoop(0.96, 1.06, 2); // an untucked hem hangs round the hips as one hoop, not one side at a time
-      const ease = sex === 'f' ? 0.62 : 0.92;
+      const ease = sex === 'f' ? 0.8 : 0.92;
       for (let i = 0; i < P.n; i++) {
         const [x, y] = [P.was[i * 3], P.was[i * 3 + 1]];
         const z = P.was[i * 3 + 2] - cz(y);

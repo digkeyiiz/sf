@@ -617,7 +617,7 @@ const ZED_GLSL = /* glsl */ `
           }
         }`;
 function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uAv = { value: D.map };
     sh.uniforms.uCam3 = { value: noise };
@@ -685,7 +685,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
             vec3 wrapNL = saturate( ( vec3( rawNL ) + wrapW ) / ( vec3( 1.0 ) + wrapW ) );
             vec3 sssAdd = max( vec3( 0.0 ), wrapNL - vec3( lambert ) );
             float band = exp( -pow( ( rawNL + 0.06 ) * 2.5, 2.0 ) );
-            vec3 scatter = ( sssAdd * vec3( 1.08, 0.56, 0.38 ) + vec3( 0.13, 0.038, 0.020 ) * band ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+            vec3 scatter = ( sssAdd * vec3( 0.80, 0.50, 0.38 ) + vec3( 0.085, 0.034, 0.022 ) * band ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
             reflectedLight.directDiffuse += scatter * avSss;
           }
         }
@@ -714,7 +714,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           float nearSkin = 1.0 - smoothstep(0.0007, 0.0032, fine);
           float microPore = mix(0.5, pore * 0.65 + pore2 * 0.35, 0.45 + 0.55 * nearSkin);
           c1 *= 0.58 / max(0.58, c1.r); // prevent chalky over-exposure in direct sun
-          vec3 s = mix(vec3(dot(c1, vec3(0.3, 0.6, 0.1))), c1, 0.91) * (0.955 + 0.045 * microPore);
+          vec3 s = mix(vec3(dot(c1, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 0.99, 0.92), c1, 0.72) * 1.04 * (0.955 + 0.045 * microPore);
           // painter's 3-zone facial color & capillary warmth (warm T-zone, rosy mid-face/cheeks/ears, neutral-cool jaw)
           float warm = texture2D(uCam3, vRest.xy * 3.6).r;
           float fxDist = abs(fu.x - 0.5);
@@ -732,7 +732,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           s *= mix(vec3(1.0), vec3(1.025, 1.008, 0.975), tzone * 0.35);
           s *= mix(vec3(1.0), vec3(0.985, 0.992, 1.016), jawCool * 0.32);
           float skinRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.5);
-          s += c1 * vec3(0.56, 0.20, 0.11) * skinRim * (0.20 + 0.14 * earR) * (0.55 + 0.45 * at.b);
+          s += c1 * vec3(0.40, 0.23, 0.16) * skinRim * (0.20 + 0.14 * earR) * (0.55 + 0.45 * at.b);
           avSss = (1.0 - scalp * 0.78) * (0.72 + 0.28 * isFace + 0.35 * earR);
           `}
           // anatomical double-eyelid crease, lash-root eyeliner & subtle under-eye dimensionality
@@ -799,7 +799,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           float r = length(e), an = atan(e.y, e.x);
           float px = max(length(fwidth(e)), 0.004);
           float ray = texture2D(uCam3, vec2(an * 1.9, r * 0.35)).r * 0.6 + texture2D(uCam3, vec2(an * 4.3, 0.31 + r * 0.2)).g * 0.4;
-          vec3 white = mix(vec3(0.78, 0.74, 0.70), vec3(0.68, 0.44, 0.38), smoothstep(0.48, 1.0, abs(e.x)) * 0.45);
+          vec3 white = mix(vec3(0.46, 0.43, 0.41), vec3(0.40, 0.25, 0.21), smoothstep(0.48, 1.0, abs(e.x)) * 0.45);
           vec3 ir = c1 * (0.64 + 1.65 * ray) * (1.30 - 0.48 * smoothstep(0.0, 0.5, e.y * 0.8 + 0.25));
           // subtle warm inner scatter around the pupil for lifelike iris depth
           ir += c1 * vec3(0.95, 0.68, 0.36) * (1.0 - smoothstep(0.18, 0.32, r)) * 0.45;
@@ -807,6 +807,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           ir = mix(vec3(0.004), ir, smoothstep(0.155 - px, 0.175 + px, r));
           vec3 s = mix(ir, white, smoothstep(0.405 - px, 0.435 + px, r));
           s *= 1.0 - 0.42 * smoothstep(0.06, 0.66, e.y) - 0.14 * smoothstep(0.34, 0.82, -e.y); // under the lids
+          s *= 1.0 - 0.45 * smoothstep(0.62, 1.0, abs(e.x));
           // dual corneal catchlights: crisp key reflection + soft cool sky fill
           float k1 = 1.0 - smoothstep(0.044, 0.044 + px * 1.5 + 0.018, length(e - vec2(0.12, 0.17)));
           float k2 = 1.0 - smoothstep(0.025, 0.025 + px * 1.4 + 0.016, length(e - vec2(-0.14, -0.11)));
@@ -817,7 +818,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           vec3 s = p > 0.5 ? avPrint(c1, c2, p) : c1;
           vec2 uvC = vec2(vRest.x + vRest.z, vRest.y);
           float nearCloth = 1.0 - smoothstep(0.0008, 0.0038, fine), thread = 1.0 - smoothstep(0.0002, 0.0009, fine);
-          float w = texture2D(uCam3, uvC * 30.0).g, big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
+          float w = mix(texture2D(uCam3, uvC * 30.0).g, texture2D(uCam3, uvC.yx * 7.3 + 0.37).r, 0.5 + 0.35 * smoothstep(0.0008, 0.002, fine)), big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
           float fzRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.6);
           float fold = 1.0;
           avSpec = avKind < 3.5 || avKind > 7.5 ? 0.32 : 1.0; // loose fibres swallow harsh plastic shine
@@ -906,18 +907,18 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
             avH = mix(kn * 0.0006, w * 0.0004 * near, dip);
             diffuseColor.rgb = s;
           } else {
-            avSlope = (at.rg - 0.5) * 2.0 * fold;
+            avSlope = (at.rg - 0.5) * 3.4 * fold;
             if (avKind < 4.5) {
               // worn outdoors: dye washed out and uneven, ridges bleached, the road's dust on shins, knees and boots
               float cl = step(avKind, 3.5), l = dot(s, vec3(0.3, 0.6, 0.1));
               s = mix(s, mix(vec3(l), s, 0.80) * (0.86 + 0.28 * big), cl);
               s += (s * 0.22 + 0.008) * smoothstep(0.80, 0.97, at.b) * cl;
               float du = smoothstep(0.52, 0.10, vRest.y) * 0.62 + 0.30 * exp(-pow((vRest.y - 0.56) * 11.0, 2.0)) * step(0.0, vRest.z) + 0.05;
-              du *= smoothstep(0.22, 0.75, big * 0.55 + w * 0.55);
+              du *= smoothstep(0.25, 0.70, texture2D(uCam3, uvC.yx * 3.1 + 0.6).g * 0.7 + w * 0.35);
               s = mix(s, vec3(0.215, 0.165, 0.105) * (0.75 + 0.5 * w), du * 0.62);
               avRough = mix(avRough, 0.97, du); avSpec *= 1.0 - 0.7 * du;
             }
-            diffuseColor.rgb = s * mix(1.0, at.b * 1.2, 0.8);
+            diffuseColor.rgb = s * mix(1.0, pow(at.b * 1.2, 1.7), 0.9);
           }
         }
         ${zed ? ZED_GLSL : ''}
@@ -941,7 +942,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           normal = normalize(abs(dt) * normal - sign(dt) * (hd.x * r1 + hd.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => (zed ? 'br-avatar-z17' : 'br-avatar17');
+  m.customProgramCacheKey = () => (zed ? 'br-avatar-z18' : 'br-avatar18');
   return m;
 }
 
