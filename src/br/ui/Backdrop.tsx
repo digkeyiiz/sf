@@ -57,7 +57,7 @@ export const stageSpin = (d: number) => {
   if (live?.stage) live.stage.spin += d;
 };
 
-export function Backdrop({ view, weather = 'golden', actors, shade = '', mood = '' }: { view: StageView; weather?: WeatherId; actors: StageActor[]; shade?: '' | 'deep' | 'both'; mood?: '' | 'br' | 'tdm' | 'zom' }) {
+export function Backdrop({ view, weather = 'golden', actors, shade = '', mood = '' }: { view: StageView; weather?: WeatherId; actors: StageActor[]; shade?: '' | 'left' | 'deep' | 'both'; mood?: '' | 'br' | 'tdm' | 'zom' }) {
   const host = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState(() => !!live?.ready);
   const pf = usePrefs();

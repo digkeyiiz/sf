@@ -280,6 +280,16 @@ export function TitleCard({ lines }: { lines: string[] }) {
   return <div className={`tc ${bye ? 'bye' : ''}`}><div className="hd">{lines[0]}</div><i /><p>{lines.slice(1).filter(Boolean).map((l) => <span key={l}>{l}</span>)}</p></div>;
 }
 
+/** One thing worth trying next time, read off how the match ended. */
+function advice(r: BrResult): string {
+  if (r.win) return '';
+  if (r.by?.how === 'พายุ') return 'เปิดแผนที่ก่อนพายุเข้า แล้วย้ายไปเขตที่ยังแห้ง';
+  if (r.time < 150) return 'รอบหน้าเลือกจุดขึ้นฝั่งที่คนน้อย แล้วเก็บปืนกับเกราะให้ครบก่อน';
+  if (r.by?.head) return 'สวมหมวกไว้เสมอ โดนยิงหัวแล้วยังมีโอกาสรอด';
+  if (r.by && r.by.dist > 120) return 'ข้ามที่โล่งให้วิ่งซิกแซก และหาที่กำบังทุกช่วง';
+  return r.kills ? 'ยิงเสร็จแล้วย้ายที่ คนอื่นได้ยินเสียงปืนของคุณ' : 'หมอบในหญ้าแล้วรอให้เขาเดินมาใกล้ก่อนยิง';
+}
+
 /** After the match: the ticket for the last boat, stamped or not. */
 export function Result({ r, name, team, zom = 0, field, reward, room, online, onAgain, onLeave, onWatch }: { r: BrResult; name: string; team: boolean; /** stages of the overrun town, 0 elsewhere */ zom?: number; field?: BrHud['field']; reward: Reward | null; room: boolean; online: boolean; onAgain: () => void; onLeave: () => void; onWatch?: () => void }) {
   const [k, setK] = useState(0);
@@ -307,6 +317,7 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
         <section>
           <header><span>Silent Isle: Survivors • เกาะคุ้งลม</span><span>{name}</span></header>
           <div className="hd">{head}</div>
+          {!good && !field && !zom && r.by && (r.by.name || r.by.how) && <p className="tt-by">{r.by.name && r.by.how ? `โดย ${r.by.name} ด้วย ${r.by.how} ระยะ ${r.by.dist} ม.${r.by.head ? ' เข้าหัว' : ''}` : r.by.name || r.by.how}</p>}
           <div className="tt-p">
             {field ? <><b className="num">{field.side ? field.blue : field.red}</b><span className="num">ต่อ {field.side ? field.red : field.blue}</span></> : zom ? <><b className="num">{r.place}</b><span>{`จาก ${zom} ด่าน`}</span></> : <><b className="num">{r.place}</b><span>{team ? `จาก ${r.total} ทีม` : `จาก ${r.total} คน`}</span></>}
             <em className={good ? 'ok' : ''}>{stamp}</em>
@@ -328,6 +339,7 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
           <i className="bars" aria-hidden />
         </aside>
       </div>
+      {!field && !zom && !r.win && <p className="rs-t">{advice(r)}</p>}
       {reward?.ranked && <RankLine rp={reward.after ?? 0} change={reward.rp ?? 0} k={k} />}
       <div className="rs-b">
         <button type="button" className="go" onClick={() => (ui.deploy(), onAgain())}><b>{room ? 'กลับห้องเพื่อน' : 'เล่นอีกครั้ง'}</b><RotateCcw size={22} /></button>
@@ -384,6 +396,6 @@ const onSize = (f: () => void) => {
 export function useHudVars(): CSSProperties {
   const p = usePrefs();
   // a low window (a laptop with its bars, half a screen) gets smaller plates instead of plates on top of each other
-  const fit = useSyncExternalStore(onSize, () => Math.round(Math.max(0.68, Math.min(1, window.innerHeight / 690)) * 50) / 50);
+  const fit = useSyncExternalStore(onSize, () => Math.round(Math.max(0.68, Math.min(1, window.innerHeight / 690), Math.min(1.6, window.innerHeight / 900)) * 50) / 50);
   return css({ '--k': p.hudScale * fit, '--a': p.hudAlpha, '--m': p.miniSize });
 }

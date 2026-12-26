@@ -74,10 +74,12 @@ export interface BrPrefs {
   music: number;
   /** live island behind the menus: auto, on, off */
   scene: 'auto' | 'on' | 'off';
+  /** first steps already shown to work, one bit each, see Coach.tsx */
+  coach: number;
   keys: Partial<Record<BrKey, string>>;
 }
 export const DEFAULT_PREFS: BrPrefs = {
-  invertY: false, rawMouse: true, adsSens: 1, autoSprint: false, assist: true, autoFire: 'field', autoPick: true, shake: 1, lens: 0.7, res: 0, hudScale: 1, hudAlpha: 1, miniSize: 1, feed: true, compass: true, bare: false, numbers: true, stats: true, hitSound: true, music: 45, scene: 'auto', keys: {},
+  coach: 0, invertY: false, rawMouse: true, adsSens: 1, autoSprint: false, assist: true, autoFire: 'field', autoPick: true, shake: 1, lens: 0.7, res: 0, hudScale: 1, hudAlpha: 1, miniSize: 1, feed: true, compass: true, bare: false, numbers: true, stats: true, hitSound: true, music: 45, scene: 'auto', keys: {},
 };
 const KEY = 'sf_br_prefs';
 const num = (v: unknown, a: number, b: number, d: number) => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Math.max(a, Math.min(b, Number(v))) : d);
@@ -89,7 +91,7 @@ function load(): BrPrefs {
     return {
       invertY: b('invertY'), rawMouse: b('rawMouse'), autoSprint: b('autoSprint'), assist: b('assist'), autoPick: b('autoPick'), autoFire: p.autoFire === 'on' || p.autoFire === 'off' ? p.autoFire : 'field', feed: b('feed'), compass: b('compass'), bare: b('bare'), numbers: b('numbers'), stats: b('stats'), hitSound: b('hitSound'),
       adsSens: num(p.adsSens, 0.3, 1.6, d.adsSens), shake: num(p.shake, 0, 1, d.shake), lens: num(p.lens, 0, 1, d.lens), hudScale: num(p.hudScale, 0.8, 1.25, d.hudScale), hudAlpha: num(p.hudAlpha, 0.35, 1, d.hudAlpha),
-      miniSize: num(p.miniSize, 0.75, 1.4, d.miniSize), music: num(p.music, 0, 100, d.music),
+      coach: num(p.coach, 0, 63, 0), miniSize: num(p.miniSize, 0.75, 1.4, d.miniSize), music: num(p.music, 0, 100, d.music),
       res: ([0, 100, 85, 70, 55] as const).find((r) => r === p.res) ?? 0,
       scene: p.scene === 'on' || p.scene === 'off' ? p.scene : 'auto',
       keys: p.keys && typeof p.keys === 'object' ? (Object.fromEntries(Object.entries(p.keys).filter(([k, v]) => k in BR_KEYS && typeof v === 'string')) as BrPrefs['keys']) : {},

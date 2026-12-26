@@ -61,7 +61,7 @@ export function LangButton() {
 }
 
 const GAMES = [['br', 'เกาะมรสุม', 'เอาชีวิตรอด • 50 คน'], ['tdm', 'แดงปะทะน้ำเงิน', `${TDM.side}v${TDM.side} • เกิดใหม่ตลอด`], ['zom', 'เมืองมรณะ', 'Co-op 4 คน • 8 ด่าน']] as const;
-const VIEWS = [['tpp', 'TPP'], ['fpp', 'FPP']] as const;
+const VIEWS = [['tpp', 'บุคคลที่ 3'], ['fpp', 'บุคคลที่ 1']] as const;
 
 /** Everything about the signed-in player that the menu shows or changes. Absent in the offline build. */
 export interface Me extends Locker {
@@ -143,7 +143,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
 
   return (
     <>
-      <Backdrop view={tab === 'kit' ? 'gear' : tab === 'play' ? (actors.length > 1 ? 'squad' : 'main') : 'settings'} weather={zom ? 'night' : weather === 'any' || net ? (tdm ? 'clear' : 'golden') : weather} actors={actors} shade={tab === 'play' || tab === 'kit' ? '' : 'deep'} mood={tab === 'play' ? game : ''} />
+      <Backdrop view={tab === 'kit' ? 'gear' : tab === 'play' ? (actors.length > 1 ? 'squad' : 'main') : 'settings'} weather={zom ? 'night' : weather === 'any' || net ? (tdm ? 'clear' : 'golden') : weather} actors={actors} shade={tab === 'play' ? 'left' : tab === 'kit' ? '' : 'deep'} mood={tab === 'play' ? game : ''} />
       <div className="mn fd" onKeyDown={tab === 'set' || tab === 'me' ? undefined : menuKeys} onPointerOver={hoverSound} onPointerDown={() => (wakeUiSound(), uiVolume(settings.audioMix.master, settings.audioMix.ui))}>
         <header className="mn-top">
           <h1><Logo /></h1>

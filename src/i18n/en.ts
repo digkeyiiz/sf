@@ -1152,6 +1152,41 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 คอมพิวเตอร์|Desktop
 มือถือ (สัมผัส)|Mobile (Touch)
 อัตโนมัติจะเลือกตามอุปกรณ์ หรือสลับเป็นโหมดปุ่มสัมผัสมือถือได้ทันที|Auto-detects your device, or switch directly to mobile touch controls
+สอนเล่นทีละขั้น|Step-by-step lessons
+บอกทีละเรื่องว่าต้องทำอะไรในแมตช์แรก เปิดใหม่ได้ถ้าอยากเริ่มเรียนอีกครั้ง|Tells you one thing at a time in your first match. Switch it back on to start over
+เดินไปข้างหน้า|Walk forward
+ขยับเมาส์เพื่อหันมอง|Move the mouse to look
+ลากนิ้วซ้ายเพื่อเดิน|Drag your left thumb to walk
+ลากนิ้วขวาเพื่อหันมอง|Drag your right thumb to look
+เข้าบ้านหาปืน ยืนใกล้ของแล้วกด|Find a gun in a house, stand close and press
+เข้าบ้านหาปืน แล้วแตะชื่อของเพื่อเก็บ|Find a gun in a house and tap its name to take it
+เลือดลด กดเพื่อรักษา|You are hurt, press to heal
+เลือดลด แตะรูปหัวใจเพื่อรักษา|You are hurt, tap the heart to heal
+คลิกขวาเพื่อเล็ง|Right click to aim
+คลิกซ้ายเพื่อยิง|Left click to fire
+แตะรูปตาเพื่อเล็ง|Tap the eye to aim
+แตะปุ่มแดงเพื่อยิง|Tap the red button to fire
+เปิดกระเป๋า ใส่กล้องและของแต่งให้ปืน|Open the bag and fit scopes and parts to your gun
+แตะรูปเป้ เปิดกระเป๋า ใส่กล้องและของแต่งให้ปืน|Tap the backpack and fit scopes and parts to your gun
+เปิดแผนที่ ดูว่าพายุจะเข้าเขตไหน|Open the map and see where the storm goes next
+แตะรูปแผนที่ ดูว่าพายุจะเข้าเขตไหน|Tap the map and see where the storm goes next
+ข้าม|Skip
+เล็กกล 5.56|Auto 5.56
+เล็กกล 7.62|Auto 7.62
+เล็กยาว 5.56|Rifle 5.56
+ซุ่มยิงกึ่งออโต้|Semi sniper
+ซุ่มยิงลูกเลื่อน|Bolt sniper
+กลมือ 9 มม.|SMG 9 mm
+กลมือยาว|Long SMG
+กลเบา 5.56|LMG 5.56
+กลหนัก 7.62|HMG 7.62
+เปิดแผนที่ก่อนพายุเข้า แล้วย้ายไปเขตที่ยังแห้ง|Check the map before the storm moves and go where it is still dry
+รอบหน้าเลือกจุดขึ้นฝั่งที่คนน้อย แล้วเก็บปืนกับเกราะให้ครบก่อน|Next time land where few people go and get a gun and armour first
+สวมหมวกไว้เสมอ โดนยิงหัวแล้วยังมีโอกาสรอด|Always wear a helmet, it can save you from a head shot
+ข้ามที่โล่งให้วิ่งซิกแซก และหาที่กำบังทุกช่วง|Zigzag across open ground and go from cover to cover
+ยิงเสร็จแล้วย้ายที่ คนอื่นได้ยินเสียงปืนของคุณ|Move after you fire, others can hear your gun
+หมอบในหญ้าแล้วรอให้เขาเดินมาใกล้ก่อนยิง|Lie in the grass and let them come close before you fire
+พายุ|Storm
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

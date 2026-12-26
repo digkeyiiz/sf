@@ -2,7 +2,7 @@ import { createContext, createElement, useContext, useEffect, useMemo, useRef, u
 import { ArrowUp, Backpack, CarFront, ChevronUp, CornerUpLeft, CornerUpRight, LogOut, Megaphone, MapPin, Mic, OctagonMinus, Repeat, Repeat2, ChevronDown, ChevronsDown, Crosshair, Eye, HeartPulse, Map as MapIcon, RotateCw, Settings2 } from 'lucide-react';
 import type { BrGame, BrHud } from '../client/BrGame';
 import { MODE } from '../shared/sim';
-import { GUNS, THROWN, itemName, type ItemId } from '../shared/items';
+import { THROWN, itemName, type GunId, type ItemId } from '../shared/items';
 import { NADE_ICON } from './Hud';
 import { ItemIcon } from './ItemIcon';
 import { Lv, levelOf } from './Vitals';
@@ -40,6 +40,8 @@ function Btn(p: { onDown: () => void; onUp?: () => void; children: ReactNode; st
 }
 
 /** Landscape phone controls: floating stick on the left, drag-to-look on the right. */
+/** The names on the narrow gun buttons: what tells two of them apart, not the word "gun". */
+const SHORT: Record<GunId, string> = { ac5: 'เล็กกล 5.56', ac7: 'เล็กกล 7.62', rf5: 'เล็กยาว 5.56', dm7: 'ซุ่มยิงกึ่งออโต้', sn8: 'ซุ่มยิงลูกเลื่อน', sm9: 'กลมือ 9 มม.', sl9: 'กลมือยาว', sg12: 'ลูกซอง', pt9: 'ปืนพก', lm5: 'กลเบา 5.56', hm7: 'กลหนัก 7.62' };
 const AID = ['firstaid', 'gauze', 'skewer', 'coconut'] as const;
 /** One button on a phone: the big tin for bad wounds, gauze for small ones, food for scratches. */
 const best = (h: BrHud) => {
@@ -147,7 +149,7 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
           <div className="tb-r">
             {h.guns.map((g, i) => g && (
               <button key={i} type="button" onPointerDown={() => game.slot(i)} className={`tb-g ${h.cur === i ? 'on' : ''}`}>
-                <ItemIcon id={g.id} /><span>{GUNS[g.id].name}</span>
+                <ItemIcon id={g.id} /><span>{SHORT[g.id]}</span>
               </button>
             ))}
             {h.tool && <button type="button" onPointerDown={() => game.slot(3)} className={`tb-g tool ${h.cur === 3 ? 'on' : ''}`} aria-label={itemName(h.tool)}><ItemIcon id={h.tool} /></button>}

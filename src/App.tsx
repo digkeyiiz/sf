@@ -277,6 +277,7 @@ export default function App() {
           weather={island.weather}
           game={island.game}
           view={island.view}
+          veteran={profile.matchesPlayed >= 5}
           settings={controlSettings}
           onSettings={handleUpdateControlSettings}
           socket={getSocket}

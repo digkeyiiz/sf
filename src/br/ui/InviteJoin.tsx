@@ -25,7 +25,7 @@ export function InviteJoin({ code, name0, busy, error, onJoin, onOther }: { code
     <>
       <div className="st fd">
         <div className="st-still move" style={{ backgroundImage: `url(${coverUrl()})` }} />
-        <div className="st-shade" />
+        <div className="st-shade left" />
       </div>
       <form className="mn fd" onSubmit={submit}>
         <header className="mn-top"><h1><Logo /></h1></header>

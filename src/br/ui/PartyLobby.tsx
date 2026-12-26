@@ -119,7 +119,7 @@ export function PartyLobby({ party, gift, onEnter, onLeave }: { party: PartyApi;
         <Hull />
         {gift && me && <Gift box={gift} me={readLook(me.look)} live={setTried} over />}
       </div>
-      <div className="fd" style={{ position: 'fixed', left: '50%', top: 22, transform: 'translateX(-50%)', zIndex: 60, display: 'grid', gap: 6, pointerEvents: 'none' }} aria-live="polite">
+      <div className="fd nts" aria-live="polite">
         {party.notes.map((q) => <div key={q.id} className="nt">{q.m}</div>)}
       </div>
     </>

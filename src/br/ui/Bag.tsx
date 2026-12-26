@@ -141,7 +141,7 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
           const f = q ? ({ k: 'gun', i, item: q.id, n: 1 } as From) : null;
           return (
             <div key={i} className={`bg-w ${h.cur === i ? 'on' : ''}`} {...zone(`gun${i}` as To)}>
-              <span className="k">{i + 1}</span>
+              {!touch && <span className="k">{i + 1}</span>}
               {q && f ? (
                 <>
                   <button type="button" className="bg-gun" data-held={held(f) || undefined} {...grab(f)}>
@@ -154,14 +154,14 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
           );
         })}
         <div className={`bg-w ${h.cur === 3 ? 'on' : ''}`}>
-          <span className="k">{label('holster')}</span>
+          {!touch && <span className="k">{label('holster')}</span>}
           {tool ? <button type="button" className="bg-gun" data-held={held(tool) || undefined} {...grab(tool)}><ItemIcon id={tool.item} /><b>{itemName(tool.item)}</b></button> : <span className="bg-e">อาวุธประชิด</span>}
         </div>
       </section>
       <section className="bg-o-w">
         <ul className="bg-o">
           {gear.map(([g, name, l, d, m]) => (
-            <li key={g} className={`gc lv${l}`}>
+            <li key={g} className={`gc lv${l}`} {...(l ? { ...grab({ k: 'gear', g, item: `${g}${l}` as ItemId, n: 1 }), 'data-held': held({ k: 'gear', g, item: `${g}${l}` as ItemId, n: 1 }) || undefined } : {})}>
               {l ? <ItemIcon id={`${g}${l}` as ItemId} /> : <span className="gc-0" />}
               <b>{l ? itemName(`${g}${l}` as ItemId) : g === 'bag' ? 'ไม่มีเป้สะพาย' : g === 'vest' ? 'ไม่มีเสื้อเกราะ' : 'ไม่มีหมวกเกราะ'}</b><Lv n={l} long />
               <small>{g === 'bag' ? <>จุได้ <b className="num">{h.cap}</b></> : l ? <>ลดความเสียหาย <b className="num">{Math.round((g === 'vest' ? VESTS : HELMS)[l].cut * 100)}%</b> ทนได้อีก <b className="num">{Math.ceil(d)}</b></> : name}</small>

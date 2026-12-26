@@ -5,6 +5,7 @@ import { BR_KEYS, DEFAULT_PREFS, bindKey, keyName, keyOf, prefs, usePrefs, type 
 import { loadTier, pickTier, saveTier } from '../client/loader';
 import type { BrTier } from '../client/quality';
 import { score, ui, uiVolume, wakeUiSound } from '../client/uiSound';
+import { COACH_ALL } from './Coach';
 import { hoverSound, menuKeys, Slider, Stepper, Switch } from './parts';
 import { Cross } from './Cross';
 
@@ -144,6 +145,7 @@ export function Settings({ s, onS, inMatch = false }: { s: ControlSettings; onS:
           {Row('รายงานการกำจัด', 'รายชื่อคนที่ล้มและตายที่มุมขวาบน', <Switch name="รายงานการกำจัด" value={pf.feed} onChange={(feed) => set({ feed })} />)}
           {Row('ตัวเลขความเสียหาย', 'แสดงดาเมจที่ทำได้ข้างเป้าทุกครั้งที่ยิงโดน', <Switch name="ตัวเลขความเสียหาย" value={pf.numbers} onChange={(numbers) => set({ numbers })} />)}
           {Row('FPS และปิง', 'ตัวเลขเล็กมุมซ้ายบน', <Switch name="FPS และปิง" value={pf.stats} onChange={(stats) => set({ stats })} />)}
+          {Row('สอนเล่นทีละขั้น', 'บอกทีละเรื่องว่าต้องทำอะไรในแมตช์แรก เปิดใหม่ได้ถ้าอยากเริ่มเรียนอีกครั้ง', <Switch name="สอนเล่นทีละขั้น" value={pf.coach !== COACH_ALL} onChange={(on) => set({ coach: on ? 0 : COACH_ALL })} />)}
           {!touch && Row('คำแนะนำปุ่ม', 'รายการปุ่มลัดระหว่างเล่น ปิดได้เมื่อจำปุ่มได้แล้ว', <Switch name="คำแนะนำปุ่ม" value={s.showKeyHints} onChange={(showKeyHints) => onS({ ...s, showKeyHints })} />)}
           {touch && Row('ขนาดปุ่มบนจอ', 'ขนาดปุ่มยิง เล็ง และกระโดด', <Slider name="ขนาดปุ่มบนจอ" value={s.touchButtonScale} min={0.85} max={1.35} step={0.05} show={pct} onChange={(touchButtonScale) => onS({ ...s, touchButtonScale })} />)}
         </>}

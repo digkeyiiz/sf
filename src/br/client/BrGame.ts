@@ -697,7 +697,7 @@ export class BrGame {
       }
       case 'k': {
         const mine = e.a === you ? 1 : e.v === you ? 2 : 0;
-        const w = e.w === -2 ? 'รถชน' : e.w === -3 ? 'รถระเบิด' : e.w < 0 ? (e.a < 0 ? 'นอกเขต' : '') : itemName(ALL_ITEMS[e.w]);
+        const w = e.w === -2 ? 'รถชน' : e.w === -3 ? 'รถระเบิด' : e.w < 0 ? (e.a < 0 ? 'พายุ' : '') : itemName(ALL_ITEMS[e.w]);
         if (e.v === you) this.fell = { name: e.a >= 0 && e.a !== e.v ? this.name(e.a) : '', how: w, dist: e.dist, head: !!e.head };
         const zv = this.zom ? (this.roster.get(e.v)?.zed ?? -1) : -1;
         const big = zv >= 0 && KINDS[zv].size > 1.2;

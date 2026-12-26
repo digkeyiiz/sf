@@ -22,6 +22,7 @@ import { coverUrl } from './cover';
 import { BrTouch } from './BrTouch';
 import { InviteSheet } from './Invite';
 import { Cross } from './Cross';
+import { Coach, COACH_ALL } from './Coach';
 import { Settings } from './Settings';
 import { hoverSound, menuKeys } from './parts';
 import { Belt, Briefing, CarPanel, Countdown, Dial, Down, Health, Hints, HitMark, HurtArc, KillLine, Landfall, MatchLine, Pause, Pickups, Progress, Result, Squad, StormAlert, StormLine, TitleCard, TouchVitals, Weapon, useHudVars } from './Hud';
@@ -43,6 +44,8 @@ export interface BrMatchProps {
   weather?: WeatherId | 'any';
   game?: GameKind;
   view?: ViewKind;
+  /** has played before: no first steps */
+  veteran?: boolean;
   settings: ControlSettings;
   onSettings: (s: ControlSettings) => void;
   socket?: () => import('socket.io-client').Socket;
@@ -302,6 +305,9 @@ export function BrMatch(p: BrMatchProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone, wait, sailing, survival]);
+  const coached = !p.veteran && pf.coach !== COACH_ALL;
+  const basics = survival ? 31 : 5;
+  const learning = coached && (pf.coach & basics) !== basics;
   const closeOpts = () => setOpts(false);
 
   return (
@@ -326,7 +332,7 @@ export function BrMatch(p: BrMatchProps) {
             <StormLine h={h} />
             {touch && <div className="hu-sq"><Squad h={h} /></div>}
           </div>
-          <div className="hu-tc">{Zm ? h.phase === 'play' && <StageBar z={Zm} /> : F ? h.phase !== 'lobby' && <ScoreBar f={F} /> : <StormAlert h={h} />}{Zm && game.current?.outside && <div className="sa bad"><b>ออกนอกเมืองแล้ว</b><span>กลับเข้าไปก่อนเลือดหมด</span></div>}</div>
+          <div className="hu-tc">{Zm ? h.phase === 'play' && <StageBar z={Zm} /> : F ? h.phase !== 'lobby' && <ScoreBar f={F} /> : <StormAlert h={h} />}{Zm && game.current?.outside && <div className="sa bad"><b>ออกนอกเมืองแล้ว</b><span>กลับเข้าไปก่อนเลือดหมด</span></div>}{coached && <Coach h={h} touch={touch} isle={survival} ui={ui} />}</div>
           <div className="hu-tr"><MatchLine h={h} feed={feed} show={pf.feed && !pf.bare} /></div>
           {pf.stats && <div className="hu-fps num">{h.fps} FPS{p.kind === 'online' ? `  ${h.ping} ms` : ''}</div>}
 
@@ -340,7 +346,7 @@ export function BrMatch(p: BrMatchProps) {
           )}
 
           {(h.reload > 0 || h.use > 0) && <Progress v={h.use > 0 ? h.use : h.reload} text={h.use > 0 ? (h.useName === 'ช่วยเพื่อน' ? 'กำลังช่วยเพื่อน อย่าขยับ' : `กำลังใช้${h.useName}`) : 'บรรจุกระสุน'} />}
-          {!touch && p.settings.showKeyHints && onFoot && !h.car && calm && !sailing && <Hints h={h} />}
+          {!touch && p.settings.showKeyHints && !learning && onFoot && !h.car && calm && !sailing && <Hints h={h} />}
           {h.knocked && <Down k={h.knocked} touch={touch} onGiveUp={() => game.current?.act({ t: 'giveup' })} />}
           {sailing && <><TitleCard lines={title} />{h.car && <Landfall h={h} touch={touch} total={total.current} />}</>}
           {wait && gone && !(ui === 'map') && (
