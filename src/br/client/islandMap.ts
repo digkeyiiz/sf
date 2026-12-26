@@ -7,6 +7,15 @@ import { MAP_SEA, MAP_V } from './mapFiles';
  */
 const url = (n: string) => `/assets/br-map/${n}.webp?v=${MAP_V}`;
 let first: Promise<HTMLImageElement> | null = null;
+type Pic = HTMLImageElement | ImageBitmap;
+const wide = (i: Pic) => ('naturalWidth' in i ? i.naturalWidth : i.width);
+/** A closer piece, unpacked away from the frame that is being drawn. */
+async function piece(n: string): Promise<Pic> {
+  if (typeof createImageBitmap !== 'function') return picture(n);
+  const r = await fetch(url(n));
+  if (!r.ok) throw new Error('โหลดไฟล์ไม่สำเร็จ: ' + n);
+  return createImageBitmap(await r.blob());
+}
 function picture(n: string): Promise<HTMLImageElement> {
   return new Promise((ok, no) => {
     const i = new Image();
@@ -24,11 +33,13 @@ export function islandPhoto(): Promise<HTMLImageElement> {
   return first;
 }
 
+const close_ = (i: Pic | null) => void (i && 'close' in i && i.close());
+
 export interface Flat { X(v: number): number; Z(v: number): number; W: number; H: number; /** canvas pixels per CSS pixel */ u: number }
 
 export class IslandMap {
   base: HTMLImageElement | null = null;
-  private tiles = new Map<string, { img: HTMLImageElement | null; at: number; bad: number }>();
+  private tiles = new Map<string, { img: Pic | null; at: number; bad: number }>();
   private n = 0;
   /** `keep`: how many close-up pieces stay in memory */
   constructor(private keep: number) {
@@ -61,9 +72,9 @@ export class IslandMap {
       let t = this.tiles.get(id);
       if ((!t || (t.bad && performance.now() - t.bad > 4000)) && open < 4) {
         open++;
-        const q = (t = { img: null, at: this.n, bad: 0 } as { img: HTMLImageElement | null; at: number; bad: number });
+        const q = (t = { img: null, at: this.n, bad: 0 } as { img: Pic | null; at: number; bad: number });
         this.tiles.set(id, q);
-        picture(id).then((im) => (q.img = im), () => (q.bad = performance.now()));
+        piece(id).then((im) => (this.gone ? close_(im) : (q.img = im)), () => (q.bad = performance.now()));
       }
       if (!t) continue;
       t.at = this.n;
@@ -71,23 +82,29 @@ export class IslandMap {
     }
     if (this.tiles.size > this.keep) {
       const old = [...this.tiles].filter(([, t]) => t.at < this.n).sort((a, b) => a[1].at - b[1].at);
-      for (const [id] of old.slice(0, this.tiles.size - this.keep)) this.tiles.delete(id);
+      for (const [id, t] of old.slice(0, this.tiles.size - this.keep)) {
+        close_(t.img);
+        this.tiles.delete(id);
+      }
     }
   }
   /** Draws only the part of a picture that is in view. */
-  private piece(g: CanvasRenderingContext2D, i: HTMLImageElement, wx: number, wz: number, size: number, x0: number, z0: number, W: number, H: number, k: number) {
+  private piece(g: CanvasRenderingContext2D, i: Pic, wx: number, wz: number, size: number, x0: number, z0: number, W: number, H: number, k: number) {
     const a = Math.max(wx, x0);
     const b = Math.max(wz, z0);
     const c = Math.min(wx + size, x0 + W / k);
     const d = Math.min(wz + size, z0 + H / k);
     if (c <= a || d <= b) return;
-    const s = i.naturalWidth / size;
+    const s = wide(i) / size;
     // whole canvas pixels, or a hairline of sea shows between two pieces
     const X = Math.round((a - x0) * k);
     const Y = Math.round((b - z0) * k);
     g.drawImage(i, (a - wx) * s, (b - wz) * s, (c - a) * s, (d - b) * s, X, Y, Math.round((c - x0) * k) - X, Math.round((d - z0) * k) - Y);
   }
+  private gone = false;
   dispose() {
+    this.gone = true;
+    for (const t of this.tiles.values()) close_(t.img);
     this.tiles.clear();
   }
 }

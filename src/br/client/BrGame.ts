@@ -3044,6 +3044,7 @@ export class BrGame {
         if (d.textContent !== say) d.textContent = say;
       }
       d.dataset.k = c.knock ? '1' : '';
+      d.style.color = c.knock ? '' : this.hue(idx);
     }
     // mates standing together far away: their names stack instead of printing over each other
     const l = this.tagAt.sort((a, b) => b.y - a.y);
@@ -3202,10 +3203,19 @@ export class BrGame {
       const x = X(r.cur.x);
       const y = Z(r.cur.z);
       const col = r.cur.knock ? '#ff6b5a' : this.hue(r.idx);
-      this.arrow(g, x, y, r.cur.yaw, col, (big ? 8.5 : 3.8) * u);
-      if (big) word(g, this.name(r.idx), x, y + 17 * u, 12.5 * u, col);
+      this.arrow(g, x, y, r.cur.yaw, col, (big ? 10.5 : 3.8) * u);
+      if (big) word(g, this.name(r.idx), x, y + 19 * u, 12.5 * u, col);
     }
-    this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#e0503c' : '#ffd23f', (big ? 10.5 : 5) * u);
+    if (big) {
+      // a slow ring says "you are here" on a picture full of small things
+      const t = (this.time * 0.55) % 1;
+      g.strokeStyle = `rgba(255,226,120,${(1 - t) * 0.85})`;
+      g.lineWidth = 2.2 * u;
+      g.beginPath();
+      g.arc(X(this.M.x), Z(this.M.z), (10 + t * 20) * u, 0, 7);
+      g.stroke();
+    }
+    this.arrow(g, X(this.M.x), Z(this.M.z), this.yaw, this.mode === MODE.dead ? '#e0503c' : '#ffd23f', (big ? 13 : 5) * u);
     // markers lie over everything else; on the round one they wait at the rim
     const pin = (q: { x: number; z: number; e: PinKind }, a: number) => {
       let x = X(q.x);

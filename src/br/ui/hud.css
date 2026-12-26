@@ -352,7 +352,7 @@
 .br-ping.pin { padding-bottom: 48px; text-align: center; }
 .br-ping.pin::after { display: none; }
 .br-ping.pin i { position: absolute; left: 50%; bottom: 12px; width: 30px; height: 30px; margin-left: -15px; display: grid; place-items: center; border-radius: 50%; background: rgb(8 32 37 / 0.9); box-shadow: 0 0 0 2.5px var(--ring, #ffd23f), 0 1px 6px rgb(0 0 0 / 0.5); color: var(--c); }
-.br-ping.pin i::after { content: ""; position: absolute; left: 50%; top: 32px; width: 2.5px; height: 11px; margin-left: -1.25px; background: linear-gradient(var(--ring, #ffd23f), rgb(255 255 255 / 0.15)); }
+.br-ping.pin i::after { content: ""; position: absolute; left: 50%; top: 32px; width: 3px; height: 11px; margin-left: -1.5px; border-radius: 2px; background: var(--ring, #ffd23f); box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
 .br-ping.pin i svg { width: 21px; height: 21px; display: block; }
 .br-ping.pin span { display: inline-block; padding: 1px 9px 2px; border-radius: 9px; background: rgb(6 25 30 / 0.62); color: #fff7e2; font-size: 14px; text-shadow: none; }
 .br-ping.pin[data-off="1"] i::after { display: none; }
@@ -360,8 +360,8 @@
 /* hold to say more */
 .br-pie { position: absolute; left: 50%; top: 50%; z-index: 26; width: 0; height: 0; opacity: 0; transform: scale(0.82); transition: opacity 0.1s, transform 0.12s cubic-bezier(0.2, 0.9, 0.3, 1.2); pointer-events: none; }
 .br-pie.on { opacity: 1; transform: none; }
-.br-pie::before { content: ""; position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, transparent 24%, rgb(5 22 26 / 0.62) 26%, rgb(5 22 26 / 0.5) 62%, transparent 70%); }
-.br-pie > div { position: absolute; left: calc(var(--x) * 88px - 46px); top: calc(var(--y) * 88px - 31px); width: 92px; height: 62px; display: grid; justify-items: center; align-content: center; gap: 2px; border-radius: 16px; color: var(--c); font-family: "Field", "Noto Sans Thai", sans-serif; }
+.br-pie::before { content: ""; position: absolute; left: -196px; top: -196px; width: 392px; height: 392px; border-radius: 50%; background: radial-gradient(circle, transparent 22%, rgb(5 22 26 / 0.8) 24%, rgb(5 22 26 / 0.74) 66%, transparent 68%); }
+.br-pie > div { position: absolute; left: calc(var(--x) * 90px - 46px); top: calc(var(--y) * 88px - 31px); width: 92px; height: 62px; display: grid; justify-items: center; align-content: center; gap: 2px; border-radius: 16px; color: var(--c); font-family: "Field", "Noto Sans Thai", sans-serif; }
 .br-pie svg { width: 26px; height: 26px; } .br-pie b { font-size: 14px; font-weight: 600; color: #fff7e2; white-space: nowrap; }
 .br-pie .sel { background: var(--bone); color: var(--ink); } .br-pie .sel b { color: var(--ink); }
 @media (max-height: 520px) { .br-pie { scale: 0.86; } }

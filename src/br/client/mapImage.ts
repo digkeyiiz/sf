@@ -192,8 +192,8 @@ export function drawDistricts(g: CanvasRenderingContext2D, f: Flat, k: number, z
     if (x < -80 * u || y < -30 * u || x > W + 80 * u || y > H + 30 * u) return;
     const shut = z && (z.shut >> i) & 1;
     const soon = z && (z.soon >> i) & 1 && !d.sea;
-    g.globalAlpha = 1 - near * 0.55;
-    word(g, name(d.name), x, y, big, shut ? 'rgba(206,222,230,.8)' : d.sea ? '#d5f0f2' : LIGHT, d.sea ? 500 : 700);
+    g.globalAlpha = d.sea ? 1 : 1 - near;
+    if (g.globalAlpha > 0.02) word(g, name(d.name), x, y, big, shut ? 'rgba(206,222,230,.8)' : d.sea ? '#d5f0f2' : LIGHT, d.sea ? 500 : 700);
     g.globalAlpha = 1;
     if (soon) {
       const sec = Math.max(0, Math.ceil(z!.t));
