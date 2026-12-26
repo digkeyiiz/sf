@@ -18,6 +18,7 @@ export interface BrDeps {
   identify(accountId: unknown): BrIdentity | null;
   reward(accountId: string, s: BrMatchStats): { exp: number; sp: number; profile: unknown } | null;
   allow(key: string, max: number, windowMs: number): boolean;
+  onEvent?(type: string, accountId: string, name: string, detail?: Record<string, unknown>): void;
 }
 
 const TICK = Math.max(10, Math.min(30, Number(process.env.BR_TICK_RATE) || 20));
@@ -473,6 +474,7 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
       else if (!room.priv) room.sim.countdown = Math.max(room.sim.countdown, 8);
       reply({ ok: true });
       sendInit(s, room, p);
+      deps.onEvent?.('match:join', who.accountId || '', who.name, { room: room.id, game: room.game, view: room.view, priv: room.priv, squad });
       if (seat) parties.touch(room.id);
     });
     s.on('br:in', (a: number[]) => {
@@ -513,5 +515,35 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
   return {
     stats: () => ({ rooms: rooms.size, players: where.size, queue: queue.waiting(), tick: TICK, size: SIZE, ...parties.stats() }),
     peek: (code: string) => parties.peek(code),
+    inspect: () => {
+      const roomList = [...rooms.values()].map((r) => ({
+        id: r.id,
+        game: r.game,
+        view: r.view,
+        priv: r.priv,
+        phase: r.sim.phase,
+        elapsed: Math.round(r.sim.elapsed()),
+        alive: r.sim.players.filter((p) => p.mode !== MODE.dead).length,
+        total: r.sim.players.length,
+        humans: [...r.humans.values()].map((h) => ({
+          socketId: h.socket.id,
+          accountId: h.accountId || '',
+          name: h.p.name,
+          team: h.p.team,
+          kills: h.p.kills,
+          headshots: h.p.headshots,
+          alive: h.p.mode !== MODE.dead,
+          rtt: Math.round(h.p.rtt || 0),
+          party: h.party || '',
+        })),
+      }));
+      const bySocket = new Map<string, { roomId: string; game: GameKind; phase: string; kills: number; alive: boolean; rtt: number }>();
+      for (const r of roomList) {
+        for (const h of r.humans) {
+          bySocket.set(h.socketId, { roomId: r.id, game: r.game, phase: r.phase, kills: h.kills, alive: h.alive, rtt: h.rtt });
+        }
+      }
+      return { rooms: roomList, bySocket };
+    },
   };
 }

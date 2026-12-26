@@ -11,6 +11,8 @@ import { attachBattleRoyale, brStats, tdmStats, zomStats } from './src/server/br
 import { freshCareer, rankChange, rollSeason, seasonOf, type Career, type TopRow } from './src/br/shared/rank.ts';
 import { packed } from './src/server/packed.ts';
 import { createAccounts } from './src/server/accounts.ts';
+import { createAuditLog } from './src/server/audit.ts';
+import { attachAdmin } from './src/server/admin.ts';
 import { FINISHES, NEW_AVATAR, STARTER_COINS, cleanAvatar, dayOf, freshDay, levelOf, levelPrize, ownedAvatar, packLook, shopItem, TOK_SOLO, type Day } from './src/br/shared/avatar.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -22,6 +24,9 @@ const DATA_DIR = path.resolve(__dirname, 'data');
 // The live store is never part of the repository: a deploy from Git used to put the old committed profiles.json over it.
 const PROFILES_FILE = path.join(DATA_DIR, 'players.json');
 const LEGACY_FILE = path.join(DATA_DIR, 'profiles.json');
+const audit = createAuditLog(path.join(DATA_DIR, 'activity.jsonl'));
+const serverStartedAt = Date.now();
+const socketMeta = new Map<string, { connectedAt: number; ip: string }>();
 const profiles = new Map<string, PlayerProfile>();
 const rateLimiter = new SlidingWindowRateLimiter();
 let saveProfilesTimer: ReturnType<typeof setTimeout> | null = null;
@@ -141,6 +146,7 @@ const accounts = createAccounts({
   save: scheduleSaveProfiles,
   allow: (k, m, w) => rateLimiter.allow(k, m, w),
   clean: sanitizeText,
+  onEvent: (type, accountId, name, detail) => audit.log(type, accountId, name, detail),
 });
 
 function sanitizeText(raw: unknown, maxLen: number): string {
@@ -185,7 +191,7 @@ async function startServer() {
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-session-token');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-session-token, x-admin-key');
       if (req.method === 'OPTIONS') {
         res.sendStatus(204);
         return;
@@ -196,6 +202,23 @@ async function startServer() {
 
   app.use(express.json({ limit: '32kb' }));
   accounts.sockets(io);
+  io.on('connection', (s) => {
+    const fwd = s.handshake.headers['x-forwarded-for'];
+    const ip = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim() || s.handshake.address || '';
+    const connectedAt = Date.now();
+    socketMeta.set(s.id, { connectedAt, ip });
+    const acc0 = String(s.data?.acc || '');
+    if (acc0) audit.log('sock:connect', acc0, profiles.get(acc0)?.name ?? acc0, { ip });
+    s.on('disconnect', () => {
+      socketMeta.delete(s.id);
+      const acc = String(s.data?.acc || '');
+      if (acc) {
+        audit.log('sock:disconnect', acc, profiles.get(acc)?.name ?? acc, {
+          durationSec: Math.round((Date.now() - connectedAt) / 1000),
+        });
+      }
+    });
+  });
   accounts.routes(app);
 
   // Periodic cleanup of expired sliding-window rate-limit buckets
@@ -261,6 +284,21 @@ async function startServer() {
       c.bk = Math.max(c.bk, r.kills);
     }
     scheduleSaveProfiles();
+    audit.log('match:end', accountId, profile.name, {
+      game: r.game ?? 'br',
+      online: !!r.online,
+      ranked: !!r.ranked,
+      place: r.place,
+      total: r.total,
+      kills: r.kills,
+      headshots: r.headshots,
+      damage: Math.round(r.damage ?? 0),
+      seconds: Math.round(r.seconds ?? 0),
+      win: !!r.win,
+      exp,
+      sp,
+      rp,
+    });
     return { exp, sp, ...(z ? { tok } : {}), level, up: level - from, prize, profile, rp, ranked: !!r.ranked, after: profile.island?.rp ?? 0 };
   }
 
@@ -272,6 +310,19 @@ async function startServer() {
     },
     reward: (accountId, r) => rewardIsland(accountId, r, r.scale ?? 1),
     allow: (key, max, win) => rateLimiter.allow(key, max, win),
+    onEvent: (type, accountId, name, detail) => audit.log(type, accountId, name, detail),
+  });
+
+  attachAdmin(app, {
+    io,
+    profiles,
+    startedAt: serverStartedAt,
+    linkOf: (id) => accounts.link(id),
+    allow: (k, m, w) => rateLimiter.allow(k, m, w),
+    stats: () => island.stats(),
+    inspect: () => island.inspect(),
+    audit,
+    socketMeta,
   });
 
   app.get('/api/health', (_req, res) => {

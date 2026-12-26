@@ -21,6 +21,7 @@ export interface AccountDeps {
   save(): void;
   allow(key: string, max: number, windowMs: number): boolean;
   clean(v: unknown, max: number): string;
+  onEvent?(type: string, accountId: string, name: string, detail?: Record<string, unknown>): void;
 }
 const LIFE = 200 * 86400_000;
 const scrypt = promisify(crypto.scrypt) as (p: string, s: string, n: number) => Promise<Buffer>;
@@ -163,12 +164,17 @@ export function createAccounts(d: AccountDeps) {
       const p = d.create(d.clean(req.body?.name, 18) || undefined);
       if (req.body?.avatar) p.avatar = ownedAvatar(cleanAvatar(req.body.avatar), p.bag ?? []);
       d.save();
+      d.onEvent?.('auth:guest', p.accountId, p.name, { ip: req.ip || '' });
       give(res, p.accountId, open(p.accountId));
     });
     app.post('/api/auth/resume', (req, res) => {
       if (slow(req, res, 'resume', 90)) return;
       const id = check(tokenOf(req));
-      if (id) return void give(res, id);
+      if (id) {
+        const p = d.profiles.get(id);
+        if (p) d.onEvent?.('auth:resume', p.accountId, p.name, { ip: req.ip || '' });
+        return void give(res, id);
+      }
       // accounts from before device secrets existed: the first device that shows the code takes it over
       const old = d.clean(req.body?.accountId, 24).toUpperCase();
       if (!damaged && old && d.profiles.has(old) && !db.creds[old] && d.allow(`acc:claim:${req.ip || 'x'}`, 6, 600_000)) return void give(res, old, open(old));
@@ -194,6 +200,7 @@ export function createAccounts(d: AccountDeps) {
       Object.assign(cred(id), { u: k, name: u, h, s, r });
       byUser.set(k, id);
       save();
+      d.onEvent?.('auth:register', id, d.profiles.get(id)?.name ?? u, { username: u, ip: req.ip || '' });
       give(res, id, now ? undefined : open(id), { recovery: code });
     });
     app.post('/api/auth/login', async (req, res) => {
@@ -204,6 +211,7 @@ export function createAccounts(d: AccountDeps) {
       // the same work for unknown names, so the answer time tells nothing
       const h = await hash(String(req.body?.password ?? '').slice(0, 72), c?.s ?? 'x'.repeat(32));
       if (!id || !c?.h || !same(h, c.h) || !d.profiles.has(id)) return void fail(res, 401, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+      d.onEvent?.('auth:login', id, d.profiles.get(id)?.name ?? k, { username: c.name ?? k, ip: req.ip || '' });
       give(res, id, open(id));
     });
     app.post('/api/auth/reset', async (req, res) => {
@@ -231,6 +239,7 @@ export function createAccounts(d: AccountDeps) {
       const has = byGoogle.get(g.sub);
       if (has && d.profiles.has(has)) {
         if (now && now !== has && !req.body?.switch) return void fail(res, 409, 'บัญชี Google นี้มีตัวละครอยู่แล้ว', { code: 'exists', name: d.profiles.get(has)!.name, level: levelOf(d.profiles.get(has)!.exp).level });
+        d.onEvent?.('auth:google', has, d.profiles.get(has)?.name ?? '', { ip: req.ip || '' });
         return void give(res, has, now === has ? undefined : open(has));
       }
       if (now && db.creds[now]?.g) return void fail(res, 409, 'บัญชีนี้ผูกกับ Google อื่นอยู่แล้ว');
@@ -238,6 +247,7 @@ export function createAccounts(d: AccountDeps) {
       cred(id).g = g.sub;
       byGoogle.set(g.sub, id);
       save();
+      d.onEvent?.('auth:google', id, d.profiles.get(id)?.name ?? '', { linked: true, ip: req.ip || '' });
       give(res, id, now ? undefined : open(id));
     });
     app.post('/api/auth/logout', (req, res) => {
@@ -259,7 +269,11 @@ export function createAccounts(d: AccountDeps) {
       if (!p) return;
       p.avatar = ownedAvatar(cleanAvatar({ ...p.avatar, ...(req.body?.avatar ?? {}) }), p.bag ?? []);
       const n = d.clean(req.body?.name, 18);
-      if (n) p.name = n;
+      if (n && n !== p.name) {
+        const oldName = p.name;
+        p.name = n;
+        d.onEvent?.('me:rename', p.accountId, p.name, { from: oldName, to: n });
+      }
       d.save();
       give(res, p.accountId);
     });
@@ -279,6 +293,7 @@ export function createAccounts(d: AccountDeps) {
         if (it.tok) p.tok = (p.tok ?? 0) - it.tok;
         if (it.gem) p.gems = (p.gems ?? 0) - it.gem;
         bag.push(it.id);
+        d.onEvent?.('shop:buy', p.accountId, p.name, { item: it.id, kind: it.kind, price: it.price, tok: it.tok ?? 0, gem: it.gem ?? 0 });
       }
       const next = it.kind === 'outfit'
         ? { ...p.avatar, outfit: it.i, topIn: 0, topOut: 0, legs: 0, feet: 0 }
@@ -310,6 +325,7 @@ export function createAccounts(d: AccountDeps) {
       day.got.push(i);
       p.sp += j.pay;
       d.save();
+      d.onEvent?.('me:claim', p.accountId, p.name, { job: i, pay: j.pay });
       give(res, p.accountId, undefined, { pay: j.pay });
     });
   }
@@ -333,5 +349,5 @@ export function createAccounts(d: AccountDeps) {
       });
     });
   }
-  return { routes, sockets, check, tokenOf, flush: () => timer && (clearTimeout(timer), flush()) };
+  return { routes, sockets, check, tokenOf, link, flush: () => timer && (clearTimeout(timer), flush()) };
 }
