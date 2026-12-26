@@ -404,23 +404,30 @@ const raw = gunzipSync(fs.readFileSync(new URL('raw/avatar.bin.gz', here)));
 const bin = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer;
 drape(meta, bin);
 
-/** Short sleeves and shorts are seen from below: the inside of the tube gets cloth of its own, dark, facing the arm. */
+/**
+ * Short sleeves and shorts are seen from below, long sleeves from the hand's side when the arm is bent in a run: the inside
+ * of the tube gets cloth of its own, dark, facing the limb. Of a long sleeve only the last half up to the cuff.
+ */
 const extra: Buffer[] = [];
+const gone: Array<[number, number]> = []; // blocks nothing points at any more; as zeros they cost nothing to send
 let end = bin.byteLength;
-for (const sex of ['m', 'f']) for (const [name, on] of [['top-tee', /Arm/], ['legs-shorts', /UpLeg|Leg$/]] as const) {
+for (const sex of ['m', 'f']) for (const [name, on] of [['top-tee', /Arm/], ['legs-shorts', /UpLeg|Leg$/], ...Object.keys(meta.pieces).filter((k) => k.startsWith(sex + '/top-') && !/tee|tank/.test(k)).map((k) => [k.slice(2), /ForeArm|Hand/] as const)] as Array<[string, RegExp]>) {
+  const long = name.startsWith('top-') && name !== 'top-tee';
   const p = meta.pieces[`${sex}/${name}`];
   if (!p) continue;
   const [at, n, ix, ...c] = p;
   const old = Buffer.from(bin, at, n * REC);
   const idx = new Uint16Array(bin, ix, c[0] + c[1] + c[2]);
   const J = (b: string) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(meta.sex[sex as 'm'].inv[meta.bones.indexOf(b)]).invert());
-  const axes = ['Left', 'Right'].map((s) => (name === 'top-tee' ? [J(`${s}Arm`), J(`${s}ForeArm`)] : [J(`${s}UpLeg`), J(`${s}Leg`)]));
+  const axes = ['Left', 'Right'].map((s) => (long ? [J(`${s}ForeArm`), J(`${s}Hand`)] : name === 'top-tee' ? [J(`${s}Arm`), J(`${s}ForeArm`)] : [J(`${s}UpLeg`), J(`${s}Leg`)]));
   const tube = Array.from({ length: n }, (_, i) => {
     // the baked hem already turns inwards for a finger's width: that band has no other side to show
     const v = new THREE.Vector3(old.readInt16LE(i * REC), old.readInt16LE(i * REC + 2), old.readInt16LE(i * REC + 4)).divideScalar(POS);
     const [a, e] = axes[v.x * axes[0][0].x > 0 ? 0 : 1];
     const u = e.clone().sub(a);
-    v.sub(a).addScaledVector(u, -v.dot(u) / u.lengthSq());
+    v.sub(a);
+    if (long && v.dot(u) / u.lengthSq() < 0.45) return false;
+    v.addScaledVector(u, -v.dot(u) / u.lengthSq());
     if ((v.x * old.readInt8(i * REC + 8) + v.y * old.readInt8(i * REC + 9) + v.z * old.readInt8(i * REC + 10)) / 127 < 0.5 * v.length()) return false;
     let w = 0;
     for (let k = 0; k < 4; k++) if (on.test(meta.bones[old[i * REC + 20 + k]])) w += old[i * REC + 24 + k];
@@ -455,9 +462,12 @@ for (const sex of ['m', 'f']) for (const [name, on] of [['top-tee', /Arm/], ['le
   const I = Buffer.from(Uint16Array.from(lists.flat()).buffer);
   const pad = Buffer.alloc((4 - ((V.length + I.length) % 4)) % 4);
   meta.pieces[`${sex}/${name}`] = [end, n + verts.length, end + V.length, lists[0].length, lists[1].length, lists[2].length];
+  gone.push([at, at + n * REC], [ix, ix + idx.byteLength]);
   extra.push(V, I, pad);
   end += V.length + I.length + pad.length;
 }
 const to = new URL('../../public/assets/br/', here);
-fs.writeFileSync(new URL('avatar.bin', to), Buffer.concat([Buffer.from(bin), ...extra]));
+const out = Buffer.concat([Buffer.from(bin), ...extra]);
+for (const [a, b] of gone) out.fill(0, a, b);
+fs.writeFileSync(new URL('avatar.bin', to), out);
 fs.writeFileSync(new URL('avatar.json', to), JSON.stringify(meta));
