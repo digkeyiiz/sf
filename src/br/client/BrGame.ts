@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { flatFromFirst } from './materials';
 import { ContactShadows } from './contact';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mixer } from './mixer';
@@ -278,6 +279,7 @@ export class BrGame {
     this.world = o.world;
     const Q = o.quality;
     const r = new THREE.WebGLRenderer({ antialias: !Q.post, powerPreference: 'high-performance', stencil: false, depth: true });
+    flatFromFirst(r.getContext());
     this.renderer = r;
     this.gpu = new GpuClock(r.getContext() as WebGL2RenderingContext);
     this.scaler = new Scaler(Q.minScale);

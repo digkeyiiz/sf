@@ -314,6 +314,7 @@ export class WorldView {
     const pos: number[] = [];
     const nrm: number[] = [];
     const dat: number[] = [];
+    const end: number[] = [];
     const idx: number[] = [];
     const v = { x: 0, y: 1, z: 0 };
     const X = 6;
@@ -359,6 +360,8 @@ export class WorldView {
       const n = r.pts.length / 2;
       let along = 0;
       const base = pos.length / 3;
+      const free = [false, false]; // a loose end crumbles away, an end inside a junction stays
+      const run: number[] = [];
       for (let i = 0; i < n; i++) {
         const a = Math.max(0, i - 1);
         const b = Math.min(n - 1, i + 1);
@@ -368,6 +371,7 @@ export class WorldView {
         tx /= l;
         tz /= l;
         if (i) along += Math.hypot(r.pts[i * 2] - r.pts[i * 2 - 2], r.pts[i * 2 + 1] - r.pts[i * 2 - 1]);
+        run.push(along);
         const an = Math.atan2(tz, tx);
         for (let k = 0; k <= X; k++) {
           const o = (k / X - 0.5) * (r.width + extra);
@@ -376,18 +380,22 @@ export class WorldView {
           this.world.normalAt(x, z, v);
           pos.push(x, this.world.heightAt(x, z) + 0.045 + (ri % 7) * 0.004, z);
           nrm.push(v.x, v.y, v.z);
-          dat.push(o, along, (r.width + extra) / 2, paint(ri, x, z, an));
+          const w = paint(ri, x, z, an);
+          dat.push(o, along, (r.width + extra) / 2, w);
+          if (k === X >> 1 && (i === 0 || i === n - 1)) free[i ? 1 : 0] = w > 0.5;
         }
         if (i < n - 1) for (let k = 0; k < X; k++) {
           const q = base + i * (X + 1) + k;
           idx.push(q, q + 1, q + X + 1, q + 1, q + X + 2, q + X + 1);
         }
       }
+      for (const s of run) for (let k = 0; k <= X; k++) end.push(Math.min(free[0] ? s : 99, free[1] ? along - s : 99));
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     g.setAttribute('aRoad', new THREE.Float32BufferAttribute(dat, 4));
+    g.setAttribute('aEnd', new THREE.Float32BufferAttribute(end, 1));
     g.setIndex(idx);
     const m = (paved ? roadMaterial : trackMaterial)(this.A, this.U, this.csm);
     m.side = THREE.DoubleSide;
@@ -476,8 +484,10 @@ export class WorldView {
     }
   }
 
+  /** leaves and blades with the depth-only twin that is drawn first */
+  private pre: Array<[THREE.InstancedMesh, THREE.InstancedMesh]> = [];
   private buildTrees() {
-    const { mat, depth } = vegMaterial(this.A, this.U, this.csm);
+    const { mat, depth, pre } = vegMaterial(this.A, this.U, this.csm);
     const T = this.world.trees;
     const cnt = new Array(this.A.species.length).fill(0);
     for (let i = 0; i < T.length; i += 6) cnt[T[i]]++;
@@ -494,6 +504,12 @@ export class WorldView {
         m.frustumCulled = false;
         m.count = 0;
         this.group.add(m);
+        const p = new THREE.InstancedMesh(sp.lods[l], pre, 0);
+        p.instanceMatrix = m.instanceMatrix;
+        p.frustumCulled = false;
+        p.renderOrder = -2;
+        this.pre.push([m, p]);
+        this.group.add(p);
         return m;
       }) as unknown as [THREE.InstancedMesh, THREE.InstancedMesh];
       this.lod.push(pair);
@@ -673,6 +689,13 @@ export class WorldView {
       m.renderOrder = far ? 2.7 : 2.6;
       this.grass.push(m);
       this.group.add(m);
+      if (far) return;
+      // near blades cover each other many times over
+      (m.material as THREE.Material).depthWrite = false;
+      const p = new THREE.Mesh(g, grassMaterial(this.A, this.U, this.csm, { value: size }, 0, true));
+      p.frustumCulled = false;
+      p.renderOrder = -1.9;
+      m.add(p);
     };
     make(this.Q.grassNear, this.Q.grassRadius * 2, 2, false);
     if (this.Q.grassFar) make(this.Q.grassFar, this.Q.grassFarR * 2, 2, true);
@@ -832,6 +855,10 @@ export class WorldView {
       b.instanceMatrix.addUpdateRange(0, c1[s] * 16);
       b.instanceMatrix.needsUpdate = true;
     });
+    for (const [m, p] of this.pre) {
+      p.count = m.count;
+      p.visible = m.visible;
+    }
     (this.imp.geometry as THREE.InstancedBufferGeometry).instanceCount = ni;
     for (const at of [this.impPos, this.impDat]) {
       at.clearUpdateRanges();

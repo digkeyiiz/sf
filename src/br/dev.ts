@@ -1,5 +1,6 @@
 // Dev-only fly camera used for art checks: /br-dev.html?q=high&p=x,y,z,yaw,pitch
 import * as THREE from 'three';
+import { flatFromFirst } from './client/materials';
 import { getWorld } from './shared/world';
 import { loadBrAssets } from './client/assets';
 import { BR_QUALITY, type BrTier } from './client/quality';
@@ -13,7 +14,9 @@ import { VehicleView } from './client/vehicles';
 import { VEHICLES, hiddenSeat, makeVehicle, rollVehicles, seatOf } from './shared/vehicle';
 const P = new URLSearchParams(location.search);
 const Q = { ...BR_QUALITY[(P.get('q') as BrTier) || 'high'] };
+if (P.get('ao')) Q.ao = Q.aoHalf = true;
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+flatFromFirst(renderer.getContext());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;

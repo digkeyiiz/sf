@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Look } from '../shared/avatar';
 import type { World } from '../shared/world';
+import { flatFromFirst } from './materials';
 import { MODE } from '../shared/sim';
 import type { BrAssets } from './assets';
 import type { BrQuality } from './quality';
@@ -69,6 +70,7 @@ export class Stage {
 
   constructor(private box: HTMLElement, private world: World, A: BrAssets, private Q: BrQuality, public spot: StageSpot = SPOT) {
     const r = new THREE.WebGLRenderer({ antialias: !Q.post, powerPreference: 'high-performance', stencil: false });
+    flatFromFirst(r.getContext());
     this.r = r;
     this.canvas = r.domElement;
     r.shadowMap.enabled = true;

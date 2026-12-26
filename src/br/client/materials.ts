@@ -20,6 +20,24 @@ export function patch(mat: THREE.Material, csm: CSM | null, key: string, fn: (s:
   mat.customProgramCacheKey = () => key + (csm ? csm.cascades : 0);
 }
 
+/**
+ * WebGL reads a `flat` value from a triangle's last corner, Direct3D from the first. Left alone, Chrome on Windows bridges
+ * that with a geometry shader, which made houses and trees cost two to four times as much. Every corner of our
+ * triangles carries the same flat value, so the first corner is just as right.
+ */
+export function flatFromFirst(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+  const e = gl.getExtension('WEBGL_provoking_vertex') as { FIRST_VERTEX_CONVENTION_WEBGL: number; provokingVertexWEBGL(m: number): void } | null;
+  e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL);
+}
+
+/** Lays down only the depth of something, so its costly shading later runs once per pixel instead of once per leaf. */
+function depthOnly(m: THREE.Material) {
+  m.colorWrite = false;
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = m.polygonOffsetUnits = 1;
+  return m;
+}
+
 const rep = (s: string, a: string, b: string) => {
   if (!s.includes(a)) throw new Error('shader chunk missing: ' + a);
   return s.replace(a, b);
@@ -137,7 +155,7 @@ export function terrainMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, che
       vec3 transformed = position; transformed.y = max(abs(brW.x), abs(brW.z)) > 1023.0 ? -90.0 : brHeight(brW.xz); vWp = vec3(brW.x, transformed.y, brW.z);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
       precision highp sampler2DArray;
-      uniform sampler2DArray uTC; uniform sampler2DArray uTN; uniform sampler2D uNrm; uniform sampler2D uMask; uniform float uZoneDummy; uniform float uWet; uniform float uTime;
+      uniform sampler2DArray uTC; uniform sampler2DArray uTN; uniform sampler2D uNrm; uniform sampler2D uMask; uniform float uZoneDummy; uniform sampler2D uBlock; uniform float uWet; uniform float uTime;
       varying vec3 vWp; ${GROUND_TINT}\n${RAIN_RIPPLE_GLSL}\n${cheap ? '' : STONES}
       vec3 brN; float brR; float brA;
       vec4 brNoiseL(vec2 u, float p){ return textureLod(uNoise, u, log2(max(p * 256.0, 1.0))); }
@@ -217,6 +235,7 @@ ${cheap ? '' : `      // rock: beds of different hardness lie on each other, joi
       // between the blades little light reaches the soil
       float gd = (1.0 - smoothstep(0.10, 0.42, mk.r)) * (1.0 - smoothstep(0.35, 0.8, mk.b + (ns.g - 0.5) * 0.6)) * smoothstep(2.4, 4.6, vWp.y + (ns.r - 0.5) * 2.4) * smoothstep(0.78, 0.88, gN.y) * (1.0 - smoothstep(66.0, 84.0, vWp.y)) * mix(0.45, 1.0, smoothstep(0.75, 0.35, nl.g * 0.55 + ns.a * 0.45));
       col *= 1.0 - (0.40 + 0.14 * field + 0.30 * (ns.g - 0.5)) * gd * (1.0 - smoothstep(26.0, 70.0, vDist));
+      float bk = texture2D(uBlock, brUv).r; bk = smoothstep(0.0, 0.9, bk + (ns.r - 0.5) * 0.25); col *= 1.0 - 0.42 * bk * (1.0 - far); // rain, dust and little sky along the foot of a wall
       vec3 tN = normalize(vec3(gN.x + nrmA.x * dn * gN.y, gN.y + brTilt, gN.z + nrmA.y * dn * gN.y));
       ${cheap ? '' : `if (far < 0.5) {
         float loose = (w[6] * 0.85 + w[1] * 0.6 + w[3] * 0.18 + w[2] * 0.12) * smoothstep(0.25, 0.65, ns.a * 0.6 + nl.b * 0.4), tone;
@@ -241,14 +260,14 @@ export function roadMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   patch(m, csm, 'br-road', (s) => {
     Object.assign(s.uniforms, U, { uTC: { value: A.terrainColor }, uTN: { value: A.terrainNormal } });
-    s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRoad; varying vec3 vWp;');
-    s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vWp = position;');
+    s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aRoad; attribute float aEnd; varying float vEnd; varying vec4 vRoad; varying vec3 vWp;');
+    s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vEnd = aEnd; vWp = position;');
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray uTC; uniform sampler2DArray uTN; varying vec4 vRoad; varying vec3 vWp; uniform float uWet; uniform float uTime; ${GROUND_TINT}\n${TBN}\n${RAIN_RIPPLE_GLSL}\nvec2 rdN; float rdR;`);
+      precision highp sampler2DArray; uniform sampler2DArray uTC; uniform sampler2DArray uTN; varying vec4 vRoad; varying float vEnd; varying vec3 vWp; uniform float uWet; uniform float uTime; ${GROUND_TINT}\n${TBN}\n${RAIN_RIPPLE_GLSL}\nvec2 rdN; float rdR;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       vec4 n1 = texture2D(uNoise, vWp.xz / 9.0), n2 = texture2D(uNoise, vWp.xz / 61.0);
       float hw = vRoad.z, u = abs(vRoad.x);
-      float edge = hw - u - n1.r * 0.55; if (edge < 0.0) discard;
+      float edge = min(hw - u - n1.r * 0.55, vEnd - n1.r * 2.4 - n2.b * 1.2 - u * u * 0.10); if (edge < 0.0) discard;
       vec3 c = texture(uTC, vec3(vWp.xz * 0.21, 5.0)).rgb; vec3 c2 = texture(uTC, vec3(vWp.zx * 0.047, 5.0)).rgb; c = mix(c, c2, 0.4);
       vec3 dirt = texture(uTC, vec3(vWp.xz * 0.30, 6.0)).rgb; dirt = mix(vec3(dot(dirt, vec3(0.33))), dirt, 0.62) * 0.8;
       c *= 0.95 + 0.5 * n2.g;
@@ -336,11 +355,11 @@ export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THR
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   patch(m, csm, 'br-struct', (s) => {
     Object.assign(s.uniforms, U, { uSC: { value: A.structColor }, uSN: { value: A.structNormal } });
-    s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aData; attribute float aAo; varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp;');
+    s.vertexShader = rep(s.vertexShader, '#include <common>', `#include <common>\nattribute vec4 aData; attribute float aAo; ${HEIGHT_GLSL} varying float vFoot; varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp;`);
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
-      vTint = pow(aData.rgb / 255.0, vec3(2.2)); vLay = aData.a; vRaw = aData.rgb; vAo = aAo; vSuv = uv; vWp = (modelMatrix * vec4(position, 1.0)).xyz;`);
+      vTint = pow(aData.rgb / 255.0, vec3(2.2)); vLay = aData.a; vRaw = aData.rgb; vAo = aAo; vSuv = uv; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vFoot = vWp.y - brHeight(vWp.xz);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray uSC; uniform sampler2DArray uSN; uniform sampler2D uNoise; uniform float uWet;
+      varying float vFoot; precision highp sampler2DArray; uniform sampler2DArray uSC; uniform sampler2DArray uSN; uniform sampler2D uNoise; uniform float uWet;
       varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp; ${TBN}
 ${GOODS_GLSL}
       const float SCL[8] = float[8](0.32, 0.26, 0.55, 0.62, 0.40, 0.78, 0.38, 0.45);
@@ -351,9 +370,12 @@ ${GOODS_GLSL}
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       bool goods = vLay > 7.5; int L = goods ? 7 : int(vLay + 0.5); vec2 su = vSuv * SCL[L]; vec3 c = texture(uSC, vec3(su, float(L))).rgb;
       if (L == 3) { float wl = dot(c, vec3(0.33)); c = mix(vec3(wl), c, 0.55); c = mix(vec3(0.128, 0.113, 0.094), c, 0.6) * 5.6; } float mean = L == 2 ? 1.0 : 1.12; c = c * vTint * mean; if (L == 3) { float wg = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(wg) * vec3(1.06, 1.0, 0.9), c, 0.62); c /= 0.86 + 0.9 * wg; }
-      vec4 g1 = texture2D(uNoise, vec2(vWp.x + vWp.z, vWp.y) / 11.0), g2 = texture2D(uNoise, vec2(vWp.x + vWp.z, vWp.y * 0.25) / 5.0);
-      c *= 0.88 + 0.22 * g1.r; float cloud = L < 2 ? 0.42 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * dot(texture(uSC, vec3(su, float(L)), 6.0).rgb, vec3(0.333)), cloud); // less of the painted clouds, the plaster itself stays
-      if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.35, step(0.5, 1.0 - smoothstep(0.35, 0.75, vAo))));
+      bool level = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y) > 0.6; vec2 gq = level ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
+      vec4 g1 = texture2D(uNoise, gq / 11.0), g2 = texture2D(uNoise, level ? gq / 5.0 : vec2(gq.x, gq.y * 0.25) / 5.0);
+      float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.68 : L == 1 ? 0.5 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * dot(texture(uSC, vec3(su, float(L)), 6.0).rgb, vec3(0.333)), cloud); // less of the painted clouds, the plaster itself stays
+      if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.25, inside));
+      // splashed soil and damp climb the first half metre of anything standing on the ground
+      if (!level && !goods) { float gr = smoothstep(0.75, 0.0, vFoot + (g1.g - 0.5) * 0.9 + (g2.r - 0.5) * 0.5) * mix(0.62, 0.30, inside); c = mix(c, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * g2.b), gr); }
       stN = texture(uSN, vec3(su, float(L))).rg * 2.0 - 1.0; stS = NRM[L];
       stR = clamp(RGH[L] + (g1.b - 0.5) * 0.22, 0.2, 1.0); stM = MET[L] * (0.6 + 0.4 * g1.g);
       if (goods) { c = brGoods(vSuv, vRaw, vWp); stN *= 0.15; stR = 0.42; stM = 0.0; }
@@ -396,8 +418,8 @@ const VEG_ALPHA = /* glsl */ `
   float vl = floor(vVl + 0.5); vec4 vc = texture(uVeg, vec3(vVuv, vl));
   if (vl > 2.5) { vec2 dd = fwidth(vVuv * 512.0); float lod = max(0.0, log2(max(dd.x, dd.y))); vc.a *= 1.0 + lod * 0.28; if (vc.a < 0.42) discard; }`;
 
-export function vegMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial } {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 1 });
+export function vegMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial; pre: THREE.Material } {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 1, depthWrite: false });
   patch(m, csm, 'br-veg2', (s) => {
     Object.assign(s.uniforms, U, { uVeg: { value: A.veg } });
     s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\n' + VEG_VERT);
@@ -421,7 +443,10 @@ export function vegMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): { mat:
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', VEG_ALPHA);
   };
   d.customProgramCacheKey = () => 'br-veg-depth';
-  return { mat: m, depth: d };
+  const pre = depthOnly(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
+  pre.onBeforeCompile = d.onBeforeCompile;
+  pre.customProgramCacheKey = d.customProgramCacheKey;
+  return { mat: m, depth: d, pre };
 }
 
 export function rockMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE.MeshStandardMaterial {
@@ -479,9 +504,11 @@ export function impostorMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, ro
   return m;
 }
 
-export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size: { value: number }, ring: 0 | 1): THREE.MeshStandardMaterial {
+const GRASS_ALPHA = 'vec4 gt = texture(uVeg, vec3(vGu.x, vGu.y * 0.97 + 0.02, 8.0)); vec2 gd = fwidth(vGu * vec2(512.0)); gt.a *= 1.0 + max(0.0, log2(max(gd.x, gd.y))) * 0.42; if (gt.a < 0.42) discard;';
+export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size: { value: number }, ring: 0 | 1, pre = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
-  patch(m, csm, 'br-grass' + (ring ? 'F' : 'N'), (s) => {
+  if (pre) depthOnly(m);
+  patch(m, csm, 'br-grass' + (ring ? 'F' : 'N') + (pre ? 'P' : ''), (s) => {
     Object.assign(s.uniforms, U, { uSize: size, uVeg: { value: A.veg } });
     s.vertexShader = rep(s.vertexShader, '#include <common>', `#include <common>
       attribute vec2 iOff; attribute vec4 aBlade; uniform float uSize; uniform vec3 uCam; uniform float uTime; uniform vec3 uWind; uniform sampler2D uMask; uniform sampler2D uNrm; uniform sampler2D uBlock; uniform vec4 uPush[4];
@@ -509,7 +536,7 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
       float gust = gustAt(gw, uTime) * uWind.z; vec2 wdr = vec2(${WIND_DIR[0]}, ${WIND_DIR[1]});
       float gs = 0.10 + gust * 1.05 + sin(uTime * (2.6 + gh) + dot(gw, vec2(0.9, -0.7)) + gh * 6.0) * (0.07 + 0.20 * gust) + sin(uTime * 7.0 + gh * 40.0) * 0.05 * gust;
       vec2 bend = (wdr * gs + vec2(-wdr.y, wdr.x) * sin(uTime * 1.9 + gh * 9.0) * (0.05 + 0.12 * gust)) * t * t * bh * 0.72;
-      float wd = position.x * ${ring ? '0.46 * (0.75 + 0.5 * g2.y)' : '0.225 * (0.7 + 0.6 * g2.y)'} * mix(1.0, 1.25, field);
+      float wd = position.x * ${ring ? '0.46 * (0.75 + 0.5 * g2.y)' : '0.225 * (0.7 + 0.6 * g2.y)'} * mix(1.0, 1.25, field) * clamp(bh / 0.20, 0.42, 1.0);
       vec3 transformed = vec3(gw.x, gy - 0.025, gw.y) + vec3(root.x, 0.0, root.y) + vec3(side.x * wd, t * bh * 0.96, side.y * wd) + vec3(fwd.x * lean + bend.x, -t * t * bh * (0.10 + 0.20 * gs * gs), fwd.y * lean + bend.y); transformed.xz += hd * (t * bh * steep * 0.85) - bend * steep * 0.72; transformed.y -= t * bh * steep * 0.18;
       for (int i = 0; i < 4; i++) { vec2 pd = transformed.xz - uPush[i].xy; float pl = length(pd); float pk = (1.0 - smoothstep(0.1, 0.1 + uPush[i].z, pl)) * t * step(0.01, uPush[i].z); transformed.xz += pd / max(pl, 0.05) * pk * 0.28; transformed.y -= pk * bh * 0.75; }
       if (ok < 0.02) transformed = vec3(gw.x, -500.0, gw.y);
@@ -517,10 +544,12 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
       vec3 gc = mix(gA, dryC * (0.8 + 0.5 * gh), clamp(smoothstep(0.55, 1.0, fract(gh * 9.7 + aBlade.w)) * 0.55 + field * 0.8, 0.0, 1.0)); vGc = gc * (0.75 + 0.55 * g2.x) * (1.0 + (gust - 0.22) * 0.55 * t); vGt = t; // blades that lie over show their paler side, so gusts are seen running through a field`);
     s.vertexShader = s.vertexShader.replace('uniform float uSize;', 'uniform float uSize; uniform float uNearR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uVeg; varying vec3 vGc; varying float vGt; varying vec2 vGu; uniform vec3 uSunDir; uniform vec3 uSunCol;');
-    s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `vec4 gt = texture(uVeg, vec3(vGu.x, vGu.y * 0.97 + 0.02, 8.0)); vec2 gd = fwidth(vGu * vec2(512.0)); gt.a *= 1.0 + max(0.0, log2(max(gd.x, gd.y))) * 0.42; if (gt.a < 0.42) discard; diffuseColor.rgb = vGc * (0.35 + dot(gt.rgb, vec3(0.5, 1.6, 0.4))) * mix(0.70, 1.2, smoothstep(0.0, 0.8, vGt));`);
+    s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `${GRASS_ALPHA} diffuseColor.rgb = vGc * (0.35 + dot(gt.rgb, vec3(0.5, 1.6, 0.4))) * mix(0.70, 1.2, smoothstep(0.0, 0.8, vGt));`);
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;');
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(0.62, 1.0, vGt); reflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.35;
       vec3 sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz; float bt = pow(max(dot(normalize(vViewPosition), -sv), 0.0), 4.0); reflectedLight.directDiffuse += vGc * uSunCol * bt * vGt * 0.35;`);
+    if (pre) s.fragmentShader = `precision highp float; precision highp sampler2DArray; uniform sampler2DArray uVeg; varying vec2 vGu;
+      void main(){ ${GRASS_ALPHA} gl_FragColor = vec4(1.0); }`;
   });
   return m;
 }
