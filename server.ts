@@ -13,6 +13,7 @@ import { packed } from './src/server/packed.ts';
 import { createAccounts } from './src/server/accounts.ts';
 import { createAuditLog } from './src/server/audit.ts';
 import { attachAdmin } from './src/server/admin.ts';
+import { createFriends } from './src/server/friends.ts';
 import { FINISHES, NEW_AVATAR, STARTER_COINS, cleanAvatar, dayOf, freshDay, levelOf, levelPrize, ownedAvatar, packLook, shopItem, TOK_SOLO, type Day } from './src/br/shared/avatar.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -324,6 +325,18 @@ async function startServer() {
     audit,
     socketMeta,
   });
+
+  const friends = createFriends({
+    file: path.join(DATA_DIR, 'friends.json'),
+    io,
+    profiles,
+    check: (t) => accounts.check(t),
+    tokenOf: (req) => accounts.tokenOf(req),
+    allow: (k, m, w) => rateLimiter.allow(k, m, w),
+    inspect: () => island.inspect(),
+    onEvent: (type, accountId, name, detail) => audit.log(type, accountId, name, detail),
+  });
+  friends.routes(app);
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, rooms: island.stats().rooms, island: island.stats(), pid: process.pid });

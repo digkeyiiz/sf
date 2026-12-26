@@ -2,7 +2,7 @@ import { DEAD } from '../shared/horde';
 import { useState } from 'react';
 import type { Career } from '../shared/rank';
 import { CareerTab, RankName } from './Career';
-import { Anchor, Maximize, Minimize, Shirt, SlidersHorizontal, Trophy } from 'lucide-react';
+import { Anchor, Maximize, Minimize, Shirt, SlidersHorizontal, Trophy, Users } from 'lucide-react';
 import type { ControlSettings } from '../../shared/controls';
 import type { BotLevel } from '../shared/sim';
 import type { WeatherId } from '../client/weather';
@@ -24,6 +24,8 @@ import type { Day } from '../shared/avatar';
 import { packLook, type Look } from '../shared/avatar';
 import { Gift, giftLook, type GiftBox } from './Gift';
 import { TDM, type GameKind, type ViewKind } from '../shared/tdm';
+import type { FriendsApi } from '../client/friends';
+import { FriendsTab } from './Friends';
 
 const LEVELS = [['easy', 'ง่าย'], ['normal', 'กลาง'], ['hard', 'ยาก']] as const;
 const SKIES = [['any', 'สุ่ม'], ['clear', 'แดดบ่าย'], ['golden', 'ยามเย็น'], ['mist', 'หมอกเช้า'], ['rain', 'ฝนตก']] as const;
@@ -79,7 +81,7 @@ export interface Me extends Locker {
 export interface Solo { name: string; level: BotLevel; look: Look; squad: number; weather: WeatherId | 'any'; game: GameKind; view: ViewKind }
 
 /** Main menu: the island itself is the picture, the words stay on the left. */
-export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, partyError = '', me, onlineCount, connected = true, settings, onSettings }: {
+export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, partyError = '', me, friends, onInviteFriend, onlineCount, connected = true, settings, onSettings }: {
   onSolo: (s: Solo) => void;
   queue?: Queue;
   onParty?: (game: GameKind, view: ViewKind) => void;
@@ -87,6 +89,8 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
   partyBusy?: boolean;
   partyError?: string;
   me: Locker & Partial<Me>;
+  friends?: FriendsApi;
+  onInviteFriend?: (target: string, game: GameKind, view: ViewKind) => Promise<void>;
   onlineCount?: number;
   connected?: boolean;
   settings: ControlSettings;
@@ -94,7 +98,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
 }) {
   useLang();
   const [name, setName] = useState(() => me.name || memo('name', [], '' as string) || 'ผู้เล่น');
-  const [tab, setTab] = useState<'play' | 'kit' | 'rank' | 'me' | 'set'>('play');
+  const [tab, setTab] = useState<'play' | 'kit' | 'friends' | 'rank' | 'me' | 'set'>('play');
   const [mode, setModeS] = useState<Mode>(() => (!queue ? 'bots' : queue.on ? 'online' : memo('mode', ['bots', 'friends', 'online'] as const, 'online')));
   const [game, setGameS] = useState<GameKind>(() => memo('game', ['br', 'tdm', 'zom'] as const, 'br'));
   const [view, setViewS] = useState<ViewKind>(() => memo('view', ['tpp', 'fpp'] as const, 'tpp'));
@@ -136,7 +140,8 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
       queue?.join(want, fill);
     }
   };
-  const tabs: Array<[typeof tab, string, typeof Anchor]> = [['play', 'ท่าเรือ', Anchor], ['kit', 'คลัง & ร้านค้า', Shirt]];
+  const tabs: Array<[typeof tab, string, typeof Anchor, number?]> = [['play', 'ท่าเรือ', Anchor], ['kit', 'คลัง & ร้านค้า', Shirt]];
+  if (friends) tabs.push(['friends', 'เพื่อน', Users, friends.incoming.length]);
   if (me.career !== undefined) tabs.push(['rank', 'อันดับ', Trophy]);
   tabs.push(['set', 'ตั้งค่า', SlidersHorizontal]);
   const safe = !!me.link && (!!me.link.user || me.link.google);
@@ -158,8 +163,19 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
           </div>
         </header>
 
+        {friends?.invite && onCode && (
+          <div className="fr-toast" role="status">
+            <span><b>{friends.invite.name}</b> ชวนคุณเข้าทีม ({GAMES.find(([k]) => k === friends.invite!.game)?.[1] ?? 'เกาะมรสุม'})</span>
+            <div className="fr-act">
+              <button type="button" className="sub" onClick={() => { const c = friends.invite!.code; friends.dismissInvite(); ui.deploy(); onCode(c); }}>เข้าทีม</button>
+              <button type="button" className="lk" onClick={() => friends.dismissInvite()}>ปิด</button>
+            </div>
+          </div>
+        )}
+
         {tab === 'set' && <Settings s={settings} onS={onSettings} />}
         {tab === 'rank' && <CareerTab c={me.career ?? null} name={who} />}
+        {tab === 'friends' && friends && <FriendsTab api={friends} onInviteFriend={(target) => onInviteFriend ? onInviteFriend(target, game, view) : Promise.resolve()} />}
         {tab === 'kit' && <Wardrobe me={me} live={setTried} />}
         {tab === 'me' && me.link && <AccountPane jobs={<><LevelBar exp={me.exp} wide /><Jobs day={me.day} onClaim={(i) => me.claim?.(i)} /></>} key={me.link.user + String(me.link.google)} name={who} link={me.link} onName={(n) => me.rename?.(n)} onDone={(r) => me.linked?.(r)} onOut={() => me.leave?.()} />}
 
@@ -197,7 +213,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
         )}
         <Hull>
           <nav className="mn-tabs" aria-label="เมนูหลัก">
-            {tabs.map(([k, l, Icon]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><Icon size={20} strokeWidth={2} aria-hidden /><span>{l}</span></button>)}
+            {tabs.map(([k, l, Icon, badge]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><Icon size={20} strokeWidth={2} aria-hidden /><span>{l}</span>{badge ? <em className="fr-badge num">{badge}</em> : null}</button>)}
           </nav>
         </Hull>
       </div>

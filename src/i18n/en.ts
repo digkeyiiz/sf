@@ -443,6 +443,22 @@ FPS และปิง|FPS and ping
 Shift ขวา|Right Shift
 Alt ขวา|Right Alt
 เพื่อน{0}|Friends{0}
+เพื่อน|Friends
+รหัสเพื่อนของคุณ|Your friend code
+คัดลอกรหัส|Copy code
+คัดลอกแล้ว|Copied
+ค้นหาและเพิ่มเพื่อน|Find & add friends
+พิมพ์ชื่อผู้เล่น หรือรหัส WL-...|Search name or WL-... code
+คำขอเป็นเพื่อน|Friend requests
+รอเพื่อนตอบรับ|Pending requests
+รายชื่อเพื่อน|Friends list
+รับเป็นเพื่อน|Accept
+ชวนเล่น|Invite
+ชวนเพื่อนที่ออนไลน์|Invite online friends
+ส่งแล้ว|Sent
+ชวน|Invite
+ออฟไลน์|Offline
+เข้าทีม|Join squad
 ปืนหลัก 1|Main weapon 1
 โดย {0} ด้วย {1} ระยะ {2} ม.|by {0} with {1} from {2} m
 กดค้างเพื่อพูดกับทีม|Hold to talk to the squad

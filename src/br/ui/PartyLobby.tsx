@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Crown, LogOut, UserPlus, X } from 'lucide-react';
+import { Crown, LogOut, Send, UserPlus, X } from 'lucide-react';
 import { TEAM_SIZE } from '../shared/party';
 import { copyText, inviteText, inviteUrl, type PartyApi } from '../client/party';
+import type { FriendsApi } from '../client/friends';
 import { preloadBr } from '../client/loader';
 import { ui, wakeUiSound } from '../client/uiSound';
 import type { StageActor } from '../client/stage';
@@ -17,8 +18,10 @@ import { Logo } from './Logo';
 const TEAMS = ['A', 'B', 'C', 'D'];
 
 /** Waiting room for friends: everyone stands on the quay together, everyone can invite, the leader deploys the room. */
-export function PartyLobby({ party, gift, onEnter, onLeave }: { party: PartyApi; gift?: GiftBox; onEnter: () => void; onLeave: () => void }) {
+export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: PartyApi; friends?: FriendsApi; gift?: GiftBox; onEnter: () => void; onLeave: () => void }) {
   const p = party.state!;
+  const [sentTo, setSentTo] = useState<Record<string, boolean>>({});
+  const onlineFriends = (friends?.friends ?? []).filter((f) => f.status === 'online' && !p.members.some((m) => m.name === f.name));
   const tdm = p.game === 'tdm';
   const zom = p.game === 'zom';
   // on the bunker field the teams of a room are set against each other
@@ -101,6 +104,33 @@ export function PartyLobby({ party, gift, onEnter, onLeave }: { party: PartyApi;
           <span className="gap" />
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <InviteBox code={p.code} name={me?.name ?? ''} />
+            {friends && onlineFriends.length > 0 && (
+              <div className="rm-o fr-party">
+                <small style={{ color: 'var(--mist)', fontSize: 13 }}>ชวนเพื่อนที่ออนไลน์ ({onlineFriends.length})</small>
+                <div className="fr-party-list">
+                  {onlineFriends.slice(0, 6).map((f) => (
+                    <div key={f.accountId} className="fr-party-row">
+                      <i className="fr-av online" style={{ background: lookHex(f.look) }} />
+                      <span>{f.name}</span>
+                      <button
+                        type="button"
+                        className="sub"
+                        disabled={sentTo[f.accountId]}
+                        onClick={async () => {
+                          const r = await friends.sendInvite(f.accountId, p.code, p.game);
+                          if (r.ok) {
+                            ui.select();
+                            setSentTo((cur) => ({ ...cur, [f.accountId]: true }));
+                          }
+                        }}
+                      >
+                        <Send size={13} />{sentTo[f.accountId] ? 'ส่งแล้ว' : 'ชวน'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="rm-o">
               <Option name="สนาม">{lead ? <Stepper name="สนาม" list={[['br', 'เกาะมรสุม'], ['tdm', 'แดงปะทะน้ำเงิน'], ['zom', 'เมืองมรณะ']]} value={p.game} onChange={(v) => party.set({ game: v as typeof p.game })} /> : <span style={{ textAlign: 'center' }}>{tdm ? 'แดงปะทะน้ำเงิน' : zom ? 'เมืองมรณะ' : 'เกาะมรสุม'}</span>}</Option>
               <Option name="มุมมองทั้งห้อง">{lead ? <Stepper name="มุมมองทั้งห้อง" list={[['tpp', 'บุคคลที่ 3'], ['fpp', 'บุคคลที่ 1']]} value={p.view} onChange={(v) => party.set({ view: v as typeof p.view })} /> : <span style={{ textAlign: 'center' }}>{p.view === 'fpp' ? 'บุคคลที่ 1' : 'บุคคลที่ 3'}</span>}</Option>

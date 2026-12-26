@@ -3,6 +3,7 @@ import type { Reward } from './br/shared/rank';
 import { useLang } from './i18n';
 import { useQueue } from './br/client/queue';
 import { codeFromUrl, useParty } from './br/client/party';
+import { useFriends } from './br/client/friends';
 import { auth, call, forget, keep, savedId, savedName, token as loadSessionToken, type AuthReply, type Links } from './lib/session';
 import { apiUrl } from './lib/api';
 import { GIFTS, NEW_AVATAR, cleanAvatar, packLook, type Avatar, type Look } from './br/shared/avatar';
@@ -71,6 +72,7 @@ export default function App() {
   const lastQ = useRef<{ want: Want; fill: boolean }>({ want: { game: 'br', view: 'tpp', squad: 1 }, fill: true });
   const queue = useQueue(getSocket, profile?.accountId, (m) => setIsland({ id: Date.now(), kind: 'online', level: 'normal', look, party: '', squad: m.squad, room: m.room, game: m.game, view: m.view }));
   const party = useParty({ socket: getSocket, accountId: profile?.accountId, connected, onGo: enterFriends });
+  const friends = useFriends({ socket: getSocket, accountId: profile?.accountId, connected });
   useEffect(() => {
     if (!invite || !profile || !connected || island) return;
     const code = invite;
@@ -297,7 +299,7 @@ export default function App() {
     }
 
     if (party.state) {
-      return <PartyLobby party={party} gift={gift} onEnter={() => enterFriends(party.state!)} onLeave={party.leave} />;
+      return <PartyLobby party={party} friends={friends} gift={gift} onEnter={() => enterFriends(party.state!)} onLeave={party.leave} />;
     }
 
     return (
@@ -308,6 +310,11 @@ export default function App() {
           name: profile.name, link, day: profile.day, career: profile.island ?? null, avatar, bag: profile.bag ?? [], coins: profile.sp, tok: profile.tok ?? 0, gems: profile.gems ?? 0, exp: profile.exp,
           wear: (a) => void wear(a), buy, gift, rename: (n) => void handleRenameProfile(n), linked: accept, leave: handleSwitchAccount,
           claim: (i) => void call('/api/me/claim', { i }).then(accept),
+        }}
+        friends={friends}
+        onInviteFriend={async (target, game, view) => {
+          const room = party.state ?? (await party.create({ game, view }));
+          if (room) await friends.sendInvite(target, room.code, room.game);
         }}
         onParty={(game, view) => void party.create({ game, view })}
         onCode={(code) => void party.join(code)}
