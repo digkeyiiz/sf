@@ -264,7 +264,7 @@ function drape(meta: Meta, bin: ArrayBuffer) {
       return W;
     };
     /** a shirt that hangs loose goes with the pelvis, not with one buttock each */
-    const loose = (P: Piece, keep: (x: number, y: number) => number = (x) => 0.35 * step(0.015, 0.09, Math.abs(x))) => {
+    const loose = (P: Piece, keep: (x: number, y: number) => number = (x) => 0.22 * step(0.02, 0.1, Math.abs(x))) => {
       const thigh = id(/UpLeg/);
       const hips = meta.bones.indexOf('Hips');
       for (let i = 0; i < P.n; i++) {
@@ -288,7 +288,7 @@ function drape(meta: Meta, bin: ArrayBuffer) {
         const W = new Map<number, number>();
         for (let j = 0; j < base.n; j++) {
           const e = (base.was[j * 3] - P.was[i * 3]) ** 2 + (base.was[j * 3 + 1] - P.was[i * 3 + 1]) ** 2 + (base.was[j * 3 + 2] - P.was[i * 3 + 2]) ** 2;
-          const near = 1 - e / 0.05 ** 2;
+          const near = 1 - e / 0.03 ** 2;
           if (near > 0) for (const [k, w] of carried(base, j)) W.set(k, (W.get(k) ?? 0) + (w * near * near) / (e + 1e-4));
         }
         if (W.size) carry(P, i, W);
@@ -363,7 +363,7 @@ function drape(meta: Meta, bin: ArrayBuffer) {
         // long shallow folds that run down from the chest, short ones where it bags over the belt
         const folds = 0.0055 * noise(th * 2.6, y * 5, 3) + (h.tuck ? 0.009 * step(1.2, 1.12, y) : 0.005) * noise(th * 3.4 + 9, y * 17, 1);
         let want = ring(th) * g * step(1.41, 1.33, y);
-        const hem = hips ? Math.max(0, hips(th) * step(1.2, 1.04, y) - d) * 0.95 + 0.006 * step(1.0, 1.04, y) * step(1.16, 1.1, y) : 0;
+        const hem = hips ? Math.max(0, hips(th) * step(1.2, 1.04, y) - d) * 0.95 + 0.004 + 0.004 * step(1.0, 1.04, y) * step(1.16, 1.1, y) : 0;
         if (hips) want *= step(0.98, 1.16, y);
         const push = (Math.max(hem, (want - d) * ease) + folds * step(1.42, 1.3, y) + 0.003 * step(1.16, 1.24, y) * step(1.4, 1.34, y)) * trunk[i] * low;
         P.pos[i * 3] += (x / d) * push;
@@ -375,7 +375,8 @@ function drape(meta: Meta, bin: ArrayBuffer) {
         }
       }
       lining(P, inside(P));
-      if (!h.tuck) loose(P);
+      if (h.tuck) loose(P, (x, y) => 1 - step(0.93, 0.995, y) * (1 - 0.12 * step(0.02, 0.12, Math.abs(x))));
+      else loose(P);
       save(P);
       follow(`top-${name}+`, P, !h.tuck);
     }
@@ -388,7 +389,7 @@ function drape(meta: Meta, bin: ArrayBuffer) {
       }
       lining(P, inside(P));
       // the waistband is one stiff ring; the split into two legs starts below it
-      const band = (x: number, y: number) => 1 - step(0.95, 1.02, y) * (1 - 0.3 * step(0.02, 0.12, Math.abs(x)));
+      const band = (x: number, y: number) => 1 - step(0.93, 0.995, y) * (1 - 0.12 * step(0.02, 0.12, Math.abs(x)));
       loose(P, band);
       save(P);
       follow(`legs-${name}+`, P);
