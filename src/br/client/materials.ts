@@ -34,6 +34,26 @@ vec3 brPerturb(vec3 N, vec3 P, vec2 uv, vec2 nxy, float s){
   return normalize(T * (nxy.x * k * s) + B * (nxy.y * k * s) + N * sqrt(max(0.05, 1.0 - dot(nxy,nxy) * s * s)));
 }`;
 
+/** Procedural raindrop concentric rings for wet puddles, roads, and calm coastal water (zero extra textures). */
+const RAIN_RIPPLE_GLSL = /* glsl */ `
+vec2 brRippleRing(vec2 p, float t, float scale, float seed){
+  vec2 g = p * scale; vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+  float h = fract(sin(dot(id + seed, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 c = (vec2(fract(h * 19.37), fract(h * 41.13)) - 0.5) * 0.42;
+  float age = fract(t * (1.05 + h * 0.45) + h * 7.3);
+  vec2 d = f - c; float r = length(d);
+  float rad = age * 0.44;
+  float w = 0.045 + age * 0.035;
+  float wave = sin((r - rad) * 48.0) * smoothstep(rad + w, rad, r) * smoothstep(max(0.0, rad - w * 1.4), rad, r);
+  float fade = (1.0 - age) * smoothstep(0.0, 0.08, age);
+  return r > 0.001 ? (d / r) * wave * fade : vec2(0.0);
+}
+vec2 brRipple(vec2 p, float t, float wet, float dist){
+  float df = smoothstep(52.0, 10.0, dist);
+  if (df <= 0.001 || wet <= 0.15) return vec2(0.0);
+  return (brRippleRing(p, t, 2.35, 1.7) + brRippleRing(p + vec2(3.1, 5.7), t + 0.43, 3.8, 11.3) * 0.72) * wet * df;
+}`;
+
 /** RGBA tileable value noise used for macro variation everywhere. */
 export function makeNoiseTexture(): THREE.DataTexture {
   const S = 256;
@@ -117,8 +137,8 @@ export function terrainMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, che
       vec3 transformed = position; transformed.y = max(abs(brW.x), abs(brW.z)) > 1023.0 ? -90.0 : brHeight(brW.xz); vWp = vec3(brW.x, transformed.y, brW.z);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
       precision highp sampler2DArray;
-      uniform sampler2DArray uTC; uniform sampler2DArray uTN; uniform sampler2D uNrm; uniform sampler2D uMask; uniform float uZoneDummy; uniform float uWet;
-      varying vec3 vWp; ${GROUND_TINT}\n${cheap ? '' : STONES}
+      uniform sampler2DArray uTC; uniform sampler2DArray uTN; uniform sampler2D uNrm; uniform sampler2D uMask; uniform float uZoneDummy; uniform float uWet; uniform float uTime;
+      varying vec3 vWp; ${GROUND_TINT}\n${RAIN_RIPPLE_GLSL}\n${cheap ? '' : STONES}
       vec3 brN; float brR; float brA;
       vec4 brNoiseL(vec2 u, float p){ return textureLod(uNoise, u, log2(max(p * 256.0, 1.0))); }
       struct Lay { vec3 c; vec3 n; };
@@ -208,7 +228,7 @@ ${cheap ? '' : `      // rock: beds of different hardness lie on each other, joi
       brN = tN; brR = mix(0.97, 0.80, w[4]); 
       float wetS = 1.0 - smoothstep(0.1, 0.9, vWp.y); brR = mix(brR, 0.35, wetS * 0.8); brR = mix(brR, 0.66 + 0.28 * ns.a, mud);
       brA = 1.0 - 0.42 * mk.g * (1.0 - w[4]);
-      if (uWet > 0.0) { float pud = uWet * smoothstep(0.60, 0.74, ns.g * 0.5 + nl.b * 0.5) * smoothstep(0.985, 0.998, gN.y) * (w[6] + w[1]) * smoothstep(0.55, 0.95, uWet); col *= mix(1.0, 0.66, uWet); col *= 1.0 - pud * 0.45; brR = mix(brR, 0.62, uWet * 0.8); brR = mix(brR, 0.07, pud); brN = normalize(mix(brN, gN, pud)); }
+      if (uWet > 0.0) { float pud = uWet * smoothstep(0.60, 0.74, ns.g * 0.5 + nl.b * 0.5) * smoothstep(0.985, 0.998, gN.y) * (w[6] + w[1]) * smoothstep(0.55, 0.95, uWet); col *= mix(1.0, 0.66, uWet); col *= 1.0 - pud * 0.45; brR = mix(brR, 0.62, uWet * 0.8); brR = mix(brR, 0.07, pud); brN = normalize(mix(brN, gN, pud)); if (pud > 0.02) { vec2 rp = brRipple(vWp.xz, uTime, uWet, length(vViewPosition)) * pud * 0.28; brN = normalize(vec3(brN.x + rp.x, brN.y, brN.z + rp.y)); } }
       diffuseColor.rgb = col;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = brR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(brN, 0.0)).xyz);');
@@ -224,7 +244,7 @@ export function roadMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
     s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRoad; varying vec3 vWp;');
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vWp = position;');
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray uTC; uniform sampler2DArray uTN; varying vec4 vRoad; varying vec3 vWp; uniform float uWet; ${GROUND_TINT}\n${TBN}\nvec2 rdN; float rdR;`);
+      precision highp sampler2DArray; uniform sampler2DArray uTC; uniform sampler2DArray uTN; varying vec4 vRoad; varying vec3 vWp; uniform float uWet; uniform float uTime; ${GROUND_TINT}\n${TBN}\n${RAIN_RIPPLE_GLSL}\nvec2 rdN; float rdR;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       vec4 n1 = texture2D(uNoise, vWp.xz / 9.0), n2 = texture2D(uNoise, vWp.xz / 61.0);
       float hw = vRoad.z, u = abs(vRoad.x);
@@ -246,7 +266,7 @@ export function roadMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
       }
       float dm = smoothstep(1.3, 0.0, edge + n2.r * 0.9 - 0.4 + (1.0 - vRoad.w) * 0.8) * 0.9 + smoothstep(0.62, 0.85, n2.a) * 0.45; c = mix(c, dirt, clamp(dm, 0.0, 1.0));
       rdN = texture(uTN, vec3(vWp.xz * 0.30, 5.0)).rg * 2.0 - 1.0; rdR = mix(0.86, 0.72, track);
-      if (uWet > 0.0) { float pud = smoothstep(0.57, 0.74, n2.r * 0.62 + n1.b * 0.38) * uWet * smoothstep(0.5, 1.0, uWet); c *= mix(1.0, 0.58, uWet); rdR = mix(rdR, 0.36, uWet); rdR = mix(rdR, 0.045, pud); rdN *= 1.0 - pud * 0.96; }
+      if (uWet > 0.0) { float pud = smoothstep(0.57, 0.74, n2.r * 0.62 + n1.b * 0.38) * uWet * smoothstep(0.5, 1.0, uWet); c *= mix(1.0, 0.58, uWet); rdR = mix(rdR, 0.36, uWet); rdR = mix(rdR, 0.045, pud); rdN *= 1.0 - pud * 0.96; if (pud > 0.02) rdN += brRipple(vWp.xz, uTime, uWet, length(vViewPosition)) * pud * 0.36; }
       diffuseColor.rgb = c;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = rdR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = brPerturb(normal, -vViewPosition, vWp.xz, vec2(rdN.x, rdN.y), 0.5);');
@@ -289,7 +309,7 @@ export function trackMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
     s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRoad; varying vec3 vWp;');
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vWp = position;');
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray uTC; uniform sampler2DArray uTN; varying vec4 vRoad; varying vec3 vWp; uniform float uWet; ${GROUND_TINT}\n${TBN}\n${STONES}\nvec2 rdN; float rdR; float rdH;`);
+      precision highp sampler2DArray; uniform sampler2DArray uTC; uniform sampler2DArray uTN; varying vec4 vRoad; varying vec3 vWp; uniform float uWet; uniform float uTime; ${GROUND_TINT}\n${TBN}\n${RAIN_RIPPLE_GLSL}\n${STONES}\nvec2 rdN; float rdR; float rdH;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       vec4 n1 = texture2D(uNoise, vWp.xz / 5.0), n2 = texture2D(uNoise, vWp.xz / 47.0), n3 = texture2D(uNoise, vec2(vRoad.y / 90.0, 0.37));
       float hw = vRoad.z, x = vRoad.x + (n3.r - 0.5) * 0.9, u = abs(x);
@@ -304,7 +324,7 @@ export function trackMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
       float loose = clamp(ridge * 0.5 + smoothstep(gauge + 0.35, gauge + 0.8, u), 0.0, 1.0) * (1.0 - rut), tone; vec2 tilt = vec2(0.0);
       if (px < 0.09) { vec4 st = brStones(vWp.xz, 0.31, 0.014, 0.05, loose * 0.6, px * 0.5, tone); c *= 1.0 - 0.45 * st.y; c = mix(c, mix(vec3(0.15, 0.115, 0.085), vec3(0.34, 0.29, 0.235), tone), st.x); tilt = st.zw * st.x; }
       rdN = (texture(uTN, vec3(vWp.xz * 0.30, 6.0)).rg * 2.0 - 1.0) * (1.0 - 0.7 * rut) * 0.8 + tilt; rdR = mix(0.96, 0.86, rut); rdH = slope;
-      if (uWet > 0.0) { float pud = uWet * smoothstep(0.35, 0.8, rut) * smoothstep(0.44, 0.60, n2.a * 0.6 + n1.r * 0.4); c *= mix(1.0, 0.62, uWet); rdR = mix(rdR, 0.5, uWet * 0.8); rdR = mix(rdR, 0.05, pud); c *= 1.0 - 0.45 * pud; rdN *= 1.0 - pud; rdH *= 1.0 - pud; }
+      if (uWet > 0.0) { float pud = uWet * smoothstep(0.35, 0.8, rut) * smoothstep(0.44, 0.60, n2.a * 0.6 + n1.r * 0.4); c *= mix(1.0, 0.62, uWet); rdR = mix(rdR, 0.5, uWet * 0.8); rdR = mix(rdR, 0.05, pud); c *= 1.0 - 0.45 * pud; rdN *= 1.0 - pud; rdH *= 1.0 - pud; if (pud > 0.02) rdN += brRipple(vWp.xz, uTime, uWet, length(vViewPosition)) * pud * 0.34; }
       float a = smoothstep(0.0, 1.1, hw - abs(vRoad.x) - n1.r * 0.7) * smoothstep(0.05, 0.7, vRoad.w) * smoothstep(420.0, 260.0, length(vViewPosition));
       diffuseColor = vec4(c, a * 0.94);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = rdR;');
@@ -506,13 +526,16 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
 export function waterMaterial(A: BrAssets, U: BrUniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { ...U, uWN: { value: A.waterNormal } },
-    vertexShader: /* glsl */ `varying vec3 vW; uniform float uTime; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); w.y += sin(w.x * 0.05 + uTime * 0.8) * 0.06 + sin(w.z * 0.07 + uTime * 0.6) * 0.05; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `precision highp float; varying vec3 vW; uniform sampler2D uWN; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uHaze; uniform sampler2D uNoise; ${HEIGHT_GLSL}\n${SKY_GLSL}
+    vertexShader: /* glsl */ `varying vec3 vW; uniform float uTime; uniform vec3 uWind; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); float swell = 1.0 + max(0.0, uWind.z - 1.0) * 1.45; w.y += (sin(w.x * 0.05 + uTime * (0.8 + max(0.0, uWind.z - 1.0) * 0.4)) * 0.06 + sin(w.z * 0.07 + uTime * 0.6) * 0.05) * swell; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `precision highp float; varying vec3 vW; uniform sampler2D uWN; uniform float uTime; uniform vec3 uSunCol; uniform vec3 uHaze; uniform vec3 uWind; uniform float uWet; uniform sampler2D uNoise; ${HEIGHT_GLSL}\n${SKY_GLSL}\n${RAIN_RIPPLE_GLSL}
       void main(){
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
         vec2 p = vW.xz; float t = uTime;
-        vec2 n = texture2D(uWN, p / 9.0 + vec2(t * 0.018, t * 0.011)).rg + texture2D(uWN, p.yx / 23.0 - vec2(t * 0.009, -t * 0.013)).rg + texture2D(uWN, p / 71.0 + vec2(-t * 0.004, t * 0.003)).rg * 1.2 - 1.6;
-        float ns = mix(0.32, 0.075, smoothstep(12.0, 420.0, dist)); vec3 N = normalize(vec3(n.x * ns, 1.0, n.y * ns));
+        float stormW = max(0.0, uWind.z - 1.0);
+        vec2 n = texture2D(uWN, p / 9.0 + vec2(t * (0.018 + stormW * 0.014), t * 0.011)).rg + texture2D(uWN, p.yx / 23.0 - vec2(t * 0.009, -t * 0.013)).rg + texture2D(uWN, p / 71.0 + vec2(-t * 0.004, t * 0.003)).rg * 1.2 - 1.6;
+        float ns = mix(0.32, 0.075, smoothstep(12.0, 420.0, dist)) * (1.0 + stormW * 0.45);
+        vec2 wr = uWet > 0.25 ? brRipple(p, t, uWet, dist) * 0.24 : vec2(0.0);
+        vec3 N = normalize(vec3(n.x * ns + wr.x, 1.0, n.y * ns + wr.y));
         float depth = max(0.0, -(max(abs(p.x), abs(p.y)) > 1023.0 ? -16.0 : brHeight(p)) + vW.y);
         float path = depth / max(0.25, V.y + 0.25);
         vec3 Nf = normalize(mix(N, vec3(0.0, 1.0, 0.0), smoothstep(8.0, 160.0, dist) * 0.75)); float F = 0.02 + 0.98 * pow(1.0 - max(dot(Nf, V), 0.0), 5.0);
@@ -526,7 +549,8 @@ export function waterMaterial(A: BrAssets, U: BrUniforms): THREE.ShaderMaterial 
         vec3 H = normalize(uSunDir + V); float sp = pow(max(dot(N, H), 0.0), 420.0) * 18.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.35;
         vec3 c = mix(under, refl, F) + uSunCol * sp * 0.35;
         float fn = texture2D(uNoise, p / 7.0 + t * 0.02).r * 0.6 + texture2D(uNoise, p / 2.3 - t * 0.03).g * 0.4; float wv = sin(depth * 5.5 + t * 1.1 + fn * 4.0) * 0.5 + 0.5;
-        float foam = smoothstep(0.85, 0.0, depth) * smoothstep(0.42, 0.62, fn * 0.75 + wv * 0.35) + smoothstep(0.16, 0.0, depth) * 0.7;
+        float whitecap = smoothstep(0.64, 0.88, fn) * clamp((uWind.z - 1.32) * 0.42, 0.0, 0.45) * smoothstep(1.0, 8.0, depth);
+        float foam = smoothstep(0.85, 0.0, depth) * smoothstep(0.42, 0.62, fn * 0.75 + wv * 0.35) + smoothstep(0.16, 0.0, depth) * 0.7 + whitecap;
         c = mix(c, vec3(0.85, 0.88, 0.88) * day * 1.7, clamp(foam, 0.0, 0.9));
         float a = smoothstep(0.0, 0.10, depth); 
         gl_FragColor = vec4(c, a);

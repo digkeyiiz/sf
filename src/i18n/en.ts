@@ -399,7 +399,7 @@ FPS และปิง|FPS and ping
 เข้าห้องไม่สำเร็จ|Could not join
 เตรียมสนามรบ|Preparing the battlefield
 เบราว์เซอร์นี้ไม่รองรับ WebGL2*|This browser has no WebGL2. Use a recent Chrome or Edge
-{0} ชวนคุณเล่น War Lock Zone Survivors แตะลิงก์แล้วเข้าทีมได้เลย|{0} invited you to War Lock Zone Survivors. Tap the link to join the squad
+{0} ชวนคุณเล่น Silent Isle: Survivors (SIS) แตะลิงก์แล้วเข้าทีมได้เลย|{0} invited you to Silent Isle: Survivors (SIS). Tap the link to join the squad
 เซิร์ฟเวอร์ไม่ตอบ ลองใหม่อีกครั้ง|The server did not answer. Try again
 เปิดห้องนี้จากอีกหน้าต่างแล้ว|This room was opened in another window
 เริ่มเกมไม่สำเร็จ|Could not start the game
@@ -1082,6 +1082,76 @@ Google ยืนยันตัวตนไม่สำเร็จ ลองใ
 ไม่มีของใกล้ตัว ลองเข้าไปในอาคาร|Nothing close by. Try inside a building
 ปิดกระเป๋า|Close the bag
 ผู้เล่น|Player
+ปานกลาง|Normal
+สุ่มอากาศ|Random weather
+ยามเย็น|Golden hour
+พายุฝน|Storm rain
+เอาตัวรอดเป็นคนสุดท้าย เพื่อขึ้นเรือเที่ยวสุดท้าย|Survive as the last one standing to board the final ferry
+เดธแมตช์ {0} ต่อ {1} ในสนามบังเกอร์ เกิดใหม่ได้ตลอด|{0}v{1} deathmatch in the bunker field with instant respawns
+ร่วมทีม 4 คน ฝ่าฝูงผู้ติดเชื้อเอาชีวิตรอด 8 ด่าน|Squad of 4 surviving 8 stages against the infected
+บุคคลที่ 3 (TPP)|Third-person (TPP)
+บุคคลที่ 1 (FPP)|First-person (FPP)
+ออนไลน์|Online
+ห้องเพื่อน|Friends
+ฝึกกับบอท|Practice vs Bots
+คลัง & ร้านค้า|Locker & Shop
+รูปแบบการเล่น|Play mode
+ขนาดทีม|Squad size
+คู่|Duo
+ทีม 4 คน|Squad of 4
+เติมทีม|Fill squad
+สุ่มเติมให้ครบ|Auto-fill
+มุมมอง|View
+ระดับบอท|Bot level
+ระดับความโหด|Difficulty
+สร้างห้องเพื่อน|Create room
+จับคู่เข้าเกม|Find match
+เกาะเงียบกำลังถูกพายุกลืนกิน มีเพียงผู้รอดชีวิตคนสุดท้ายเท่านั้นที่ได้กลับฝั่ง|The silent isle is swallowed by the storm. Only the last survivor returns to shore
+เครื่องประดับ|Accessories
+สวมใส่อยู่|Equipped
+เป็นเจ้าของแล้ว|Owned
+ผู้รอดชีวิต|Survivors
+กำจัด|Kills
+ถูกกำจัด|Deaths
+กำจัด {0}|Eliminated {0}
+{0} ม. • กำจัดแล้ว {1} คน|{0} m • {1} eliminations
+พ่ายแพ้|Defeat
+ไม่รอด|Eliminated
+ยิงหัว|Headshots
+รางวัลจากแมตช์|Match rewards
+เล่นอีกครั้ง|Play again
+ดูเพื่อนเล่น|Spectate
+กลับหน้าหลัก|Back to menu
+อาวุธหลัก 1|Primary 1
+อาวุธหลัก 2|Primary 2
+อาวุธประชิด|Melee weapon
+ไม่มีเป้สะพาย|No backpack
+ไม่มีเสื้อเกราะ|No vest
+ไม่มีหมวกเกราะ|No helmet
+ยาและเสบียง|Meds & supplies
+ของบนพื้น|Ground loot
+ถูก {0} กำจัด|Eliminated by {0}
+ถูกกำจัด|Eliminated
+เอฟเฟกต์ภาพ|Visual effects
+วิ่งอัตโนมัติ|Auto-sprint
+ยิงอัตโนมัติ|Auto-fire
+เก็บของอัตโนมัติ|Auto-pickup
+โหมดซ่อน HUD (สมจริง)|Immersive HUD (minimal)
+เอาชีวิตรอด • 50 คน|Survival • 50 players
+{0}v{1} • เกิดใหม่ตลอด|{0}v{1} • Instant respawn
+Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
+โหมด|Mode
+บอท|Bots
+4 คน|4 players
+เติมครบ|Auto-fill
+เท่าที่มี|As-is
+ผูกบัญชี|Link account
+ออนไลน์ {0} คน|{0} online
+{0} EXP → LV {1}|{0} EXP → LV {1}
+รูปแบบการควบคุม|Control mode
+คอมพิวเตอร์|Desktop
+มือถือ (สัมผัส)|Mobile (Touch)
+อัตโนมัติจะเลือกตามอุปกรณ์ หรือสลับเป็นโหมดปุ่มสัมผัสมือถือได้ทันที|Auto-detects your device, or switch directly to mobile touch controls
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

@@ -1,5 +1,5 @@
-import { createContext, createElement, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Backpack, CarFront, CornerUpLeft, CornerUpRight, LogOut, Megaphone, MapPin, Mic, OctagonMinus, Repeat, Repeat2, ChevronDown, ChevronsDown, Crosshair, Eye, HeartPulse, Map as MapIcon, RotateCw, Settings2 } from 'lucide-react';
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, Backpack, CarFront, ChevronUp, CornerUpLeft, CornerUpRight, LogOut, Megaphone, MapPin, Mic, OctagonMinus, Repeat, Repeat2, ChevronDown, ChevronsDown, Crosshair, Eye, HeartPulse, Map as MapIcon, RotateCw, Settings2 } from 'lucide-react';
 import type { BrGame, BrHud } from '../client/BrGame';
 import { MODE } from '../shared/sim';
 import { GUNS, THROWN, itemName, type ItemId } from '../shared/items';
@@ -49,9 +49,15 @@ const best = (h: BrHud) => {
 };
 export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi: (w: 'inv' | 'map' | 'menu') => void; scale: number }) {
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const [vh, setVh] = useState(() => (typeof window === 'undefined' ? 400 : window.innerHeight));
   const mv = useRef<{ id: number; x: number; y: number } | null>(null);
   const look = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const S = 54 * scale;
+  useEffect(() => {
+    const on = () => setVh(window.innerHeight);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  const S = Math.round(Math.max(40, Math.min(54, Math.min(vh, 440) * 0.122)) * scale);
 
   const lookDown = (e: React.PointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -69,8 +75,10 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
   const ctl = useMemo<Ctl>(() => ({ S, down: lookDown, move: lookMove, up: lookUp }), [S]);
   const foot = h.mode === MODE.ground || h.mode === MODE.wait;
   const heal = AID.map((k) => h.inv.find((i) => i.item === k)).find(Boolean);
-  const safeR = 'max(14px, env(safe-area-inset-right))';
-  const safeL = 'max(14px, env(safe-area-inset-left))';
+  const sprinting = !!stick && -stick.dy / 56 > 0.84 && Math.abs(stick.dx) < 34;
+  const safeR = 'max(12px, env(safe-area-inset-right))';
+  const safeL = 'max(12px, env(safe-area-inset-left))';
+  const safeB = 'max(10px, env(safe-area-inset-bottom))';
   return (
     <Pad.Provider value={ctl}>
     <div className="absolute inset-0" style={{ touchAction: 'none' }}>
@@ -102,39 +110,40 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
         }}
       />
       <div className="absolute right-0 top-0 bottom-0 w-[58%]" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookUp} onPointerCancel={lookUp} />
-      <div className="absolute pointer-events-none rounded-full border-2 border-white/35 bg-black/15 w-28 h-28 -ml-14 -mt-14" style={stick ? { left: stick.x, top: stick.y } : { left: `calc(${safeL} + 84px)`, top: 'calc(100% - 96px)', opacity: 0.5 }}>
-        <div className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-white/55" style={{ transform: `translate(${stick?.dx ?? 0}px, ${stick?.dy ?? 0}px)` }} />
+      <div className={`tb-joy ${stick ? 'on' : ''} ${sprinting ? 'sprint' : ''}`} style={stick ? { left: stick.x, top: stick.y } : { left: `calc(${safeL} + 72px)`, top: `calc(100% - ${safeB} - 74px)` }}>
+        {sprinting && <ChevronUp size={13} className="tb-joy-up" aria-hidden />}
+        <div className="tb-joy-knob" style={{ transform: `translate(${stick?.dx ?? 0}px, ${stick?.dy ?? 0}px)` }} />
       </div>
-      {h.mic && <Btn label="พูดกับทีม" k={0.8} on={h.mic.on} onDown={() => game.talk(true)} onUp={() => game.talk(false)} style={{ right: `calc(${safeR} + ${S * 1.9}px)`, top: 96 }}><Mic className="w-5 h-5" /></Btn>}
       {h.car && (
         <>
-          <Btn label="ลงรถ" k={1.1} onDown={() => game.interact()} style={{ right: safeR, bottom: S * 3.6 }}><LogOut className="w-6 h-6" /></Btn>
-          <Btn label="สลับที่นั่ง" onDown={() => game.switchSeat()} style={{ right: `calc(${safeR} + ${S * 1.25}px)`, bottom: S * 3.65 }}><Repeat2 className="w-6 h-6" /></Btn>
-          {h.car.seat === 0 && !h.car.boat && <Btn label="แตร" onDown={() => game.honk()} style={{ right: safeR, bottom: S * 2.4 }}><Megaphone className="w-5 h-5" /></Btn>}
-          {h.car.seat === 0 && !h.car.boat && <Btn label="เบรกมือ" k={1.5} onDown={() => game.brake(true)} onUp={() => game.brake(false)} style={{ right: `calc(${safeR} + ${S * 1.15}px)`, bottom: S * 0.8 }}><OctagonMinus className="w-8 h-8" /></Btn>}
+          <Btn label="ลงรถ" k={1.0} onDown={() => game.interact()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 2.15}px)` }}><LogOut className="w-5 h-5" /></Btn>
+          <Btn label="สลับที่นั่ง" k={0.88} onDown={() => game.switchSeat()} style={{ right: `calc(${safeR} + ${S * 1.12}px)`, bottom: `calc(${safeB} + ${S * 2.2}px)` }}><Repeat2 className="w-5 h-5" /></Btn>
+          {h.car.seat === 0 && !h.car.boat && <Btn label="แตร" k={0.86} onDown={() => game.honk()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 1.08}px)` }}><Megaphone className="w-5 h-5" /></Btn>}
+          {h.car.seat === 0 && !h.car.boat && <Btn label="เบรกมือ" k={1.36} onDown={() => game.brake(true)} onUp={() => game.brake(false)} style={{ right: `calc(${safeR} + ${S * 1.1}px)`, bottom: `calc(${safeB} + ${S * 0.45}px)` }}><OctagonMinus className="w-7 h-7" /></Btn>}
         </>
       )}
       {h.helpNear && <button type="button" onPointerDown={(e) => (e.stopPropagation(), game.interact())} className="tb-p help" style={{ left: '54%', top: '60%' }}>ช่วย {h.helpNear}</button>}
       {h.carNear && !h.car && (
-        <button type="button" onPointerDown={(e) => (e.stopPropagation(), game.enterCar())} className="tb-p" style={{ left: '56%', top: '52%' }}><CarFront className="w-5 h-5" />{h.carNear}</button>
+        <button type="button" onPointerDown={(e) => (e.stopPropagation(), game.enterCar())} className="tb-p" style={{ left: '56%', top: '52%' }}><CarFront className="w-4 h-4" />{h.carNear}</button>
       )}
       {foot && !h.car?.busy && !h.knocked && (
         <>
-          <Btn label="ยิง" k={1.55} drag fire onDown={() => game.setFire(true)} onUp={() => game.setFire(false)} style={{ right: `calc(${safeR} + ${S * 1.15}px)`, bottom: S * 0.95 }}><Crosshair className="w-9 h-9" /></Btn>
-          <Btn label="ยิงซ้าย" k={1.1} drag fire onDown={() => game.setFire(true)} onUp={() => game.setFire(false)} style={{ left: `calc(${safeL} + 20px)`, top: '42%' }}><Crosshair className="w-6 h-6" /></Btn>
-          <Btn label="เล็ง" k={1.1} on={h.ads} onDown={() => game.toggleAds()} style={{ right: safeR, bottom: S * 2.35 }}><Eye className="w-6 h-6" /></Btn>
-          {!h.car && h.stance < 2 && <Btn label="เอียงซ้าย" k={0.8} onDown={() => game.toggleLean(-1)} style={{ right: `calc(${safeR} + ${S * 2.2}px)`, bottom: S * 3.3 }}><CornerUpLeft className="w-5 h-5" /></Btn>}
-          {!h.car && h.stance < 2 && <Btn label="เอียงขวา" k={0.8} onDown={() => game.toggleLean(1)} style={{ right: `calc(${safeR} + ${S * 1.25}px)`, bottom: S * 3.3 }}><CornerUpRight className="w-5 h-5" /></Btn>}
-          {!h.car && <Btn label="กระโดด" onDown={() => game.jump()} style={{ right: safeR, bottom: S * 1.2 }}><ArrowUp className="w-6 h-6" /></Btn>}
-          {!h.car && <Btn label="ย่อ" on={h.stance === 1} onDown={() => game.stance(1)} style={{ right: safeR, bottom: 12 }}><ChevronDown className="w-6 h-6" /></Btn>}
-          {!h.car && <Btn label="หมอบ" on={h.stance === 2} onDown={() => game.stance(2)} style={{ right: `calc(${safeR} + ${S * 1.15}px)`, bottom: 12 - S * 0.12 }} k={0.95}><ChevronsDown className="w-6 h-6" /></Btn>}
-          <Btn label="บรรจุกระสุน" onDown={() => game.act({ t: 'reload' })} style={{ right: `calc(${safeR} + ${S * 2.9}px)`, bottom: 14 }}><RotateCw className="w-5 h-5" /></Btn>
-          {h.nades.length > 0 && <Btn label={itemName(THROWN[h.nade])} onDown={() => game.armNade()} onUp={() => game.throwNade()} style={{ right: `calc(${safeR} + ${S * 2.95}px)`, bottom: S * 1.35 }}>{createElement(NADE_ICON[h.nade], { className: 'w-5 h-5' })}</Btn>}
-          {h.nades.length > 1 && <Btn label="เปลี่ยนชนิดระเบิด" onDown={() => game.nextNade()} style={{ right: `calc(${safeR} + ${S * 2.6}px)`, bottom: S * 2.45 }} k={0.72}><Repeat className="w-4 h-4" /></Btn>}
-          {heal && (h.hp < 100 || h.use > 0) && <Btn label="รักษา" on={h.use > 0} onDown={() => game.use(best(h))} style={{ left: `calc(50% - ${S * 3.75}px)`, bottom: 10 }}><HeartPulse className="w-6 h-6" /></Btn>}
-          {h.team.length > 0 && <Btn label="ชี้เป้า" k={0.8} onDown={() => game.ping()} style={{ right: safeR, top: 96 + S * 0.95 }}><MapPin className="w-5 h-5" /></Btn>}
-          {h.team.length > 0 && <Btn label="ตามมา" k={0.8} onDown={() => game.say(0)} style={{ right: `calc(${safeR} + ${S * 0.95}px)`, top: 96 }}><Megaphone className="w-5 h-5" /></Btn>}
-          {!h.fpp && <Btn label="สลับไหล่กล้อง" k={0.8} onDown={() => game.toggleView()} style={{ right: safeR, top: 96 }}><Repeat2 className="w-5 h-5" /></Btn>}
+          <Btn label="ยิง" k={1.48} drag fire onDown={() => game.setFire(true)} onUp={() => game.setFire(false)} style={{ right: `calc(${safeR} + ${S * 1.12}px)`, bottom: `calc(${safeB} + ${S * 1.04}px)` }}><Crosshair className="w-8 h-8" /></Btn>
+          <Btn label="ยิงซ้าย" k={0.96} drag fire onDown={() => game.setFire(true)} onUp={() => game.setFire(false)} style={{ left: `calc(${safeL} + 10px)`, top: '48%' }}><Crosshair className="w-5 h-5" /></Btn>
+          <Btn label="เล็ง" k={1.04} on={h.ads} onDown={() => game.toggleAds()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 2.1}px)` }}><Eye className="w-5 h-5" /></Btn>
+          {!h.car && h.stance < 2 && <Btn label="เอียงซ้าย" k={0.74} onDown={() => game.toggleLean(-1)} style={{ right: `calc(${safeR} + ${S * 2.02}px)`, bottom: `calc(${safeB} + ${S * 3.05}px)` }}><CornerUpLeft className="w-4 h-4" /></Btn>}
+          {!h.car && h.stance < 2 && <Btn label="เอียงขวา" k={0.74} onDown={() => game.toggleLean(1)} style={{ right: `calc(${safeR} + ${S * 1.16}px)`, bottom: `calc(${safeB} + ${S * 3.05}px)` }}><CornerUpRight className="w-4 h-4" /></Btn>}
+          {!h.car && <Btn label="กระโดด" k={0.92} onDown={() => game.jump()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 1.04}px)` }}><ArrowUp className="w-5 h-5" /></Btn>}
+          {!h.car && <Btn label="ย่อ" k={0.88} on={h.stance === 1} onDown={() => game.stance(1)} style={{ right: safeR, bottom: safeB }}><ChevronDown className="w-5 h-5" /></Btn>}
+          {!h.car && <Btn label="หมอบ" k={0.86} on={h.stance === 2} onDown={() => game.stance(2)} style={{ right: `calc(${safeR} + ${S * 1.02}px)`, bottom: safeB }}><ChevronsDown className="w-5 h-5" /></Btn>}
+          <Btn label="บรรจุกระสุน" k={0.84} onDown={() => game.act({ t: 'reload' })} style={{ right: `calc(${safeR} + ${S * 2.66}px)`, bottom: `calc(${safeB} + 2px)` }}><RotateCw className="w-4 h-4" /></Btn>
+          {h.nades.length > 0 && <Btn label={itemName(THROWN[h.nade])} k={0.84} onDown={() => game.armNade()} onUp={() => game.throwNade()} style={{ right: `calc(${safeR} + ${S * 2.66}px)`, bottom: `calc(${safeB} + ${S * 1.06}px)` }}>{createElement(NADE_ICON[h.nade], { className: 'w-4 h-4' })}</Btn>}
+          {h.nades.length > 1 && <Btn label="เปลี่ยนชนิดระเบิด" k={0.68} onDown={() => game.nextNade()} style={{ right: `calc(${safeR} + ${S * 2.66}px)`, bottom: `calc(${safeB} + ${S * 2.04}px)` }}><Repeat className="w-3.5 h-3.5" /></Btn>}
+          {heal && (h.hp < 100 || h.use > 0) && <Btn label="รักษา" k={0.88} on={h.use > 0} onDown={() => game.use(best(h))} style={{ left: `calc(50% - ${S * 3.4}px)`, bottom: `calc(${safeB} + 2px)` }}><HeartPulse className="w-5 h-5" /></Btn>}
+          {!h.fpp && <Btn label="สลับไหล่กล้อง" k={0.72} onDown={() => game.toggleView()} style={{ right: safeR, top: 50 }}><Repeat2 className="w-4 h-4" /></Btn>}
+          {h.team.length > 0 && <Btn label="ชี้เป้า" k={0.72} onDown={() => game.ping()} style={{ right: `calc(${safeR} + ${S * 0.84}px)`, top: 50 }}><MapPin className="w-4 h-4" /></Btn>}
+          {h.team.length > 0 && <Btn label="ตามมา" k={0.72} onDown={() => game.say(0)} style={{ right: `calc(${safeR} + ${S * 1.68}px)`, top: 50 }}><Megaphone className="w-4 h-4" /></Btn>}
+          {h.mic && <Btn label="พูดกับทีม" k={0.72} on={h.mic.on} onDown={() => game.talk(true)} onUp={() => game.talk(false)} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 2.52 : 0.84)}px)`, top: 50 }}><Mic className="w-4 h-4" /></Btn>}
           <div className="tb-r">
             {h.guns.map((g, i) => g && (
               <button key={i} type="button" onPointerDown={() => game.slot(i)} className={`tb-g ${h.cur === i ? 'on' : ''}`}>
@@ -144,7 +153,7 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
             {h.tool && <button type="button" onPointerDown={() => game.slot(3)} className={`tb-g tool ${h.cur === 3 ? 'on' : ''}`} aria-label={itemName(h.tool)}><ItemIcon id={h.tool} /></button>}
           </div>
           {!h.car && h.near.length > 0 && (
-            <div className="absolute flex flex-col gap-1 w-[170px]" style={{ right: '33%', top: '26%' }}>
+            <div className="absolute flex flex-col gap-1 w-[152px]" style={{ right: `calc(${safeR} + ${S * 3.65}px)`, top: '24%' }}>
               {h.near.slice(0, 4).map((n) => (
                 <button key={n.id} type="button" onPointerDown={(e) => (e.stopPropagation(), game.pick(n.id))} className={`tb-n ${n.better ? 'on' : ''}`}>
                   <span><ItemIcon id={n.item} /></span>
@@ -155,10 +164,10 @@ export function BrTouch({ game, h, onUi, scale }: { game: BrGame; h: BrHud; onUi
           )}
         </>
       )}
-      <div className="absolute flex gap-2" style={{ left: 'calc(max(10px, env(safe-area-inset-left)) + 124px)', top: 8 }}>
+      <div className="absolute flex gap-1.5" style={{ left: `calc(${safeL} + 96px)`, top: 6 }}>
         {/* click, not pointerdown: the panel would open under the finger and swallow the same tap */}
         {([['กระเป๋า', 'inv', Backpack], ['แผนที่', 'map', MapIcon], ['ตั้งค่า', 'menu', Settings2]] as const).map(([l, k, I]) => (
-          <button key={k} type="button" aria-label={l} onClick={() => onUi(k)} className="tb-s"><I className="w-5 h-5" /></button>
+          <button key={k} type="button" aria-label={l} onClick={() => onUi(k)} className="tb-s"><I className="w-4 h-4" /></button>
         ))}
       </div>
     </div>

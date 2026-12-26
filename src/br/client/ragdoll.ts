@@ -13,7 +13,7 @@ const STICKS: Array<[number, number, number]> = [
   [3, 4, 1], [4, 5, 1], [6, 7, 1], [7, 8, 1], [9, 10, 1], [10, 11, 1], [12, 13, 1], [13, 14, 1],
 ];
 /** pairs that may come closer than their rest distance, but only down to a limit */
-const APART: Array<[number, number, number]> = [[3, 5, 0.24], [6, 8, 0.24], [9, 11, 0.36], [12, 14, 0.36], [10, 13, 0.15], [11, 14, 0.13], [5, 0, 0.18], [8, 0, 0.18], [5, 1, 0.2], [8, 1, 0.2], [2, 5, 0.16], [2, 8, 0.16], [2, 10, 0.4], [2, 13, 0.4]];
+const APART: Array<[number, number, number]> = [[3, 5, 0.24], [6, 8, 0.24], [9, 11, 0.36], [12, 14, 0.36], [10, 13, 0.15], [11, 14, 0.13], [5, 0, 0.18], [8, 0, 0.18], [5, 1, 0.2], [8, 1, 0.2], [2, 5, 0.16], [2, 8, 0.16], [2, 10, 0.4], [2, 13, 0.4], [0, 2, 0.52]];
 
 const a = new THREE.Vector3();
 const b = new THREE.Vector3();
@@ -69,7 +69,8 @@ export class Ragdoll {
       this.acc -= H;
       this.t += H;
       move = 0;
-      const damp = this.t > 1.6 ? 0.94 : 0.992;
+      const dtFade = Math.max(0, Math.min(1, (this.t - 0.85) / 1.15));
+      const damp = 0.99 - dtFade * dtFade * (3 - 2 * dtFade) * 0.055;
       this.p.forEach((v, i) => {
         const o = this.o[i];
         const vx = (v.x - o.x) * damp;
@@ -81,16 +82,17 @@ export class Ragdoll {
       });
       for (let it = 0; it < 7; it++) {
         STICKS.forEach(([i, j, k], n) => this.solve(i, j, this.len[n], k));
-        for (const [i, j, d] of APART) if (this.p[i].distanceToSquared(this.p[j]) < d * d) this.solve(i, j, d, 0.6);
+        for (const [i, j, d] of APART) if (this.p[i].distanceToSquared(this.p[j]) < d * d) this.solve(i, j, d, 0.72);
       }
       this.p.forEach((v, i) => {
         const g = this.ground(v.x, v.z, v.y) + RAD[i];
         if (v.y >= g) return;
         v.y = g;
         const o = this.o[i];
-        // sliding friction, no bounce
-        o.x += (v.x - o.x) * 0.55;
-        o.z += (v.z - o.z) * 0.55;
+        // stronger friction on boots/hands so limbs drape naturally onto slopes instead of sliding endlessly
+        const grip = i === 5 || i === 8 || i === 11 || i === 14 ? 0.72 : 0.58;
+        o.x += (v.x - o.x) * grip;
+        o.z += (v.z - o.z) * grip;
         o.y = v.y;
       });
     }
@@ -137,7 +139,7 @@ export class Ragdoll {
     const nk = B.Neck.getWorldPosition(new THREE.Vector3());
     const dir = b.subVectors(P[2], nk).normalize();
     const rest = d0.set(0, 1, 0).applyQuaternion(che);
-    this.set('Head', w.setFromUnitVectors(rest, dir).slerp(q.identity(), 0.45).multiply(che).multiply(this.rest.get('Head')!));
+    this.set('Head', w.setFromUnitVectors(rest, dir).slerp(q.identity(), 0.55).multiply(che).multiply(this.rest.get('Head')!));
     for (const s of ['Left', 'Right'] as const) {
       const k = s === 'Left' ? 0 : 3;
       aim(B[s + 'Arm'], B[s + 'ForeArm'], P[4 + k]);

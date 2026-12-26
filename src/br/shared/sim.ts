@@ -3,7 +3,7 @@ import type { World } from './world.ts';
 import { EYES, HEIGHTS, SPEEDS, roomFor, stepMover, type Mover } from './movement.ts';
 import { ALL_ITEMS, ATT, ATT_IDS, BAG_CAP, CALM, GUNS, HELMS, HELM_DUR, ITEMS, MELEE, MEND, SHELL, SLOW_RATE, THROWN, chambers, VESTS, VEST_DUR, blow, fits, guardOf, isAtt, isGun, isMelee, itemIndex, magOf, rival, rollLoot, type AmmoId, type AttId, type GunId, type ItemId, type Loot, type MeleeId, type NadeKind } from './items.ts';
 
-import { botLook } from './avatar.ts';
+import { botLook, type Look } from './avatar.ts';
 import { ARENA, HOLDS, gridOf, inHome, spawnsOf } from './arena.ts';
 import { KITS, TDM, type GameKind, type TdmState } from './tdm.ts';
 import { DEAD, Horde, sizeOf, type ZomState } from './horde.ts';
@@ -36,7 +36,7 @@ export interface BrPlayer extends Mover {
   name: string;
   bot: boolean;
   team: number;
-  look: number; // packed avatar, see avatar.ts
+  look: Look; // packed avatar, see avatar.ts
   yaw: number;
   pitch: number;
   mode: number;
@@ -202,7 +202,7 @@ export interface Nade { id: number; owner: number; kind: NadeKind; x: number; y:
 interface Bullet { o: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; gun: GunId; rewind: number; ox: number; oy: number; oz: number; /** energy left, and walls gone through */ k: number; w: number }
 
 /** index, name, team, bot, packed look; on the bunker field also kills and deaths */
-export type RosterRow = [number, string, number, number, number, number?, number?, number?];
+export type RosterRow = [number, string, number, number, Look, number?, number?, number?];
 
 export type BrEvent =
   | { k: 's'; p: number; w: number; o: [number, number, number]; d: number[]; q?: 1 }
@@ -427,7 +427,7 @@ export class BrSim {
   }
 
   // ------------------------------------------------------------ roster
-  addPlayer(id: string, name: string, bot: boolean, team?: number, look = 0, zed = -1): BrPlayer {
+  addPlayer(id: string, name: string, bot: boolean, team?: number, look: Look = 0, zed = -1): BrPlayer {
     const idx = this.players.length;
     if (this.field) team ??= this.thinSide();
     if (this.horde) team ??= 0;
@@ -482,7 +482,7 @@ export class BrSim {
     p.snaps = 0;
   }
   /** A friend arrives late: hand a living bot of the squad over to a person, gear and all. */
-  takeover(p: BrPlayer, id: string, name: string, look: number) {
+  takeover(p: BrPlayer, id: string, name: string, look: Look) {
     if (p.veh >= 0) this.exit(p, true);
     p.bot = false;
     p.ai = null;

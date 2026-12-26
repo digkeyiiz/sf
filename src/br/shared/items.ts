@@ -205,5 +205,64 @@ export function rollLoot(w: World, seed: number): Loot[] {
       put(m, ITEMS[m as 'a556'].stack, 3);
     }
   }
+  // Balanced starter weapons along each boat landing: tucked beside nearby coastal huts/shacks, never dumped randomly in open sand.
+  const sr = makeRng(seed ^ 0x5404e);
+  const shoreMelee: MeleeId[] = ['parang', 'pestle', 'bamboo', 'wrench'];
+  for (const l of w.landings) {
+    // Prefer an existing coastal building/shack porch within 60 m of the landing beach.
+    let anchorX = 0;
+    let anchorZ = 0;
+    let anchorY = 0;
+    let found = false;
+    let bestD = 60;
+    for (const s of w.lootSpots) {
+      if (s.tier > 2 || s.y > 4.5) continue;
+      const d = Math.hypot(s.x - l.x, s.z - l.z);
+      if (d < bestD && d > 8) {
+        bestD = d;
+        anchorX = s.x;
+        anchorZ = s.z;
+        anchorY = s.y;
+        found = true;
+      }
+    }
+    if (!found) {
+      // Neat tucked spot just inland of the boat landing where ground is dry and flat
+      const dx = l.x - l.sx;
+      const dz = l.z - l.sz;
+      const L = Math.hypot(dx, dz) || 1;
+      for (const dist of [14, 18, 22]) {
+        const tx = l.x + (dx / L) * dist;
+        const tz = l.z + (dz / L) * dist;
+        const ty = w.heightAt(tx, tz);
+        if (ty >= 0.6 && ty <= 5.0) {
+          anchorX = tx;
+          anchorZ = tz;
+          anchorY = w.groundAt(tx, tz, ty + 0.8, 0.08);
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) continue;
+    const place = (item: ItemId, n: number, idx: number) => {
+      const ang = idx * 2.15 + sr() * 0.4;
+      let d = 0.55 + idx * 0.12;
+      if (Math.abs(w.groundAt(anchorX + Math.cos(ang) * d, anchorZ + Math.sin(ang) * d, anchorY + 1.0, 0.05) - anchorY) > 0.25) d = 0.22;
+      const x = anchorX + Math.cos(ang) * d;
+      const z = anchorZ + Math.sin(ang) * d;
+      const g = w.heightAt(x, z);
+      out.push({ id: id++, x, y: g > anchorY && g - anchorY < 0.35 ? g : anchorY, z, item, n, ...(isGun(item) ? { mag: GUNS[item].mag, scope: 0 } : {}) });
+    };
+    // Always 1 small melee tool (machete, pestle, bamboo pole, or wrench)
+    place(shoreMelee[Math.floor(sr() * shoreMelee.length)], 1, 0);
+    // Modest chance of a starter 9mm sidearm with half a stack of ammo (15 rounds), otherwise 1 bandage
+    if (sr() < 0.55) {
+      place('pt9', 1, 1);
+      place('a9', 15, 2);
+    } else {
+      place('gauze', 1, 1);
+    }
+  }
   return out;
 }

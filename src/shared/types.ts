@@ -23,5 +23,7 @@ export interface PlayerProfile {
   gifts?: Record<string, 0 | 1>;
   /** survivor tokens from the overrun town */
   tok?: number;
+  /** VIP top-up gems for premium effects & luxury apparel */
+  gems?: number;
   day?: import('../br/shared/avatar').Day;
 }

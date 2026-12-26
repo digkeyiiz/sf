@@ -14,16 +14,15 @@ import { coverUrl } from './cover';
 interface Live { box: HTMLDivElement; stage: Stage | null; ready: boolean; bye: number; wake: Set<() => void> }
 let live: Live | null = null;
 let last: { view: StageView; weather: WeatherId; actors: StageActor[] } = { view: 'main', weather: 'golden', actors: [] };
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const raf = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 async function build(l: Live) {
   const { t } = pickTier(detectTouchDevice(), loadTier());
   const Q = BR_QUALITY[t];
   const A = await brAssets(t, () => {}).p;
-  await pause(60);
   if (live !== l) return;
+  await raf();
   const w = getWorld();
-  await pause(60);
   const { Stage: S } = await import('../client/stage');
   if (live !== l) return;
   const s = new S(l.box, w, A, Q);
@@ -35,7 +34,7 @@ async function build(l: Live) {
   s.setWeather(last.weather);
   s.setView(last.view);
   s.setActors(last.actors);
-  await pause(30);
+  await raf();
   if (live === l) await s.start();
 }
 /** Ends the scene and hands over its last picture for the loading screen. */
@@ -58,7 +57,7 @@ export const stageSpin = (d: number) => {
   if (live?.stage) live.stage.spin += d;
 };
 
-export function Backdrop({ view, weather = 'golden', actors, shade = '' }: { view: StageView; weather?: WeatherId; actors: StageActor[]; shade?: '' | 'deep' | 'both' }) {
+export function Backdrop({ view, weather = 'golden', actors, shade = '', mood = '' }: { view: StageView; weather?: WeatherId; actors: StageActor[]; shade?: '' | 'deep' | 'both'; mood?: '' | 'br' | 'tdm' | 'zom' }) {
   const host = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState(() => !!live?.ready);
   const pf = usePrefs();
@@ -105,9 +104,10 @@ export function Backdrop({ view, weather = 'golden', actors, shade = '' }: { vie
   useEffect(() => live?.stage?.setActors(actors), [sig]);
   return (
     <div className="st fd">
-      <div className={`st-still move ${view === 'gear' ? 'far' : ''}`} style={{ backgroundImage: `url(${coverUrl()})`, opacity: on ? 0 : 1 }} />
+      <div className={`st-still move ${view === 'gear' ? 'far' : ''} ${mood ? `mood-${mood}` : ''}`} style={{ backgroundImage: `url(${coverUrl()})`, opacity: on ? 0 : 1 }} />
       <div ref={host} className={`st-canvas ${on ? 'on' : ''}`} />
       <div className={`st-shade ${shade}`} />
+      <div key={mood || 'base'} className={`st-mood ${mood ? `st-mood-${mood}` : ''}`} aria-hidden />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLang } from '../../i18n';
-import { SHOP, readLook, shopItem, packLook, type Avatar, type Gift as Present } from '../shared/avatar';
+import { SHOP, readLook, shopItem, packLook, type Avatar, type Gift as Present, type Look } from '../shared/avatar';
 import { ui, wakeUiSound } from '../client/uiSound';
 import { Swatch } from './Wardrobe';
 
@@ -15,7 +15,7 @@ export const dressed = (a: Avatar, g: Present, beard: boolean): Avatar => ({ ...
 export const bearded = (a: Avatar) => a.sex === 0;
 
 /** A present waiting in the lobby: shown once, worn with one press. The figure behind it tries everything on. */
-export function Gift({ box, me, live, over }: { box: GiftBox; me: Avatar; live?: (look: number) => void; /** lies on top of a page that is already full */ over?: boolean }) {
+export function Gift({ box, me, live, over }: { box: GiftBox; me: Avatar; live?: (look: Look) => void; /** lies on top of a page that is already full */ over?: boolean }) {
   useLang();
   const [beard, setBeard] = useState(() => bearded(me));
   const [busy, setBusy] = useState(false);
@@ -54,4 +54,4 @@ export function Gift({ box, me, live, over }: { box: GiftBox; me: Avatar; live?:
   );
 }
 /** The set on the figure of somebody who has not opened the present yet. */
-export const giftLook = (look: number, g: Present) => packLook(dressed(readLook(look), g, bearded(readLook(look))));
+export const giftLook = (look: Look, g: Present) => packLook(dressed(readLook(look), g, bearded(readLook(look))));

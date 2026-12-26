@@ -1,3 +1,4 @@
+import type { Look } from './avatar.ts';
 import type { GameKind, ViewKind } from './tdm.ts';
 
 /** Friend rooms: what the server tells every member. Account ids never appear here. */
@@ -8,7 +9,7 @@ export const PARTY_CODE = /^[A-Z0-9]{4,8}$/;
 export interface PartyMemberView {
   key: string;
   name: string;
-  look: number;
+  look: Look;
   /** squad inside the room, 0 to 3 */
   group: number;
   online: boolean;

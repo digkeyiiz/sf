@@ -37,6 +37,9 @@ class Batch {
   }
 }
 
+/** Static per-World height normals and building footprint mask, shared between menu Stage and matches. */
+const worldMasks = new WeakMap<World, { nd: Uint16Array; bd: Uint8Array }>();
+
 /** Everything static in the world: terrain, buildings, vegetation, sea, sky and sun. */
 export class WorldView {
   group = new THREE.Group();
@@ -69,6 +72,8 @@ export class WorldView {
   private frame = 0;
   private lastLod = new THREE.Vector3(1e9, 0, 0);
   private lastDir = new THREE.Vector3();
+  private c0 = new Int32Array(0);
+  private c1 = new Int32Array(0);
   stats = { l0: 0, l1: 0, imp: 0 };
 
   constructor(private world: World, private A: BrAssets, readonly Q: BrQuality, private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
@@ -76,30 +81,36 @@ export class WorldView {
     H.internalFormat = 'R32F';
     H.minFilter = H.magFilter = THREE.NearestFilter;
     H.needsUpdate = true;
-    const nd = new Uint16Array(GN * GN * 2);
-    const h = world.height;
-    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-      const dx = (h[j * GN + Math.min(GN - 1, i + 1)] - h[j * GN + Math.max(0, i - 1)]) / 4;
-      const dz = (h[Math.min(GN - 1, j + 1) * GN + i] - h[Math.max(0, j - 1) * GN + i]) / 4;
-      const l = 1 / Math.sqrt(dx * dx + dz * dz + 1);
-      nd[(j * GN + i) * 2] = THREE.DataUtils.toHalfFloat(-dx * l);
-      nd[(j * GN + i) * 2 + 1] = THREE.DataUtils.toHalfFloat(-dz * l);
+    let cached = worldMasks.get(world);
+    if (!cached) {
+      const nd = new Uint16Array(GN * GN * 2);
+      const h = world.height;
+      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+        const dx = (h[j * GN + Math.min(GN - 1, i + 1)] - h[j * GN + Math.max(0, i - 1)]) / 4;
+        const dz = (h[Math.min(GN - 1, j + 1) * GN + i] - h[Math.max(0, j - 1) * GN + i]) / 4;
+        const l = 1 / Math.sqrt(dx * dx + dz * dz + 1);
+        nd[(j * GN + i) * 2] = THREE.DataUtils.toHalfFloat(-dx * l);
+        nd[(j * GN + i) * 2 + 1] = THREE.DataUtils.toHalfFloat(-dz * l);
+      }
+      // building footprints at 1 m resolution keep grass out of the houses
+      const BS = 2048;
+      const bd = new Uint8Array(BS * BS);
+      for (const b of world.buildings) {
+        if (b.type === 'prop' && b.hw * b.hd < 0.5) continue;
+        const pad = b.type === 'prop' ? 0.1 : 0.6;
+        for (let z = Math.floor(b.z - b.hd - pad + HALF); z <= Math.ceil(b.z + b.hd + pad + HALF); z++) for (let x = Math.floor(b.x - b.hw - pad + HALF); x <= Math.ceil(b.x + b.hw + pad + HALF); x++) if (x >= 0 && z >= 0 && x < BS && z < BS) bd[z * BS + x] = 255;
+      }
+      cached = { nd, bd };
+      worldMasks.set(world, cached);
     }
-    const NT = new THREE.DataTexture(nd, GN, GN, THREE.RGFormat, THREE.HalfFloatType);
+    const NT = new THREE.DataTexture(cached.nd, GN, GN, THREE.RGFormat, THREE.HalfFloatType);
     NT.minFilter = NT.magFilter = THREE.LinearFilter;
     NT.needsUpdate = true;
     const MK = new THREE.DataTexture(world.mask, GN, GN, THREE.RGBAFormat);
     MK.minFilter = MK.magFilter = THREE.LinearFilter;
     MK.needsUpdate = true;
-    // building footprints at 1 m resolution keep grass out of the houses
     const BS = 2048;
-    const bd = new Uint8Array(BS * BS);
-    for (const b of world.buildings) {
-      if (b.type === 'prop' && b.hw * b.hd < 0.5) continue;
-      const pad = b.type === 'prop' ? 0.1 : 0.6;
-      for (let z = Math.floor(b.z - b.hd - pad + HALF); z <= Math.ceil(b.z + b.hd + pad + HALF); z++) for (let x = Math.floor(b.x - b.hw - pad + HALF); x <= Math.ceil(b.x + b.hw + pad + HALF); x++) if (x >= 0 && z >= 0 && x < BS && z < BS) bd[z * BS + x] = 255;
-    }
-    const BT = new THREE.DataTexture(bd, BS, BS, THREE.RedFormat);
+    const BT = new THREE.DataTexture(cached.bd, BS, BS, THREE.RedFormat);
     BT.minFilter = BT.magFilter = THREE.LinearFilter;
     BT.needsUpdate = true;
     this.U = {
@@ -154,7 +165,7 @@ export class WorldView {
     this.sky.renderOrder = 9; // last of the solid things: only the pixels nothing else covered
     this.group.add(this.sky);
     this.rain = new Rain(this.U, Q.tier === 'low' ? 500 : Q.tier === 'medium' ? 1100 : 2000);
-    this.group.add(this.rain.mesh);
+    this.group.add(this.rain.mesh, this.rain.bolt);
     scene.add(this.group);
   }
 
@@ -190,6 +201,7 @@ export class WorldView {
     this.U.uOver.value = w.over;
     this.U.uWet.value = w.wet;
     this.U.uDim.value = w.dim ?? 1;
+    (this.U.uWind.value as THREE.Vector3).z = w.id === 'rain' ? 1.55 : w.id === 'mist' ? 0.85 : 1.0;
     if (w.dim) this.glow.setRGB(0.045, 0.062, 0.092);
     else this.glow.setRGB(0.72, 0.6, 0.46);
     (this.U.uSunCol.value as THREE.Color).copy(this.sunColor).multiplyScalar(3 * (1 - w.over * 0.93) * (w.dim ? 0.16 : 1));
@@ -221,8 +233,10 @@ export class WorldView {
     this.wild = k;
     const w = this.weather;
     const over = w.over + (Math.max(w.over, 0.96) - w.over) * k;
+    const baseWind = w.id === 'rain' ? 1.55 : w.id === 'mist' ? 0.85 : 1.0;
     this.U.uOver.value = over;
     this.U.uWet.value = w.wet + (1 - w.wet) * k;
+    (this.U.uWind.value as THREE.Vector3).z = baseWind + (2.55 - baseWind) * k;
     (this.U.uSunCol.value as THREE.Color).copy(this.sunColor).multiplyScalar(3 * (1 - over * 0.93));
     for (const l of this.csm.lights) l.intensity = w.power * (1 - 0.82 * k);
     this.scene.environmentIntensity = w.env * (1 - 0.22 * k);
@@ -232,11 +246,20 @@ export class WorldView {
     }
     return true;
   }
-  /** Lightning: a short lift of sun and sky light. */
+  /** Lightning: a short lift of cool sky light and wet specular glint across sea and ground. */
   flash(k: number) {
     const o = this.weather.over + (Math.max(this.weather.over, 0.96) - this.weather.over) * this.wild;
-    this.scene.environmentIntensity = this.weather.env * (1 - 0.22 * this.wild) * (1 + k * 3.2);
+    this.scene.environmentIntensity = this.weather.env * (1 - 0.22 * this.wild) * (1 + k * 3.4);
     this.U.uOver.value = o * (1 - k * 0.35);
+    const lCol = this.csm.lights[0]?.color;
+    if (k > 0.02) {
+      const boltC = this.sunColor.clone().lerp(new THREE.Color(0xcce4ff), k * 0.85);
+      (this.U.uSunCol.value as THREE.Color).copy(boltC).multiplyScalar(3 * (1 - o * 0.93) + k * 2.8);
+      if (lCol) for (const l of this.csm.lights) {
+        l.color.copy(boltC);
+        l.intensity = this.weather.power * (1 - 0.82 * this.wild) + k * 2.6;
+      }
+    }
   }
 
   /** Nested rings sharing one snap step; odd border vertices collapse onto even ones so there are no cracks. */
@@ -723,21 +746,32 @@ export class WorldView {
       this.updateRocks(Math.min(zoom, 4));
       this.updateShoots(zoom);
     }
-    const c0 = new Array(this.lod.length).fill(0);
-    const c1 = new Array(this.lod.length).fill(0);
+    if (this.c0.length !== this.lod.length) {
+      this.c0 = new Int32Array(this.lod.length);
+      this.c1 = new Int32Array(this.lod.length);
+    } else {
+      this.c0.fill(0);
+      this.c1.fill(0);
+    }
+    const c0 = this.c0;
+    const c1 = this.c1;
     let ni = 0;
     const P = this.impPos.array as Float32Array;
     const D = this.impDat.array as Float32Array;
     const sp = this.A.species;
     const impFar2 = Q.impostorFar * Math.min(zoom, 2);
+    const impFar2Sq = impFar2 * impFar2;
+    const smallMax = Math.max(l1 * 1.2, 160);
+    const smallMaxSq = smallMax * smallMax;
     for (let i = 0; i < T.length; i += 6) {
       const s = T[i];
       const dx = T[i + 1] - cam.x;
       const dz = T[i + 3] - cam.z;
       const dy = T[i + 2] - cam.y;
-      const d = Math.sqrt(dx * dx + dz * dz + dy * dy);
+      const d2 = dx * dx + dz * dz + dy * dy;
       const small = s > 7;
-      if (d > (small ? Math.max(l1 * 1.2, 160) : impFar2)) continue;
+      if (d2 > (small ? smallMaxSq : impFar2Sq)) continue;
+      const d = Math.sqrt(d2);
       const inView = steep || d < 22 || (dx * fx + dz * fz) / (Math.hypot(dx, dz) + 0.01) > cosH;
       if (!inView && d > Q.treeShadow) continue;
       const sc = T[i + 5];

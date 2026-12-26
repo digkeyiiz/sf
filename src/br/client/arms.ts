@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { Look } from '../shared/avatar';
 import type { OperatorKit } from './Operator';
 import { reachLimb, turnHand } from './limb';
 
@@ -18,7 +19,7 @@ export class FpArms {
   private grip: [number, number];
   private home: THREE.Vector3;
   private how = '';
-  constructor(private K: OperatorKit, look: number, mat: THREE.Material) {
+  constructor(private K: OperatorKit, look: Look, mat: THREE.Material) {
     const model = cloneSkinned(K.A.soldier.scene);
     const drop: THREE.Object3D[] = [];
     model.traverse((o) => {

@@ -1,12 +1,13 @@
 import type { Server, Socket } from 'socket.io';
+import type { Look } from '../br/shared/avatar.ts';
 import { TDM } from '../br/shared/tdm.ts';
 import { DEAD } from '../br/shared/horde.ts';
 import { SQUADS, type QueueFound, type QueueState, type Want } from '../br/shared/queue.ts';
 
-interface Ticket { s: Socket; accountId: string; name: string; look: number; want: Want; fill: boolean; at: number }
+interface Ticket { s: Socket; accountId: string; name: string; look: Look; want: Want; fill: boolean; at: number }
 export interface Seat { accountId: string; name: string; key: string; fill: boolean }
 interface Deps {
-  identify(id: unknown): { accountId: string; name: string; look: number } | null;
+  identify(id: unknown): { accountId: string; name: string; look: Look } | null;
   allow(key: string, max: number, win: number): boolean;
   /** Puts these teams into one public match and returns its id with the number of people in it. */
   place(want: Want, seats: Seat[]): { room: string; people: number };

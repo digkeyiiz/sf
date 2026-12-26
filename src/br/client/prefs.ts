@@ -77,7 +77,7 @@ export interface BrPrefs {
   keys: Partial<Record<BrKey, string>>;
 }
 export const DEFAULT_PREFS: BrPrefs = {
-  invertY: false, rawMouse: true, adsSens: 1, autoSprint: false, assist: true, autoFire: 'field', autoPick: typeof document !== 'undefined' && detectTouchDevice(), shake: 1, lens: 0.7, res: 0, hudScale: 1, hudAlpha: 1, miniSize: 1, feed: true, compass: true, bare: false, numbers: true, stats: true, hitSound: true, music: 45, scene: 'auto', keys: {},
+  invertY: false, rawMouse: true, adsSens: 1, autoSprint: false, assist: true, autoFire: 'field', autoPick: true, shake: 1, lens: 0.7, res: 0, hudScale: 1, hudAlpha: 1, miniSize: 1, feed: true, compass: true, bare: false, numbers: true, stats: true, hitSound: true, music: 45, scene: 'auto', keys: {},
 };
 const KEY = 'sf_br_prefs';
 const num = (v: unknown, a: number, b: number, d: number) => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Math.max(a, Math.min(b, Number(v))) : d);

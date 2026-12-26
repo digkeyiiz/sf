@@ -49,6 +49,7 @@ function loadProfilesFromDisk() {
             createdAt: Number(prof.createdAt) || Date.now(),
             ...(prof.island ? { island: cleanCareer(prof.island) } : {}),
             tok: Math.max(0, Math.floor(Number(prof.tok) || 0)),
+            gems: Math.max(0, Math.floor(Number(prof.gems) || 0)),
             ...wardrobe(prof),
           });
         }
@@ -312,8 +313,8 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use('/assets', packed(path.join(distDir, 'assets'), 7 * 86400));
-    app.use('/assets', express.static(path.join(distDir, 'assets'), { maxAge: '7d' }));
+    app.use('/assets', packed(path.join(distDir, 'assets'), 30 * 86400));
+    app.use('/assets', express.static(path.join(distDir, 'assets'), { maxAge: '30d', immutable: true }));
     // chat apps read these tags for the preview card of an invite link
     app.get('/', (req, res, next) => {
       const code = String(req.query.p ?? '').toUpperCase();
@@ -339,7 +340,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`War Lock Zone Survivors running on http://0.0.0.0:${PORT}`);
+    console.log(`Silent Isle: Survivors (SIS) running on http://0.0.0.0:${PORT}`);
   });
 }
 

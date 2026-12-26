@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { Queue } from '../client/queue';
 import { ui } from '../client/uiSound';
-import { lookHex } from '../shared/avatar';
+import { lookHex, type Look } from '../shared/avatar';
 import { TDM } from '../shared/tdm';
 
 /** In line for a match: the clock, how many are waiting, and the team once it is found. */
-export function Queueing({ q, name, look }: { q: Queue; name: string; look: number }) {
+export function Queueing({ q, name, look }: { q: Queue; name: string; look: Look }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((v) => v + 1), 500);

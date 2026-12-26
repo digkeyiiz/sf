@@ -1,4 +1,5 @@
 import type { Socket } from 'socket.io-client';
+import type { Look } from '../shared/avatar';
 import type { World } from '../shared/world';
 import { BrSim, type BotLevel, type BrAction, type BrEvent, type BrPlayer, type RosterRow, type Snapshot } from '../shared/sim';
 import { TDM, type GameKind, type ViewKind } from '../shared/tdm';
@@ -29,7 +30,7 @@ export class LocalLink implements BrLink {
   private cb!: BrLinkEvents;
   private acc = 0;
   private n = 0;
-  constructor(private world: World, name: string, level: BotLevel, look: number, squad = 1, weather: WeatherId | 'any' = 'any', size = 50, private game: GameKind = 'br', private view: ViewKind = 'tpp') {
+  constructor(private world: World, name: string, level: BotLevel, look: Look, squad = 1, weather: WeatherId | 'any' = 'any', size = 50, private game: GameKind = 'br', private view: ViewKind = 'tpp') {
     // the seed decides the weather, so a chosen sky just means picking a fitting seed
     let seed = Math.floor(Math.random() * 1e9);
     for (let i = 0; i < 400 && weather !== 'any' && weatherFor(seed).id !== weather; i++) seed = Math.floor(Math.random() * 1e9);

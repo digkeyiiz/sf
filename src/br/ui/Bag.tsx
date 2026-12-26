@@ -149,13 +149,13 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
                   </button>
                   <Parts q={q} i={i as 0} grab={grab} held={held} />
                 </>
-              ) : <span className="bg-e">{i === 2 ? 'ปืนพก' : 'ปืนยาว'}</span>}
+              ) : <span className="bg-e">{i === 2 ? 'ปืนพก' : i === 0 ? 'อาวุธหลัก 1' : 'อาวุธหลัก 2'}</span>}
             </div>
           );
         })}
         <div className={`bg-w ${h.cur === 3 ? 'on' : ''}`}>
           <span className="k">{label('holster')}</span>
-          {tool ? <button type="button" className="bg-gun" data-held={held(tool) || undefined} {...grab(tool)}><ItemIcon id={tool.item} /><b>{itemName(tool.item)}</b></button> : <span className="bg-e">ของใช้ใกล้มือ</span>}
+          {tool ? <button type="button" className="bg-gun" data-held={held(tool) || undefined} {...grab(tool)}><ItemIcon id={tool.item} /><b>{itemName(tool.item)}</b></button> : <span className="bg-e">อาวุธประชิด</span>}
         </div>
       </section>
       <section className="bg-o-w">
@@ -163,13 +163,13 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
           {gear.map(([g, name, l, d, m]) => (
             <li key={g} className={`gc lv${l}`}>
               {l ? <ItemIcon id={`${g}${l}` as ItemId} /> : <span className="gc-0" />}
-              <b>{l ? itemName(`${g}${l}` as ItemId) : g === 'bag' ? 'กระเป๋ากางเกง' : g === 'vest' ? 'ยังไม่มีเกราะ' : 'ยังไม่มีหมวก'}</b><Lv n={l} long />
+              <b>{l ? itemName(`${g}${l}` as ItemId) : g === 'bag' ? 'ไม่มีเป้สะพาย' : g === 'vest' ? 'ไม่มีเสื้อเกราะ' : 'ไม่มีหมวกเกราะ'}</b><Lv n={l} long />
               <small>{g === 'bag' ? <>จุได้ <b className="num">{h.cap}</b></> : l ? <>ลดความเสียหาย <b className="num">{Math.round((g === 'vest' ? VESTS : HELMS)[l].cut * 100)}%</b> ทนได้อีก <b className="num">{Math.ceil(d)}</b></> : name}</small>
               {l > 0 && g !== 'bag' && <i style={{ '--v': `${(d / m[l]) * 100}%` } as CSSProperties} />}
             </li>
           ))}
           <li>กระสุนทั้งหมด <b className="num">{kind((i) => /^a(\d|sn)/.test(i))}</b></li>
-          <li>ของกินกับยา <b className="num">{kind(usable)}</b></li>
+          <li>ยาและเสบียง <b className="num">{kind(usable)}</b></li>
           <li style={{ border: 0 }}>{touch ? 'แตะเพื่อใช้ ลากเพื่อย้ายหรือทิ้ง' : 'คลิกเพื่อใช้ ลากเพื่อย้ายหรือทิ้ง กด Shift ค้างเพื่อแบ่งครึ่ง'}</li>
         </ul>
       </section>
@@ -196,7 +196,7 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
         </div>
       </section>
       <section className="bg-f" {...zone('ground')}>
-        <h3>ใกล้มือ <small>{drag && drag.f.k !== 'near' ? 'ปล่อยตรงนี้เพื่อทิ้ง' : ''}</small></h3>
+        <h3>ของบนพื้น <small>{drag && drag.f.k !== 'near' ? 'ปล่อยตรงนี้เพื่อทิ้ง' : ''}</small></h3>
         <div>{h.near.length ? h.near.map((n) => tile({ k: 'near', id: n.id, item: n.item, n: n.n })) : <p className="bg-e">ไม่มีของใกล้ตัว ลองเข้าไปในอาคาร</p>}</div>
       </section>
       <div ref={ghost} className="bg-ghost" hidden={!drag} data-over={drag?.over ?? undefined}>

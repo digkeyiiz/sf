@@ -45,7 +45,7 @@ export function Welcome({ name0, busy, error, onStart, onCode, onDone }: { name0
         <button type="button" className="mn-lang" aria-label={lang === 'th' ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'} onClick={() => setLang(lang === 'th' ? 'en' : 'th')}><span aria-current={lang === 'th' || undefined}>TH</span><span aria-current={lang === 'en' || undefined}>EN</span></button>
         <div className="mn-body">
           <h1><Logo big /></h1>
-          <p className="wl-p">มรสุมกำลังปิดเกาะ เรือเที่ยวสุดท้ายรับได้ทีมเดียว</p>
+          <p className="wl-p">เกาะเงียบกำลังถูกพายุกลืนกิน มีเพียงผู้รอดชีวิตคนสุดท้ายเท่านั้นที่ได้กลับฝั่ง</p>
           <div className="mn-col">
             {way === 'login' || way === 'register' ? (
               <>

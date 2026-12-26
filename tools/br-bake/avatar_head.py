@@ -68,11 +68,11 @@ def noise(t, k, seed):
     return o / 1.6
 
 
-def strands(rows, cols, n=26, l=.9, seed=0):
-    """hair coordinates: across the strands, along the strands"""
+def strands(rows, cols, n=26, l=.9, seed=0, vmax=1.0):
+    """hair coordinates: across the strands, along the strands (vmax < 0.65 keeps inner caps solid without alpha-cutout)"""
     x0, y0, w, h = RECT['plain']
     u = np.linspace(0, 1, cols)[None, :] * np.ones((rows, 1))
-    v = np.linspace(0, 1, rows)[:, None] * np.ones((1, cols))
+    v = np.linspace(0, vmax, rows)[:, None] * np.ones((1, cols))
     return np.stack([x0 + w * u, y0 + h * v], -1)
 
 
@@ -93,11 +93,11 @@ def shell(sk, line, thick, NTc=NT, NPc=14, seed=0, clump=.12, slot='hair', dark=
     P = sk.at(tt, f, h)
     n = P.shape[0]
     sh = (.86 + .2 * cl * np.clip(k * 3, 0, 1)) * (1 - .25 * k ** 3)
-    m = grid(P, sk.bone(), wrap=False, slot=SLOT[slot], shade=np.clip(sh, .2, 1.1), uv=strands(n, NTc + 1))
+    m = grid(P, sk.bone(), wrap=False, slot=SLOT[slot], shade=np.clip(sh, .2, 1.1), uv=strands(n, NTc + 1, vmax=.58 if slot == 'hair' else 1.0))
     out = [face_out(m, sk.c)]
     if inner:
         Q = np.stack([P[-1], sk.at(T, L + .02, np.full(len(T), -.002)), sk.at(T, L * .9, np.full(len(T), -.003))])
-        q = grid(Q, sk.bone(), wrap=False, slot=SLOT[slot], shade=np.array([.95, .8, dark])[:, None] * np.ones((1, len(T))), uv=strands(3, NTc + 1))
+        q = grid(Q, sk.bone(), wrap=False, slot=SLOT[slot], shade=np.array([.95, .8, dark])[:, None] * np.ones((1, len(T))), uv=strands(3, NTc + 1, vmax=.58 if slot == 'hair' else 1.0))
         out.append(q if out[0].flip is False else flip(q))
     return join(*out)
 
@@ -137,20 +137,22 @@ def curtain(sk, t0, t1, top, tip, out, thick, N=30, K=12, seed=0, curl=0., bones
     rr = np.where(k < .4, rs, fall)
     cl = np.sin(T * 23 + seed + np.sin(k * 4) * .8) * .6 + np.sin(T * 41 + k * 3) * .4
     rr = rr + cl * wave * (0.4 + k)
-    P = np.stack([sk.c[0] + d[:, 0] * rr, np.where(k < .4, S[..., 1], Y), sk.c[2] + d[:, 2] * rr], -1)
+    # long hair drapes softly back over the shoulders instead of hanging stiffly out in front like chopsticks
+    drape_back = (0.022 if bones else 0.006) * (q ** 1.4) * np.exp(-((np.abs(T) - 1.15) / 0.55) ** 2)
+    P = np.stack([sk.c[0] + d[:, 0] * rr, np.where(k < .4, S[..., 1], Y), sk.c[2] + d[:, 2] * rr + drape_back], -1)
     W = np.broadcast_to(sk.bone(), (K, N, sk.b.nb)).copy()
     if bones:
         g = np.clip((k - .55) / .45, 0, 1)[..., None] * bones
         W = W * (1 - g) + sk.bone('Neck') * g * .45 + sk.bone('Spine2') * g * .55
     sh = np.clip((.85 + .22 * cl) * (1 - .15 * k), .25, 1.1)
-    m = face_out(grid(P, W, wrap=False, slot=SLOT['hair'], shade=sh, uv=strands(K, N)), sk.c)
+    m = face_out(grid(P, W, wrap=False, slot=SLOT['hair'], shade=sh, uv=strands(K, N, vmax=.92)), sk.c)
     I = P - np.stack([d[:, 0], np.zeros(N), d[:, 2]], -1) [None] * (thick * np.clip(np.sin(np.pi * np.clip(k * .9 + .1, 0, 1)) + .15, 0, 1))[..., None]
-    i = grid(I, W, wrap=False, slot=SLOT['hair'], shade=np.full((K, N), .28), uv=strands(K, N))
+    i = grid(I, W, wrap=False, slot=SLOT['hair'], shade=np.full((K, N), .28), uv=strands(K, N, vmax=.92))
     if not m.flip:
         flip(i)
     # close the ends
     E = np.stack([P[-1], I[-1]])
-    e = grid(E, np.stack([W[-1], W[-1]]), wrap=False, slot=SLOT['hair'], shade=np.full((2, N), .45), uv=strands(2, N))
+    e = grid(E, np.stack([W[-1], W[-1]]), wrap=False, slot=SLOT['hair'], shade=np.full((2, N), .45), uv=strands(2, N, vmax=.92))
     if m.flip:
         flip(e)
     side = []
@@ -172,7 +174,7 @@ def tube(C, R, w, n=9, **a):
     if R.ndim == 1:
         R = np.stack([R, R], 1)
     P = C[:, None] + e[:, None] * (np.cos(th)[None, :, None] * R[:, None, :1]) + g[:, None] * (np.sin(th)[None, :, None] * R[:, None, 1:])
-    m = grid(P, w if np.ndim(w) == 1 else np.repeat(w[:, None], n, 1), uv=strands(len(C), n), **a)
+    m = grid(P, w if np.ndim(w) == 1 else np.repeat(w[:, None], n, 1), uv=strands(len(C), n, vmax=.60), **a)
     c = np.repeat(C[:, None], n, 1).reshape(-1, 3)
     if ((m.v - c) * m.normals()).sum() < 0:
         flip(m)
@@ -183,7 +185,7 @@ def ball(c, r, w, n=14, k=9, **a):
     f = np.linspace(.02, np.pi - .02, k)[:, None]
     t = np.linspace(0, 2 * np.pi, n, endpoint=False)[None]
     d = np.stack([np.sin(f) * np.cos(t), np.cos(f) * np.ones_like(t), np.sin(f) * np.sin(t)], -1)
-    m = grid(c + d * np.asarray(r), w, uv=strands(k, n), **a)
+    m = grid(c + d * np.asarray(r), w, uv=strands(k, n, vmax=.58), **a)
     if ((m.v - c) * m.normals()).sum() < 0:
         flip(m)
     return m
@@ -260,68 +262,84 @@ def hair(sk, k):
         """a thin coat under the locks that runs out to nothing at the hairline"""
         return shell(sk, line, lambda t, q: thick(t, q) * (1 - ss(.70, 1, q)) + .0012, seed=seed, clump=.10, inner=False, taper=0, NPc=rows)
 
-    if k == 1:  # swept back, longer on top
-        n = natural()
-        coat = base(lambda t: n(t) + j(t), lambda t, q: .007 + .017 * np.exp(-((q - .42) / .36) ** 2) * np.exp(-(t / 1.25) ** 4) + .004 * (1 - q), 5)
-        for f0, f1, cnt, sp, hh, wd in ((.10, .95, 9, 1.3, .017, .015), (.45, 1.10, 14, 1.15, .020, .0145), (.83, .55, 17, .85, .023, .0135)):
+    if k == 1:  # modern Asian swept-side / comma-style short hair (natural off-center part, clean head-hugging silhouette)
+        n = natural(front=.80)
+        coat = base(lambda t: n(t) + j(t), lambda t, q: .007 + .016 * np.exp(-((q - .42) / .38) ** 2) * np.exp(-(t / 1.3) ** 4) + .004 * (1 - q), 5)
+        for f0, f1, cnt, sp, hh, wd in ((.10, .95, 11, 1.26, .016, .0145), (.42, 1.08, 16, 1.12, .018, .014), (.76, .52, 22, .90, .019, .014)):
             for i in range(cnt):
-                t = (i / (cnt - 1) * 2 - 1) * sp + R.normal() * .05
-                s = D(t, f0 + R.normal() * .02 + (.10 * (a(t) / .85) ** 2 if f0 > .8 else 0))
-                e = D(np.pi - (np.pi - a(t)) * .0 - (np.sign(t) or 1) * 0 + 0, .0) if False else D(np.pi * np.sign(t + 1e-6) - t * (.95 if f0 < .8 else .8), (1.35 if f0 < .2 else 1.05 if f0 < .8 else .62) + R.normal() * .10)
-                L.add(lambda q, s=s, e=e, b=R.normal() * .05: bulge(s, e, q, b), lambda q, h=hh * R.uniform(.85, 1.15), lo=f0 > .8: (.001 if lo else .010) + h * np.sin(np.pi * np.clip(q * .80 + (.0 if lo else .15), 0, 1)) ** .8, wd * R.uniform(.85, 1.2), n=8)
-        for s0 in (-1, 1):  # combed back over the ears
-            for i in range(9):
-                t, f = 1.02 + i * .055 + R.normal() * .03, .98 + i * .02 + R.uniform(-.12, .16)
-                L.add(lambda q, s=D(s0 * t, f), e=D(s0 * (t + R.uniform(.75, 1.0)), f + R.uniform(.28, .5)): slerp(s, e, q[:, None]), lambda q: .003 + .009 * np.sin(np.pi * np.clip(q * .9 + .05, 0, 1)), .0125, n=6, dark=.92)
-        for i in range(12):  # back of the head, down
-            t = np.pi + (i / 11 - .5) * 2.3 + R.normal() * .04
-            L.add(lambda q, s=D(t, .95 + R.uniform(-.2, .1)), e=D(t + R.normal() * .08, 1.83 + R.uniform(-.1, .14) - .22 * a(i / 11 - .5)): slerp(s, e, q[:, None]), lambda q: .006 + .007 * np.sin(np.pi * np.clip(q * .9 + .05, 0, 1)) - .005 * q ** 3, .0145, n=6, dark=.9)
+                t = (i / (cnt - 1) * 2 - 1) * sp + R.normal() * .04
+                # natural side-swept direction from soft off-center part near t = +0.32; hug temples tightly so no lock detaches
+                side_bias = .18 * np.tanh((t - .32) * 2.2)
+                crown_k = 0.48 + 0.52 * np.exp(-(t / 0.82) ** 2)
+                s = D(t, f0 + R.normal() * .02 + (.09 * (a(t) / .90) ** 2 if f0 > .7 else 0))
+                e = D(np.pi * np.sign(t - .28 + 1e-6) - (t - side_bias) * (.90 if f0 < .7 else .72), (1.32 if f0 < .2 else 1.02 if f0 < .7 else .64) + R.normal() * .08)
+                L.add(lambda q, s=s, e=e, b=side_bias * .24 + R.normal() * .03: bulge(s, e, q, b), lambda q, h=hh * crown_k * R.uniform(.86, 1.12), lo=f0 > .7, ck=crown_k: (.002 if lo else .005 + .004 * ck) + h * np.sin(np.pi * np.clip(q * .82 + (.04 if lo else .14), 0, 1)) ** .8, wd * R.uniform(.86, 1.14), n=8, tip=.88)
+        # soft comma-style forehead temple wisps so front hairline looks natural and modern
+        for i in range(10):
+            u = i / 9 * 2 - 1
+            t0 = .30 + u * .62
+            s = D(t0, .58 + R.uniform(-.04, .05))
+            e = D(t0 + np.sign(u + .05) * .26, .92 + .14 * abs(u) + R.uniform(-.04, .05))
+            L.add(lambda q, s=s, e=e, b=np.sign(u + .05) * .12: bulge(s, e, q, b), lambda q: .011 + .007 * np.sin(np.pi * q) - .005 * q, .0115, n=7, tip=.82)
+        for s0 in (-1, 1):  # neatly tapered sides swept over the ears
+            for i in range(10):
+                t, f = 1.00 + i * .052 + R.normal() * .025, .96 + i * .022 + R.uniform(-.10, .14)
+                L.add(lambda q, s=D(s0 * t, f), e=D(s0 * (t + R.uniform(.75, 1.0)), f + R.uniform(.28, .48)): slerp(s, e, q[:, None]), lambda q: .003 + .0085 * np.sin(np.pi * np.clip(q * .9 + .05, 0, 1)), .012, n=6, dark=.92, tip=.86)
+        for i in range(14):  # layered nape
+            t = np.pi + (i / 13 - .5) * 2.35 + R.normal() * .035
+            L.add(lambda q, s=D(t, .94 + R.uniform(-.18, .10)), e=D(t + R.normal() * .07, 1.84 + R.uniform(-.08, .12) - .20 * a(i / 13 - .5)): slerp(s, e, q[:, None]), lambda q: .006 + .0065 * np.sin(np.pi * np.clip(q * .9 + .05, 0, 1)) - .005 * q ** 3, .014, n=6, dark=.9, tip=.88)
         return L.done(coat), None
-    if k == 2:  # faded sides, short choppy top
-        n = lambda t: np.interp(a(t), [0, .35, .8, 1.1, 1.5, 2.3, np.pi], [.80, .81, .93, 1.02, 1.04, 1.14, 1.24])
-        coat = base(lambda t: n(t) + j(t), lambda t, q: .011 + .003 * (1 - q), 5, rows=10)
-        for f0, f1, cnt in ((.0, .5, 9), (.30, .72, 17), (.58, .92, 23)):
+    if k == 2:  # modern Asian two-block / textured taper fade (soft textured front crop hides rigid helmet line)
+        n = lambda t: np.interp(a(t), [0, .35, .8, 1.1, 1.5, 2.3, np.pi], [.83, .84, .95, 1.06, 1.12, 1.24, 1.38])
+        coat = base(lambda t: n(t) + j(t), lambda t, q: (.011 + .003 * (1 - q)) * (1 - .45 * ss(.55, 1, q) * (a(t) > 1.2)), 5, rows=12)
+        for f0, f1, cnt in ((.0, .5, 10), (.28, .72, 18), (.54, .94, 26)):
             for i in range(cnt):
-                t = (i + R.uniform(-.3, .3)) / cnt * 2 * np.pi
+                t = (i + R.uniform(-.28, .28)) / cnt * 2 * np.pi
                 t = (t + np.pi) % (2 * np.pi) - np.pi
-                e1 = min(f1, float(n(t)) + (.055 if a(t) < .8 else -.02)) + R.normal() * .025
-                s = D(t * .9 + .25, f0 + .02)
-                front = np.exp(-(t / .8) ** 2)
-                L.add(lambda q, s=s, e=D(t + R.normal() * .10 - .12 * front, e1): bulge(s, e, q, R.normal() * .03), lambda q, h=(.011 + .008 * front) * R.uniform(.8, 1.2), g=front: .004 + h * np.sin(np.pi * np.clip(q * .72 + .18, 0, 1)) + .004 * g * q, .0115 * R.uniform(.85, 1.2), n=5)
+                front = np.exp(-(t / .85) ** 2)
+                e1 = min(f1 + .08 * front, float(n(t)) + (.11 * front if a(t) < .85 else -.01)) + R.normal() * .022
+                s = D(t * .9 + .22, f0 + .02)
+                L.add(lambda q, s=s, e=D(t + R.normal() * .08 - .14 * front, e1): bulge(s, e, q, R.normal() * .03), lambda q, h=(.011 + .008 * front) * R.uniform(.82, 1.18), g=front: .004 + h * np.sin(np.pi * np.clip(q * .74 + .16, 0, 1)) + .003 * g * q, .0115 * R.uniform(.86, 1.16), n=6, tip=.84)
         return L.done(coat), None
-    if k in (3, 4):  # bob, shoulder length
+    if k in (3, 4):  # bob & shoulder-length with airy Asian curtain bangs + face-framing side layers
         coat = shell(sk, lambda t: np.interp(a(t), [0, .5, .9, 1.2, np.pi], [1.02, 1.06, 1.36, 1.5, 1.6]) + j(t), lambda t, q: (.013 + .005 * np.sin(np.clip(q, 0, 1) * np.pi)) * (1 - .9 * ss(.75, 1, q) * (a(t) < 1.0)) + .001, seed=8, clump=.08, taper=0, inner=False, NPc=12)
-        for i in range(17):  # fringe
-            t = (i / 16 * 2 - 1) * .92 + R.normal() * .02
-            L.add(lambda q, s=D(t * .55, .08 + R.uniform(-.03, .04)), e=D(t * 1.02 + R.normal() * .03, 1.17 + .10 * (t / .92) ** 2 + R.uniform(-.05, .05)): slerp(s, e, q[:, None]), lambda q: .013 + .006 * np.sin(np.pi * q) - .004 * q, .0125, n=7, tip=.95)
-        for i in range(22):  # over the crown, down the sides and back
-            t = .95 + i / 21 * (2 * np.pi - 1.9) + R.normal() * .03
-            L.add(lambda q, s=D(t, .05 + R.uniform(-.02, .03)), e=D(t + R.normal() * .04, 1.45 + R.uniform(-.1, .15)): slerp(s, e, q[:, None]), lambda q: .014 + .008 * np.sin(np.pi * np.clip(q, 0, 1)) , .0165, n=6, dark=.95, tip=.8)
+        for i in range(28):  # airy soft Asian see-through curtain bangs framing forehead & cheekbones
+            u = i / 27 * 2 - 1
+            t = u * .96 + R.normal() * .015
+            center_gap = .075 * np.exp(-((u - .08) / .24) ** 2)
+            # side pieces sweep gracefully longer past temples to frame cheeks
+            side_len = .22 * (abs(u) ** 1.7)
+            sweep = .12 * np.sign(u - .08) * (1 - np.exp(-((u - .08) / .42) ** 2))
+            L.add(lambda q, s=D(t * .48, .08 + R.uniform(-.03, .04)), e=D(t * 1.03 + sweep + R.normal() * .018, 1.17 - center_gap + side_len + R.uniform(-.03, .03)): slerp(s, e, q[:, None]), lambda q: .012 + .0055 * np.sin(np.pi * q) - .005 * q, .0098 * R.uniform(.85, 1.12), n=8, tip=.80)
+        for i in range(24):  # over the crown, down the sides and back
+            t = .92 + i / 23 * (2 * np.pi - 1.84) + R.normal() * .028
+            L.add(lambda q, s=D(t, .05 + R.uniform(-.02, .03)), e=D(t + R.normal() * .035, 1.48 + R.uniform(-.08, .14)): slerp(s, e, q[:, None]), lambda q: .014 + .008 * np.sin(np.pi * np.clip(q, 0, 1)), .016, n=6, dark=.95, tip=.82)
         J = sk.b.P['Head'][1]
-        tip = (lambda t: J + np.interp(a(t), [0.9, 1.4, 2.2, np.pi], [-.002, .000, .004, .010])) if k == 3 else (lambda t: J + np.interp(a(t), [0.9, 1.4, 2.2, np.pi], [-.105, -.115, -.125, -.135]))
+        tip = (lambda t: J + np.interp(a(t), [0.9, 1.4, 2.2, np.pi], [-.006, -.004, .002, .008])) if k == 3 else (lambda t: J + np.interp(a(t), [0.9, 1.4, 2.2, np.pi], [-.085, -.110, -.128, -.138]))
         parts = []
         H = Locks(sk, 40 + k)
         q4 = H.rng
         for t0, t1 in ((.98, np.pi), (-np.pi, -.98)):
-            curl = .02 if k == 3 else -.006
-            parts.append(curtain(sk, t0, t1, lambda T: np.full_like(T, 1.0), tip, lambda T, q: .012 + .012 * q + .004 * (a(T) > 2.3), .02, N=22, K=11 if k == 3 else 14, seed=k + 2, curl=curl, bones=None if k == 3 else 1.))
-            for i in range(15):  # loose locks over the sheet, ends at their own lengths
-                t = t0 + (t1 - t0) * (i + .5) / 15 + q4.normal() * .02
+            curl = .022 if k == 3 else .008
+            parts.append(curtain(sk, t0, t1, lambda T: np.full_like(T, 1.0), tip, lambda T, q: .011 + .011 * q + .004 * (a(T) > 2.3), .018, N=24, K=12 if k == 3 else 15, seed=k + 2, curl=curl, bones=None if k == 3 else 1.))
+            for i in range(18):  # feathered layered locks draping cleanly along jaw/shoulders
+                t = t0 + (t1 - t0) * (i + .5) / 18 + q4.normal() * .018
                 fs = np.linspace(.95, 1.65, 4)
-                A = np.stack([sk.at(np.array(t), np.array(f), np.array(.016 + .010 * (f - .95))) for f in fs])
+                A = np.stack([sk.at(np.array(t), np.array(f), np.array(.015 + .010 * (f - .95))) for f in fs])
                 dn = unit((A[-1] - sk.c) * [1, 0, 1])
-                y1 = float(tip(np.array(t))) + q4.uniform(-.030, .012)
+                y1 = float(tip(np.array(t))) + q4.uniform(-.026, .016)
                 m = 4 if k == 3 else 6
                 g = np.linspace(0, 1, m + 1)[1:]
                 rb = np.linalg.norm((A[-1] - sk.c) * [1, 0, 1])
-                rr = rb * (1 - .10 * g ** 1.3) - curl * g ** 3 + .003 + .004 * np.sin(g * 3 + i)
-                B = np.stack([sk.c[0] + dn[0] * rr, A[-1][1] + (y1 - A[-1][1]) * g, sk.c[2] + dn[2] * rr], -1)
+                rr = rb * (1 - .10 * g ** 1.3) - curl * g ** 3 + .003 + .0035 * np.sin(g * 3 + i)
+                drape_z = (0.022 if k == 4 else 0.005) * (g ** 1.4) * np.exp(-((abs(t) - 1.15) / 0.55) ** 2)
+                B = np.stack([sk.c[0] + dn[0] * rr, A[-1][1] + (y1 - A[-1][1]) * g, sk.c[2] + dn[2] * rr + drape_z], -1)
                 C = np.concatenate([A, B])
                 W = np.repeat(sk.bone()[None], len(C), 0)
                 if k == 4:
                     gg = np.concatenate([np.zeros(4), np.clip((g * .6 + .4 - .55) / .45, 0, 1)])[:, None]
                     W = W * (1 - gg) + sk.bone('Neck') * gg * .45 + sk.bone('Spine2') * gg * .55
-                H.strip(C, np.repeat(dn[None], len(C), 0), .0135 * q4.uniform(.8, 1.2), W, tip=.92)
+                H.strip(C, np.repeat(dn[None], len(C), 0), .0125 * q4.uniform(.82, 1.16), W, tip=.82)
         return L.done(coat), H.done(*parts)
     if k in (5, 6):  # tied back
         n = natural(front=.79)

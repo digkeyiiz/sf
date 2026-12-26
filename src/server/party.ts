@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
+import type { Look } from '../br/shared/avatar.ts';
 import type { GameKind, ViewKind } from '../br/shared/tdm.ts';
 import { DEAD } from '../br/shared/horde.ts';
 import { PARTY_CAP, PARTY_CODE, TEAM_SIZE, cleanCode, type PartyAck, type PartyView } from '../br/shared/party.ts';
@@ -9,11 +10,11 @@ import { PARTY_CAP, PARTY_CODE, TEAM_SIZE, cleanCode, type PartyAck, type PartyV
  * and the whole room lands in the same match. Rooms live in memory, but a code can always be reopened:
  * the first person through an old link simply gets the room back, so a link in a chat group never dies.
  */
-interface Member { key: string; accountId: string; name: string; look: number; group: number; socket: Socket | null; lostAt: number }
+interface Member { key: string; accountId: string; name: string; look: Look; group: number; socket: Socket | null; lostAt: number }
 interface Party { code: string; /** account that opened the room; leads again whenever it is back */ owner: string; leader: string; members: Member[]; level: PartyView['level']; open: boolean; game: GameKind; view: ViewKind; run: string; emptyAt: number }
 
 export interface PartyHost {
-  identify(accountId: unknown): { accountId?: string; name: string; look: number } | null;
+  identify(accountId: unknown): { accountId?: string; name: string; look: Look } | null;
   allow(key: string, max: number, windowMs: number): boolean;
   /** Finds or makes a match with room for the whole party and holds the plane until these accounts are in. */
   open(o: { level: PartyView['level']; open: boolean; game: GameKind; view: ViewKind; accounts: string[] }): string;
@@ -89,7 +90,7 @@ export function createParties(io: Server, host: PartyHost) {
     const m = p?.members.find((q) => q.accountId === acc && q.socket === s);
     return p && m ? [p, m] : null;
   };
-  function enter(s: Socket, p: Party, who: { accountId: string; name: string }, look: number): PartyAck {
+  function enter(s: Socket, p: Party, who: { accountId: string; name: string }, look: Look): PartyAck {
     let m = p.members.find((q) => q.accountId === who.accountId);
     if (m) {
       // same person again: a refresh, a second tab, or the line coming back

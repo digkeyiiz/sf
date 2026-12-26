@@ -12,14 +12,15 @@ const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
 const out = [];
 const table = {};
 let at = 0;
-const ERR = (n) => (/skin/.test(n) ? [0.0010, 0.0045, 0.012] : /hands/.test(n) ? [0.0014, 0.008, 0.02] : /eyes/.test(n) ? [0.0003, 0.0012, 1] : /hair|tail|hat/.test(n) ? [0.0010, 0.008, 0.022] : /\+|belt/.test(n) ? [0.0008, 0.006, 1] : [0.0011, 0.009, 0.024]);
+const ERR = (n) => (/skin/.test(n) ? [0.00018, 0.0045, 0.012] : /hands/.test(n) ? [0.0010, 0.008, 0.02] : /eyes/.test(n) ? [0.0002, 0.0012, 1] : /hair|tail/.test(n) ? [0.00045, 0.008, 0.022] : /hat/.test(n) ? [0.0009, 0.008, 0.022] : /\+|belt/.test(n) ? [0.0007, 0.006, 1] : [0.0009, 0.009, 0.024]);
 for (const h of head) {
   const P = new Float32Array(buf, h.at, h.n * 3);
   const N = new Float32Array(buf, h.at + h.n * 12, h.n * 3);
   const I = new Uint32Array(buf, h.at + h.n * 24, h.f * 3);
   const L = ERR(h.name).map((e) => {
     if (e >= 1) return new Uint32Array(0);
-    const [r] = S.simplifyWithAttributes(I, P, 3, N, 3, new Array(3).fill(/skin/.test(h.name) && e > 0.002 ? 0.03 : 0.012), null, 0, e, ['ErrorAbsolute', ...(e > 0.004 ? ['Prune'] : [])]);
+    const nw = /skin/.test(h.name) ? (e < 0.001 ? 0.06 : 0.03) : 0.012;
+    const [r] = S.simplifyWithAttributes(I, P, 3, N, 3, [nw, nw, nw], null, 0, e, ['ErrorAbsolute', ...(e > 0.004 ? ['Prune'] : [])]);
     return r;
   });
   table[h.name] = L.map((l) => {

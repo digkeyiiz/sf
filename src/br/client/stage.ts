@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Look } from '../shared/avatar';
 import type { World } from '../shared/world';
 import { MODE } from '../shared/sim';
 import type { BrAssets } from './assets';
@@ -12,9 +13,10 @@ import { WEATHERS, type WeatherId } from './weather';
 import { makeVehicle, rollVehicles, type Vehicle } from '../shared/vehicle';
 import { prefs } from './prefs';
 import { lerp } from '../shared/rng';
+import { queueWardrobeShots } from './icons';
 
 export type StageView = 'main' | 'squad' | 'gear' | 'party' | 'settings';
-export interface StageActor { key: string; look: number; name?: string; dim?: boolean; /** without armour and pack, to show the clothes */ bare?: boolean }
+export interface StageActor { key: string; look: Look; name?: string; dim?: boolean; /** without armour and pack, to show the clothes */ bare?: boolean }
 
 /** Where the menu takes place, in world metres. */
 export interface StageSpot { x: number; z: number; yaw: number }
@@ -38,7 +40,7 @@ export class Stage {
   private kit: OperatorKit;
   private cars: VehicleView;
   private fill: THREE.PointLight;
-  private ops = new Map<string, { op: Operator; look: number; k: number; slot: number; gun: number }>();
+  private ops = new Map<string, { op: Operator; look: Look; k: number; slot: number; gun: number }>();
   private actors: StageActor[] = [];
   private raf = 0;
   private last = 0;
@@ -63,6 +65,7 @@ export class Stage {
   /** wardrobe: head and shoulders instead of the whole figure */
   close = false;
   private spun = 0;
+  private skinsDrawn = false;
 
   constructor(private box: HTMLElement, private world: World, A: BrAssets, private Q: BrQuality, public spot: StageSpot = SPOT) {
     const r = new THREE.WebGLRenderer({ antialias: !Q.post, powerPreference: 'high-performance', stencil: false });
@@ -81,8 +84,8 @@ export class Stage {
     this.kit.ground = (x, z, y) => world.groundAt(x, z, y + 0.55, 0.06);
     this.fx = new Fx(false);
     this.scene.add(this.fx.group, this.cam);
-    // a soft key from the camera side, so faces and rifles read against the sun
-    this.fill = new THREE.PointLight(0xcfdcea, 9, 11, 1.6);
+    // a soft warm-neutral fill from near the camera, so faces read naturally without harsh side-shadows or cool cast
+    this.fill = new THREE.PointLight(0xffead4, 7.5, 11, 1.5);
     this.scene.add(this.fill);
     this.cars = new VehicleView(adopt, noise, 500, 1);
     this.scene.add(this.cars.group);
@@ -113,6 +116,15 @@ export class Stage {
   setView(v: StageView) {
     this.mode = v;
     if (v !== 'gear') this.spin = 0;
+    if (v === 'gear' && !this.skinsDrawn) {
+      this.skinsDrawn = true;
+      try {
+        queueWardrobeShots(this.r, this.kit, () => this.dead);
+      } catch (e) {
+        this.skinsDrawn = false;
+        console.warn('queueWardrobeShots failed', e);
+      }
+    }
   }
   setActors(l: StageActor[]) {
     this.actors = l.slice(0, 4);
@@ -252,8 +264,8 @@ export class Stage {
     c.rotateZ(Math.sin(t * 0.23) * 0.0022);
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
-    this.at(-2.1, 0, 2.7, this.fill.position);
-    this.fill.position.y = this.aim.y + 1.25;
+    this.at(-0.95, 0, 2.9, this.fill.position);
+    this.fill.position.y = this.aim.y + 0.72;
     this.spun += (this.spin - this.spun) * Math.min(1, dt * 6);
     const s = this.spot;
     // slot 0 is the player; friends stand a step behind on both sides
@@ -265,8 +277,8 @@ export class Stage {
       const y = this.world.groundAt(tmp.x, tmp.z, this.world.heightAt(tmp.x, tmp.z) + 3, 0.2);
       const yaw = s.yaw + Math.PI + yw * 0.8 + (o.slot ? 0 : this.spun - 0.32) + Math.sin(t * 0.21 + o.slot * 2) * 0.05;
       const st: OperatorState = {
-        x: tmp.x, y, z: tmp.z, yaw, pitch: Math.sin(t * 0.33 + o.slot) * 0.03 - 0.02, vx: 0, vz: 0, stance: 0, mode: MODE.ground, ads: false, reloading: false, using: false, swim: false, grounded: true,
-        gun: GUNS_SHOWN[o.slot], att: 0, vest: a.bare || o.slot === 3 ? 0 : 2, helmet: o.slot === 2 ? 2 : 0, bag: a.bare ? 0 : o.slot === 2 ? 3 : o.slot ? 2 : 0, plant: true, rest: true, gaze: Math.sin(t * 0.37 + o.slot * 1.7) * 0.22 + Math.sin(t * 0.11 + o.slot) * 0.2,
+        x: tmp.x, y, z: tmp.z, yaw, pitch: Math.sin(t * 0.33 + o.slot) * 0.02 + 0.02, vx: 0, vz: 0, stance: 0, mode: MODE.ground, ads: false, reloading: false, using: false, swim: false, grounded: true,
+        gun: GUNS_SHOWN[o.slot], att: 0, vest: a.bare || o.slot === 3 ? 0 : 2, helmet: o.slot === 2 ? 2 : 0, bag: a.bare ? 0 : o.slot === 2 ? 3 : o.slot ? 2 : 0, plant: true, rest: true, gaze: Math.sin(t * 0.37 + o.slot * 1.7) * 0.14 + Math.sin(t * 0.11 + o.slot) * 0.12,
       };
       o.op.update(st, dt, true);
     }
@@ -274,7 +286,7 @@ export class Stage {
     this.fx.update(dt, c.position);
     this.cars.update(t, t, dt, c.position, 1, this.ferry);
     this.view.update(t, false);
-    const fl = this.view.rain.update(dt, this.w === 'rain', false);
+    const fl = this.view.rain.update(dt, this.w === 'rain' ? 1 : 0, false, this.cam.position);
     if (this.w === 'rain') this.view.flash(fl);
     this.post.set(0, 0);
     this.glass(dt);

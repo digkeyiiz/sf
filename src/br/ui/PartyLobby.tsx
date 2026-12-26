@@ -8,7 +8,7 @@ import type { StageActor } from '../client/stage';
 import { detectTouchDevice, toggleFullscreenLandscape } from '../../shared/controls';
 import { Backdrop } from './Backdrop';
 import { InviteBox } from './Invite';
-import { lookHex, readLook } from '../shared/avatar';
+import { lookHex, readLook, type Look } from '../shared/avatar';
 import { Gift, giftLook, type GiftBox } from './Gift';
 import { SIDE } from '../shared/arena';
 import { hoverSound, Hull, menuKeys, Option, Stepper } from './parts';
@@ -44,11 +44,11 @@ export function PartyLobby({ party, gift, onEnter, onLeave }: { party: PartyApi;
   const here = p.members.filter((m) => m.online && !m.playing).length;
   const groups = Math.min(TEAMS.length, Math.max(1, ...p.members.map((m) => m.group + 1)) + (n > 1 ? 1 : 0));
   const mine = p.members.filter((m) => m.group === (me?.group ?? 0));
-  const [tried, setTried] = useState<number | null>(null);
+  const [tried, setTried] = useState<Look | null>(null);
   const actors: StageActor[] = [...mine].sort((a, b) => Number(b.key === party.you) - Number(a.key === party.you)).map((m) => ({ key: m.key === party.you ? 'me' : m.key, look: gift && m.key === party.you ? (tried ?? giftLook(m.look, gift.gift)) : m.look, name: m.name, dim: !m.online }));
   const invite = async () => {
     const url = inviteUrl(p.code);
-    if (detectTouchDevice() && typeof navigator.share === 'function') return void navigator.share({ title: 'War Lock Zone Survivors', text: inviteText(me?.name ?? ''), url }).catch(() => {});
+    if (detectTouchDevice() && typeof navigator.share === 'function') return void navigator.share({ title: 'Silent Isle: Survivors (SIS)', text: inviteText(me?.name ?? ''), url }).catch(() => {});
     if (await copyText(url)) {
       ui.select();
       setCopied(true);

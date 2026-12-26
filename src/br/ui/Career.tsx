@@ -24,7 +24,7 @@ export function Emblem({ rp, size = 120 }: { rp: number; size?: number }) {
       <circle cx="60" cy="60" r="38" fill="rgb(7 27 31 / 0.72)" stroke={s.color} strokeWidth="1.5" />
       {s.step > 0
         ? Array.from({ length: 4 - s.step }, (_, i) => <path key={i} d={`M42 ${66 - i * 12 + (3 - s.step) * 6}l18 -11 18 11`} fill="none" stroke={s.color} strokeWidth="6" />)
-        : <path d="M60 36a13 13 0 0 1 7 24l4 22H49l4-22a13 13 0 0 1 7-24z" fill={s.color} />}
+        : <g fill={s.color}><path d="M60 32L67 51L86 58L67 65L60 84L53 65L34 58L53 51Z" /><circle cx="60" cy="58" r="5" fill="#071b1f" /></g>}
     </svg>
   );
 }

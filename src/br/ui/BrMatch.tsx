@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Look } from '../shared/avatar';
 import type { Reward } from '../shared/rank';
 import { useLang } from '../../i18n';
 import { RotateCcw } from 'lucide-react';
@@ -37,7 +38,7 @@ export interface BrMatchProps {
   kind: 'solo' | 'online';
   name: string;
   level: BotLevel;
-  look: number;
+  look: Look;
   squad?: number;
   weather?: WeatherId | 'any';
   game?: GameKind;
@@ -127,7 +128,7 @@ export function BrMatch(p: BrMatchProps) {
   useEffect(() => {
     let dead = false;
     const el = box.current!;
-    const tick = () => new Promise((r) => setTimeout(r, 30));
+    const tick = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
     (async () => {
       if (touch) void toggleFullscreenLandscape(true);
       const { guess, t } = pickTier(touch, tier);
@@ -211,7 +212,7 @@ export function BrMatch(p: BrMatchProps) {
       await g.warmup();
       if (dead) return;
       setLoad(null);
-      setTimeout(() => !dead && setGone(true), 1200);
+      setTimeout(() => !dead && setGone(true), 700);
       g.setMini(mini.current);
       g.run();
     })().catch((e: Error) => {

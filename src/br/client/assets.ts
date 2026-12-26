@@ -34,7 +34,10 @@ function image(file: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
     const i = new Image();
     i.crossOrigin = 'anonymous';
-    i.onload = () => res(i);
+    i.onload = () => {
+      if (typeof i.decode === 'function') i.decode().then(() => res(i), () => res(i));
+      else res(i);
+    };
     i.onerror = () => rej(new Error('โหลดไฟล์ไม่สำเร็จ: ' + file));
     i.src = assetUrl(file);
   });
@@ -49,17 +52,27 @@ async function strip(file: string, layers: number, size: number, srgb: boolean, 
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.imageSmoothingQuality = 'high';
+  const drawLayer = (src: HTMLImageElement, l: number) => {
+    if (flip) {
+      g.save();
+      g.translate(0, size);
+      g.scale(1, -1);
+      g.drawImage(src, 0, l * cell, src.naturalWidth, cell, 0, 0, size, size);
+      g.restore();
+    } else {
+      g.drawImage(src, 0, l * cell, src.naturalWidth, cell, 0, 0, size, size);
+    }
+  };
   for (let l = 0; l < layers; l++) {
-    g.drawImage(img, 0, l * cell, img.naturalWidth, cell, 0, 0, size, size);
+    drawLayer(img, l);
     const d = g.getImageData(0, 0, size, size).data;
     if (aimg) {
-      g.drawImage(aimg, 0, l * cell, aimg.naturalWidth, cell, 0, 0, size, size);
+      drawLayer(aimg, l);
       const a = g.getImageData(0, 0, size, size).data;
       for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i];
     }
-    const o = l * size * size * 4;
-    if (flip) for (let y = 0; y < size; y++) out.set(d.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), o + y * size * 4);
-    else out.set(d, o);
+    out.set(d, l * size * size * 4);
+    if ((l & 1) === 1 && l + 1 < layers) await new Promise<void>((r) => setTimeout(r, 0));
   }
   const t = new THREE.DataArrayTexture(out, size, size, layers);
   t.format = THREE.RGBAFormat;
@@ -173,7 +186,7 @@ export async function loadBrAssets(texSize: number, aniso: number, onProgress: (
   sky.minFilter = THREE.LinearFilter;
   sky.generateMipmaps = false;
   sky.wrapT = THREE.ClampToEdgeWrapping;
-  await type;
+  await Promise.race([type, new Promise<void>((r) => setTimeout(r, 300))]);
   return {
     terrainColor, terrainNormal, structColor, structNormal, veg: vegTex, impColor, impNormal, sky, waterNormal,
     species: v.species, rocks: v.rocks,

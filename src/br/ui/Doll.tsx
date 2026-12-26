@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Look } from '../shared/avatar';
 import { detectTouchDevice } from '../../shared/controls';
 import { brAssets, loadTier, pickTier } from '../client/loader';
 import type { DollView } from '../client/doll';
@@ -11,7 +12,7 @@ export const dollSpin = (d: number) => {
 };
 
 /** Figure for devices that do not run the live island behind the menu. */
-export function Doll({ look, close = false }: { look: number; close?: boolean }) {
+export function Doll({ look, close = false }: { look: Look; close?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const now = useRef(look);

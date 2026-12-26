@@ -46,7 +46,7 @@ export function InviteBox({ code, name, qr = true }: { code: string; name: strin
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: share ? '1fr 1fr' : '1fr', gap: 8, marginTop: 10 }}>
         <button type="button" data-nav className="sub" title={inviteLabel(code)} onClick={() => void copy()}>{done ? <><Check size={18} />คัดลอกแล้ว</> : <><Copy size={18} />คัดลอกลิงก์</>}</button>
-        {share && <button type="button" className="sub" onClick={() => void navigator.share({ title: 'War Lock Zone Survivors', text, url }).catch(() => {})}><Share2 size={18} />แชร์ทางอื่น</button>}
+        {share && <button type="button" className="sub" onClick={() => void navigator.share({ title: 'Silent Isle: Survivors (SIS)', text, url }).catch(() => {})}><Share2 size={18} />แชร์ทางอื่น</button>}
       </div>
       <span className="sr-only" aria-live="polite">{done ? 'คัดลอกลิงก์แล้ว' : ''}</span>
     </div>

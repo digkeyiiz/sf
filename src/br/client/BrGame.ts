@@ -31,13 +31,13 @@ import { VehicleView, type Car } from './vehicles';
 import { wheelSpots, VEHICLES, cannotShoot, hiddenSeat, makeVehicle, pushFromVehicles, rayVehicle, rollVehicles, seatOf, stepVehicle, vehicleDistance, vehicleToWorld, type Vehicle } from '../shared/vehicle';
 import { BrAudio } from './audio';
 import { tr } from '../../i18n';
-import { drawIcons } from './icons';
+import { queueIcons } from './icons';
 import type { Gait, Ground } from './sound3d';
 import { WEATHERS, weatherFor } from './weather';
 import { drawDistricts, drawMapImage, drawStorm } from './mapImage';
 import { drawFieldMap } from './fieldMap';
 import { ARENA, SIDE_HEX, inHome, spawnsOf } from '../shared/arena';
-import { FINISHES, NEW_AVATAR, packLook, readLook, sideLook } from '../shared/avatar';
+import { FINISHES, NEW_AVATAR, packLook, readLook, sideLook, type Look } from '../shared/avatar';
 import { AimGuide, type Foe } from './aim';
 import { MouseLook } from './mouse';
 import { WALLS, WOUND, glances, pierce } from '../shared/ballistics';
@@ -135,7 +135,7 @@ export interface BrGameOptions {
   quality: BrQuality;
   link: BrLink;
   settings: ControlSettings;
-  look: number;
+  look: Look;
   touch: boolean;
   /** Camera of the match, the same for everybody in it. */
   view: 'fpp' | 'tpp';
@@ -190,7 +190,7 @@ export class BrGame {
   private dead = false;
   // network state
   private init: BrInit | null = null;
-  private roster = new Map<number, { name: string; team: number; bot: boolean; look: number; k: number; d: number; zed: number }>();
+  private roster = new Map<number, { name: string; team: number; bot: boolean; look: Look; k: number; d: number; zed: number }>();
   loot = new Map<number, Loot>();
   private remotes = new Map<number, Remote>();
   private snap: Snapshot | null = null;
@@ -254,6 +254,8 @@ export class BrGame {
   private blind = 0;
   private hurt = 0;
   private gas = 0;
+  private lensRain = 0;
+  private lastFlash = 0;
   // adaptive resolution
   private scale = 1;
   private fAcc = 0;
@@ -317,7 +319,7 @@ export class BrGame {
     this.scene.add(this.cars.group);
     adopt(this.nadeMat);
     this.scene.add(this.storm.mesh);
-    this.mapImg = drawMapImage(this.world, Q.tier === 'low' ? 1024 : 2048);
+    this.mapImg = drawMapImage(this.world, Q.tier === 'low' || Q.tier === 'medium' ? 1024 : 1536);
     this.resize();
     this.fpp = o.view === 'fpp';
     this.bind();
@@ -353,7 +355,7 @@ export class BrGame {
       rot.root.position.set(at.x - 1, at.y - 1, at.z - 4);
       this.scene.add(rot.root);
     }
-    drawIcons(this.renderer);
+    queueIcons(this.renderer, () => this.dead);
     try {
       this.renderer.setRenderTarget(this.post.target);
       const ready = this.renderer.compileAsync(this.scene, this.cam);
@@ -370,14 +372,14 @@ export class BrGame {
     this.storm.mesh.visible = false;
     this.arcDots!.visible = this.arcRing!.visible = false;
     this.scene.remove(nade);
-    await heard;
+    await Promise.race([heard, new Promise<void>((r) => setTimeout(r, 400))]);
   }
   run() {
     this.last = performance.now();
     const loop = (t: number) => {
       if (this.dead) return;
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.3, (t - this.last) / 1000);
+      const dt = Math.min(0.05, (t - this.last) / 1000);
       this.last = t;
       if (dt > 0) this.frame(dt);
     };
@@ -484,7 +486,7 @@ export class BrGame {
     this.o.cb.lost(on);
   }
   /** outfits still to be put together, one at a time, before anybody comes into view */
-  private dress: number[] = [];
+  private dress: Look[] = [];
   private setRoster(l: BrInit['roster']) {
     for (const [idx, name, team, bot, look, k, d, z] of l) {
       this.roster.set(idx, { name, team, bot: !!bot, look, k: k ?? 0, d: d ?? 0, zed: (z ?? 0) - 1 });
@@ -943,9 +945,11 @@ export class BrGame {
     this.sunSeen += (want - this.sunSeen) * Math.min(1, dt * 9);
     const fast = this.drive ? clamp((Math.abs(this.drive.v) - 19) / 40, 0, 0.3) : 0;
     const g = this.gun();
+    const targetRain = this.rainAmount() > 0.12 && !this.roofed && this.mode !== MODE.wait ? this.rainAmount() * clamp(0.42 + this.pitch * 1.25, 0.18, 1) : 0;
+    this.lensRain += (targetRain - this.lensRain) * Math.min(1, dt * (targetRain > this.lensRain ? 1.6 : 0.42));
     this.post.glass({
       sharp: 0, blur: Math.min(1, this.shock * 0.95 + this.supp * 0.24 + fast), fringe: this.shock * 0.8 + this.hurt * 0.55 + this.supp * 0.15, focus: g && this.first() && this.ads > 0.5 && this.zoom() <= 2 ? this.ads * 0.62 : 0,
-      rain: this.raining() && !this.roofed && this.mode !== MODE.wait ? clamp(0.45 + this.pitch * 1.3, 0.16, 1) : 0, grain: 1, flash: Math.min(0.75, this.dazzle), sunX: sx, sunY: sy, sun: this.sunSeen,
+      rain: this.lensRain, grain: 1, flash: Math.min(0.75, this.dazzle), sunX: sx, sunY: sy, sun: this.sunSeen,
     }, k, this.view.sunColor);
   }
   private blast(x: number, y: number, z: number, d: number, k: number) {
@@ -1537,7 +1541,8 @@ export class BrGame {
       this.resize();
     }
     this.time += dt;
-    if (this.dress.length && this.seqF % 3 === 0) {
+    const dressStep = this.snap?.ph === 'play' ? 4 : 2;
+    if (this.dress.length && this.seqF % dressStep === 0) {
       const look = this.dress.pop()!;
       this.kit.avatar.geometry(look, this.field);
     }
@@ -1566,18 +1571,21 @@ export class BrGame {
     this.updateSelf(dt);
     this.fx.update(dt, this.cam.position);
     this.view.update(this.time, this.cam.position.y - Math.max(0, this.world.heightAt(this.cam.position.x, this.cam.position.z)) > 60);
-    if (this.snap && this.snap.ph !== 'lobby' && !this.zom && !this.field) this.storm.update(this.snap.z, this.cam.position, this.time, dt, this.view.haze);
+    if (this.snap && this.snap.ph !== 'lobby' && !this.zom && !this.field) this.storm.update(this.snap.z, this.cam.position, this.time, dt, this.view.haze, (this.view.U.uWind.value as THREE.Vector3).z, this.lastFlash);
     const w0 = this.view.weather;
-    if (this.view.storm(this.storm.under)) this.post.setAir(lerp(w0.density, 0.0068, this.storm.under), lerp(w0.sat, 0.8, this.storm.under));
-    const flash = this.view.rain.update(dt, this.raining(), this.cam.position.y - Math.max(0, this.world.heightAt(this.cam.position.x, this.cam.position.z)) > 70);
-    if (this.raining()) this.view.flash(flash);
+    const stormK = Math.max(this.storm.under, this.storm.front * 0.72, this.storm.approach * 0.58);
+    if (this.view.storm(stormK)) this.post.setAir(lerp(w0.density, 0.0068, stormK), lerp(w0.sat, 0.78, stormK));
+    const rainAmt = this.rainAmount();
+    const flash = this.view.rain.update(dt, rainAmt, this.cam.position.y - Math.max(0, this.world.heightAt(this.cam.position.x, this.cam.position.z)) > 70, this.cam.position, this.storm.stormYaw);
+    this.lastFlash = flash;
+    if (rainAmt > 0.2 || flash > 0) this.view.flash(flash);
     this.lootView.animate(dt);
     this.lootView.update(this.cam.position, this.loot, dt, this.o.quality.tier === 'low' ? 35 : 70);
     this.hurt *= Math.exp(-2.2 * dt);
     this.audio.update(dt, {
       cam: this.cam.position, yaw: this.yaw, height: this.cam.position.y - Math.max(0, this.world.heightAt(this.cam.position.x, this.cam.position.z)), mode: this.mode, fall: Math.hypot(this.M.vx, this.M.vy, this.M.vz),
-      forest: this.world.maskAt(this.cam.position.x, this.cam.position.z, 1), sea: this.seaNear(), indoor: this.roofed, rain: Math.max(this.view.weather.id === 'rain' ? 1 : 0, this.storm.under), van: this.nearVan(), yard: this.nearYard(), cars: this.cars.cars, own: this.me?.veh ?? -1, gas: this.drive ? Math.abs(this.wish()[1]) : 0,
-      gust: gustAt(this.cam.position.x, this.cam.position.z, this.time), night: this.zom ? 1 : 0, eerie: this.zom ? 1 : 0, under: this.cam.position.y < -0.05 && this.world.heightAt(this.cam.position.x, this.cam.position.z) < -0.3,
+      forest: this.world.maskAt(this.cam.position.x, this.cam.position.z, 1), sea: this.seaNear(), indoor: this.roofed, rain: rainAmt, van: this.nearVan(), yard: this.nearYard(), cars: this.cars.cars, own: this.me?.veh ?? -1, gas: this.drive ? Math.abs(this.wish()[1]) : 0,
+      gust: gustAt(this.cam.position.x, this.cam.position.z, this.time) * (1 + stormK * 0.9), night: this.zom ? 1 : 0, eerie: this.zom ? 1 : 0, under: this.cam.position.y < -0.05 && this.world.heightAt(this.cam.position.x, this.cam.position.z) < -0.3,
     });
     const out = this.mode === MODE.ground && this.snap && this.snap.ph === 'play' && stormOver(this.snap.z, this.M.x, this.M.z);
     this.gas += ((out ? 1 : 0) - this.gas) * Math.min(1, dt * 2);
@@ -1600,11 +1608,22 @@ export class BrGame {
     this.pace(dt);
     this.hudT -= dt;
     if (this.hudT <= 0) {
-      this.hudT = 0.08;
+      this.hudT = 0.1;
       this.pushHud();
-      this.drawMini();
+      if (this.big || Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02 || this.time - this.lastMiniT >= 0.4) {
+        this.lastMiniX = this.M.x;
+        this.lastMiniZ = this.M.z;
+        this.lastMiniYaw = this.yaw;
+        this.lastMiniT = this.time;
+        this.drawMini();
+      }
     }
   }
+
+  private lastMiniX = 1e9;
+  private lastMiniZ = 1e9;
+  private lastMiniYaw = 0;
+  private lastMiniT = 0;
 
   private gpu!: GpuClock;
   private scaler!: Scaler;
@@ -1840,6 +1859,9 @@ export class BrGame {
         const on = this.ground(M.x, M.y, M.z);
         this.audio.step(on, this.gait(v, M.stance), 0, null);
         if (on === 'grass' && M.stance < 2 && Math.random() < 0.6 * this.world.maskAt(M.x, M.z, 1) - 0.12) this.audio.handle('bush', 0, null);
+        if (this.o.quality.tier !== 'low' && (this.view.U.uWet.value as number) > 0.45 && !this.roofed && v > 3.2) {
+          for (let q = 0; q < 2; q++) this.fx.emit({ x: M.x + (Math.random() - 0.5) * 0.28, y: M.y + 0.05, z: M.z + (Math.random() - 0.5) * 0.28, vx: (Math.random() - 0.5) * 1.4, vy: 0.9 + Math.random() * 0.9, vz: (Math.random() - 0.5) * 1.4, max: 0.28, s0: 0.08, s1: 0.28, r: 0.84, g: 0.9, b: 0.95, a: 0.34, grav: 5.5, drag: 0.8 });
+        }
       }
     }
   }
@@ -1940,7 +1962,7 @@ export class BrGame {
       }
       if (sp > 5 && d < 130 && c.y > -0.3 && (c.dust += dt * sp * (d < 40 ? 1.1 : 0.5)) > 1) {
         c.dust = 0;
-        const wet = c.y < 0.3;
+        const wet = c.y < 0.3 || (this.view.U.uWet.value as number) > 0.35;
         const road = this.world.maskAt(c.x, c.z, 0) > 0.5 && this.world.maskAt(c.x, c.z, 0) < 0.8;
         if (!road || wet || Math.abs(c.slip) > 2.4) for (const s of [-1, 1]) {
           const p = vehicleToWorld(c, s * 0.8, 0.12, 1.5, { x: 0, y: 0, z: 0 });
@@ -2122,8 +2144,8 @@ export class BrGame {
     this.o.link.input(a);
   }
 
-  private raining() {
-    return this.view.weather.id === 'rain' || this.storm.under > 0.3;
+  private rainAmount() {
+    return Math.max(this.view.weather.id === 'rain' ? 1 : 0, this.storm.under, this.storm.front * 0.85, Math.max(0, this.storm.approach - 0.5) * 0.9);
   }
   /** The grocery truck whose loudspeaker carries this far. */
   private yard: { x: number; y: number; z: number } | null = null;
@@ -2281,17 +2303,24 @@ export class BrGame {
   /** People behind the camera are neither drawn nor cast shadows, unless they are close enough for the shadow to show. */
   private cullRemotes() {
     const c = this.cam;
-    c.updateMatrixWorld();
+    const cx = c.position.x;
+    const cy = c.position.y;
+    const cz = c.position.z;
+    const shR = this.o.quality.shadowFar * 1.1;
+    const shSq = shR * shR;
     this.fr.setFromProjectionMatrix(this.eyeM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     for (const m of this.remotes.values()) {
       const r = m.cur;
       if (!m.op || !r || !m.vis) continue;
-      const d = Math.hypot(r.x - c.position.x, r.y - c.position.y, r.z - c.position.z);
+      const dx = r.x - cx;
+      const dy = r.y - cy;
+      const dz = r.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
       this.ball.center.set(r.x, r.y + 1, r.z);
       this.ball.radius = 2.2;
-      m.seenNow = d < 26 || this.fr.intersectsSphere(this.ball);
+      m.seenNow = d2 < 676 || this.fr.intersectsSphere(this.ball);
       m.op.root.visible = m.seenNow;
-      if (m.seenNow) m.op.setShadow(d < this.o.quality.shadowFar * 1.1, d < 20);
+      if (m.seenNow) m.op.setShadow(d2 < shSq, d2 < 400);
     }
   }
   private opState(r: NetRow, vx: number, vz: number, climb = -1): OperatorState {
@@ -2621,10 +2650,10 @@ export class BrGame {
         this.fx.emit({ x: q.x, y: q.y + 0.5, z: q.z, max: 0.32, s0: 5.6, s1: 6.4, r: 2.2, g: 0.85, b: 0.22, a: 0.11 * k, add: 1, kind: 2 });
       }
     }
-    // useful ammo, medicine and armour are taken in passing; a rifle too, as long as there is an empty hand for it
+    // semi-automatic pickup: useful ammo, medicine, upgrades, one starter melee/pistol, or a rifle when unarmed
     if (!this.field && prefs.get().autoPick && this.mode === MODE.ground && (this.autoT -= dt) < 0) {
-      this.autoT = 0.3;
-      const n = this.nearby().find((x) => x.better && x.d < 1.7 && (!isGun(x.item) || (x.item !== 'pt9' && !this.me?.guns[0] && !this.me?.guns[1])));
+      this.autoT = 0.22;
+      const n = this.nearby().find((x) => x.better && x.d < 2.15 && (!isGun(x.item) || (x.item === 'pt9' ? !this.me?.guns[2] : (!this.me?.guns[0] && !this.me?.guns[1]))));
       if (n) this.pick(n.id);
     }
   }
@@ -2648,7 +2677,7 @@ export class BrGame {
     return out.sort((a, b) => a.s - b.s).slice(0, 12);
   }
   private wants(i: ItemId, me: MeState) {
-    if (isGun(i)) return !me.guns[0] || !me.guns[1];
+    if (isGun(i)) return i === 'pt9' ? !me.guns[2] : (!me.guns[0] || !me.guns[1]);
     if (isMelee(i)) return me.ml < 0;
     const m = /^(vest|helmet|bag)(\d)$/.exec(i);
     if (m) return me[m[1] as 'vest'] < Number(m[2]);
@@ -2977,7 +3006,7 @@ export class BrGame {
     g.drawImage(this.mapImg, (cx - span / 2 + HALF) * i, (cz - span / 2 + HALF) * i, span * i, span * i, 0, 0, S, S);
     const s = this.snap;
     const live = s && s.ph !== 'lobby' ? s.z : null;
-    if (live) drawStorm(g, X, Z, live, S, this.time, big);
+    if (live) drawStorm(g, X, Z, live, S, this.time, big, this.M.x, this.M.z, this.storm.safeDir?.x, this.storm.safeDir?.z);
     if (big) drawDistricts(g, X, Z, live, S, tr);
     if (big && s?.ph === 'lobby') this.drawLandings(g, X, Z, S);
     for (const q of this.vans) {
@@ -3136,13 +3165,13 @@ export class BrGame {
   }
   /** Holds 60 frames a second by picking the render scale; what a smaller picture cannot fix is made simpler. */
   private pace(dt: number) {
-    if (document.hidden || prefs.get().res || this.time < 3) return;
+    if (document.hidden || prefs.get().res || this.time < 1.5) return;
     const s = this.scaler.tick(dt, this.scale, this.gpu.ms);
     if (Math.abs(s - this.scale) > 0.01) {
       this.scale = s;
       this.wantResize = true;
     }
-    if (this.scaler.stuck < 5 || this.time < 14) return;
+    if (this.scaler.stuck < 3.5 || this.time < 6) return;
     this.scaler.stuck = 0;
     const v = this.view;
     if (this.scaler.cpu && !v.lazy) v.lazy = true;

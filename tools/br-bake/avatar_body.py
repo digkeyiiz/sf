@@ -32,31 +32,114 @@ def target(name):
 
 
 MIX = {
-    'm': {'asian-male-young': .55, 'caucasian-male-young': .45, 'universal-male-young-averagemuscle-averageweight': .45, 'universal-male-young-maxmuscle-averageweight': .55,
-          'male-young-averagemuscle-averageweight-idealproportions': .55, 'head-square': .25, 'neck-scale-horiz-incr': .25, 'torso-vshape-incr': .25, 'chin-width-incr': .12, 'l-eye-scale-incr': .35, 'r-eye-scale-incr': .35, 'l-eye-height2-incr': .25, 'r-eye-height2-incr': .25},
-    'f': {'asian-female-young': .55, 'caucasian-female-young': .45, 'universal-female-young-averagemuscle-averageweight': .75, 'universal-female-young-maxmuscle-averageweight': .25,
-          'female-young-averagemuscle-averageweight-idealproportions': .6, 'female-young-averagemuscle-averageweight-averagecup-maxfirmness': .5, 'head-oval': .35, 'l-eye-scale-incr': .3, 'r-eye-scale-incr': .3,
-          'mouth-upperlip-volume-incr': .3, 'mouth-lowerlip-volume-incr': .3, 'nose-scale-horiz-decr': .35, 'chin-triangle': .25},
+    'm': {
+        'asian-male-young': .80, 'caucasian-male-young': .20,
+        'universal-male-young-maxmuscle-averageweight': .58,
+        'universal-male-young-averagemuscle-minweight': .26,
+        'universal-male-young-averagemuscle-averageweight': .16,
+        'male-young-maxmuscle-averageweight-idealproportions': .62,
+        'male-young-averagemuscle-averageweight-idealproportions': .28,
+        # Athletic V-taper Asian male physique: broad shoulders, defined chest/core, trim hips, runner legs
+        'torso-vshape-incr': .42, 'torso-muscle-pectoral-incr': .38, 'torso-muscle-dorsi-incr': .30,
+        'stomach-tone-incr': .48, 'stomach-pregnant-decr': .36, 'pelvis-tone-incr': .32,
+        'hip-scale-horiz-decr': .12,
+        'l-upperarm-shoulder-muscle-incr': .34, 'r-upperarm-shoulder-muscle-incr': .34,
+        'l-upperarm-muscle-incr': .30, 'r-upperarm-muscle-incr': .30,
+        'l-upperarm-fat-decr': .38, 'r-upperarm-fat-decr': .38,
+        'l-lowerarm-muscle-incr': .24, 'r-lowerarm-muscle-incr': .24,
+        'l-upperleg-muscle-incr': .28, 'r-upperleg-muscle-incr': .28,
+        'l-upperleg-fat-decr': .32, 'r-upperleg-fat-decr': .32,
+        'l-lowerleg-muscle-incr': .24, 'r-lowerleg-muscle-incr': .24,
+        'neck-scale-horiz-incr': .16, 'neck-double-decr': .48,
+        # Handsome sculpted Asian male face: straight bridge, sharp jawline, bright focused eyes, cleanly closed lips
+        'head-oval': .22, 'head-square': .22, 'head-fat-decr': .26,
+        'chin-bones-incr': .28, 'chin-prominent-incr': .22, 'chin-jaw-drop-decr': .22, 'chin-height-incr': .08, 'chin-width-decr': .06,
+        'l-cheek-bones-incr': .20, 'r-cheek-bones-incr': .20,
+        'l-cheek-inner-decr': .06, 'r-cheek-inner-decr': .06,
+        'l-eye-scale-incr': .34, 'r-eye-scale-incr': .34,
+        'l-eye-height1-incr': .12, 'r-eye-height1-incr': .12,
+        'l-eye-height2-incr': .26, 'r-eye-height2-incr': .26,
+        'l-eye-eyefold-up': .18, 'r-eye-eyefold-up': .18,
+        'l-eye-bag-decr': .48, 'r-eye-bag-decr': .48,
+        'l-eye-corner2-up': .16, 'r-eye-corner2-up': .16,
+        'eyebrows-trans-down': .20,
+        'nose-greek-incr': .36, 'nose-hump-decr': .36, 'nose-scale-depth-incr': .22,
+        'nose-scale-horiz-decr': .30, 'nose-point-width-decr': .32, 'nose-nostrils-width-decr': .26, 'nose-flaring-decr': .24, 'nose-point-up': .10,
+        'mouth-scale-horiz-decr': .12, 'mouth-scale-depth-decr': .18, 'mouth-trans-backward': .08,
+        'mouth-upperlip-middle-down': .26, 'mouth-lowerlip-middle-down': .22, 'mouth-compression': .14, 'mouth-angles-up': .08,
+        'mouth-upperlip-volume-incr': .12, 'mouth-lowerlip-volume-incr': .14,
+        'l-ear-flap-decr': .20, 'r-ear-flap-decr': .20,
+    },
+    'f': {
+        'asian-female-young': .82, 'caucasian-female-young': .18,
+        'universal-female-young-averagemuscle-minweight': .32,
+        'universal-female-young-maxmuscle-averageweight': .26,
+        'universal-female-young-averagemuscle-averageweight': .42,
+        'female-young-averagemuscle-averageweight-idealproportions': .78,
+        'female-young-averagemuscle-averageweight-averagecup-maxfirmness': .62,
+        'female-young-averagemuscle-averageweight-maxcup-maxfirmness': .24,
+        'breast-trans-up': .14,
+        # Fit athletic hourglass Asian female physique: slender waist, toned core, graceful shoulders, sculpted legs
+        'torso-scale-horiz-decr': .10,
+        'stomach-tone-incr': .48, 'stomach-pregnant-decr': .40, 'pelvis-tone-incr': .34,
+        'hip-scale-horiz-incr': .12, 'buttocks-volume-incr': .32,
+        'l-upperarm-fat-decr': .42, 'r-upperarm-fat-decr': .42,
+        'l-upperarm-muscle-incr': .14, 'r-upperarm-muscle-incr': .14,
+        'l-upperleg-fat-decr': .30, 'r-upperleg-fat-decr': .30,
+        'l-upperleg-muscle-incr': .18, 'r-upperleg-muscle-incr': .18,
+        'l-lowerleg-fat-decr': .28, 'r-lowerleg-fat-decr': .28,
+        'l-lowerleg-muscle-incr': .16, 'r-lowerleg-muscle-incr': .16,
+        'neck-scale-horiz-decr': .14, 'neck-scale-depth-decr': .12, 'neck-double-decr': .48,
+        # Attractive sculpted Asian female face: graceful V-line oval, bright expressive eyes, refined nose, serene closed lips
+        'head-oval': .42, 'head-fat-decr': .26,
+        'chin-triangle': .30, 'chin-width-decr': .24, 'chin-jaw-drop-decr': .24,
+        'l-cheek-bones-incr': .14, 'r-cheek-bones-incr': .14,
+        'l-cheek-inner-decr': .06, 'r-cheek-inner-decr': .06,
+        'l-eye-scale-incr': .38, 'r-eye-scale-incr': .38,
+        'l-eye-height1-incr': .14, 'r-eye-height1-incr': .14,
+        'l-eye-height2-incr': .30, 'r-eye-height2-incr': .30,
+        'l-eye-eyefold-up': .18, 'r-eye-eyefold-up': .18,
+        'l-eye-bag-decr': .48, 'r-eye-bag-decr': .48,
+        'l-eye-corner2-up': .16, 'r-eye-corner2-up': .16,
+        'nose-greek-incr': .34, 'nose-hump-decr': .38, 'nose-scale-depth-incr': .16,
+        'nose-scale-horiz-decr': .42, 'nose-point-width-decr': .42, 'nose-nostrils-width-decr': .34, 'nose-flaring-decr': .25, 'nose-point-up': .16,
+        'mouth-cupidsbow-incr': .34, 'mouth-upperlip-volume-incr': .22, 'mouth-lowerlip-volume-incr': .26,
+        'mouth-scale-horiz-decr': .15, 'mouth-scale-depth-decr': .16, 'mouth-trans-backward': .08,
+        'mouth-upperlip-middle-down': .22, 'mouth-lowerlip-middle-down': .18, 'mouth-compression': .12, 'mouth-angles-up': .14,
+        'l-ear-flap-decr': .18, 'r-ear-flap-decr': .18, 'l-ear-shape-round': .15, 'r-ear-shape-round': .15,
+    },
 }
 
-# five more faces per body: what is added to the mixture above (a minus takes the other way)
+# five more attractive Asian/Southeast-Asian faces per body: what is added to the mixture above
 def _eyes(k, h=0.):
     return {f'{s}-eye-scale-incr': k for s in 'lr'} | {f'{s}-eye-height2-incr': h for s in 'lr'}
 
 
 FACES = {
     'm': [
-        {'chin-width-decr': .55, 'head-oval': .55, 'head-square': -.25, 'nose-scale-horiz-decr': .5, 'nose-point-width-decr': .5} | _eyes(.25, .2),
-        {'chin-width-incr': .65, 'head-square': .5, 'nose-scale-horiz-decr': -.45, 'mouth-lowerlip-volume-incr': .35} | _eyes(-.2, -.1),
-        {'asian-male-young': .4, 'caucasian-male-young': -.4, 'head-oval': .35, 'nose-scale-vert-decr': .55, 'mouth-upperlip-volume-incr': .45} | _eyes(.1, -.35),
-        {'asian-male-young': -.5, 'caucasian-male-young': .5, 'chin-triangle': .55, 'nose-scale-vert-decr': -.5, 'nose-point-width-decr': .35} | _eyes(0., .1),
-        {'chin-triangle': -.45, 'chin-width-incr': .35, 'head-oval': -.35, 'nose-scale-horiz-decr': -.7, 'nose-point-width-decr': -.5, 'mouth-upperlip-volume-incr': .6, 'mouth-lowerlip-volume-incr': .6} | _eyes(-.05, .25)],
+        # 2: Refined K-style slender V-line
+        {'chin-width-decr': .32, 'head-oval': .32, 'head-square': -.16, 'nose-scale-horiz-decr': .20, 'nose-point-width-decr': .18} | _eyes(.14, .14),
+        # 3: Strong tactical sharp square jaw
+        {'chin-width-incr': .34, 'chin-bones-incr': .25, 'head-square': .35, 'eyebrows-trans-down': .18, 'nose-scale-depth-incr': .12} | _eyes(-.08, -.06),
+        # 4: Warm Southeast Asian natural (softer fuller lips & warm cheeks)
+        {'asian-male-young': .18, 'caucasian-male-young': -.18, 'head-oval': .20, 'nose-scale-vert-decr': .22, 'mouth-upperlip-volume-incr': .20, 'mouth-lowerlip-volume-incr': .22} | _eyes(.06, -.10),
+        # 5: Defined Eurasian-Asian mix (higher bridge & brow)
+        {'asian-male-young': -.24, 'caucasian-male-young': .24, 'nose-greek-incr': .22, 'chin-prominent-incr': .18, 'nose-scale-depth-incr': .16} | _eyes(.04, .10),
+        # 6: Editorial high cheekbones & cool lean silhouette
+        {'l-cheek-bones-incr': .24, 'r-cheek-bones-incr': .24, 'head-diamond': .25, 'chin-triangle': .22, 'nose-point-width-decr': .22} | _eyes(.08, .12),
+    ],
     'f': [
-        {'chin-triangle': .5, 'nose-scale-horiz-decr': .35, 'nose-point-width-decr': .5} | _eyes(.35, .3),
-        {'head-oval': -.45, 'head-square': .25, 'chin-width-incr': .4, 'nose-scale-vert-decr': .4, 'mouth-lowerlip-volume-incr': .3} | _eyes(.15, 0.),
-        {'asian-female-young': .4, 'caucasian-female-young': -.4, 'nose-scale-horiz-decr': -.4, 'mouth-upperlip-volume-incr': .4} | _eyes(.05, -.3),
-        {'asian-female-young': -.5, 'caucasian-female-young': .5, 'chin-width-decr': .5, 'nose-scale-vert-decr': -.45} | _eyes(.1, .15),
-        {'chin-width-decr': -.4, 'head-oval': .4, 'nose-scale-horiz-decr': -.55, 'nose-point-width-decr': -.4, 'mouth-upperlip-volume-incr': .55, 'mouth-lowerlip-volume-incr': .55} | _eyes(.2, .2)],
+        # 2: Delicate V-line sweet bright eyes
+        {'chin-triangle': .28, 'chin-width-decr': .22, 'nose-point-width-decr': .18, 'mouth-angles-up': .10} | _eyes(.20, .18),
+        # 3: Confident cool sculpted jaw & cheekbones
+        {'head-oval': -.18, 'l-cheek-bones-incr': .24, 'r-cheek-bones-incr': .24, 'chin-bones-incr': .18, 'nose-greek-incr': .18} | _eyes(.08, .02),
+        # 4: Soft warm Southeast Asian beauty
+        {'asian-female-young': .16, 'caucasian-female-young': -.16, 'nose-scale-vert-decr': .20, 'mouth-upperlip-volume-incr': .22, 'mouth-lowerlip-volume-incr': .24} | _eyes(.08, -.08),
+        # 5: Refined Eurasian-Asian mix
+        {'asian-female-young': -.24, 'caucasian-female-young': .24, 'nose-greek-incr': .22, 'nose-scale-depth-incr': .14, 'chin-width-decr': .18} | _eyes(.10, .14),
+        # 6: Sleek editorial high-cheekbone model
+        {'l-cheek-bones-incr': .22, 'r-cheek-bones-incr': .22, 'head-diamond': .22, 'mouth-upperlip-volume-incr': .18, 'mouth-lowerlip-volume-incr': .22} | _eyes(.14, .12),
+    ],
 }
 
 
@@ -178,7 +261,7 @@ def build(sex):
         c /= np.linalg.norm(c)
         return np.stack([a, np.cross(c, a), c], 1)
     for s, x in (('Left', -1), ('Right', 1)):
-        half = max(abs(J[f'{s}Arm'][0]), .182 if sex == 'm' else .158)
+        half = max(abs(J[f'{s}Arm'][0]), .184 if sex == 'm' else .154)
         sh = P0[f'{s}Shoulder']
         move[f'{s}Arm'] = S[f'{s}Shoulder'][1].T @ (np.array([x * half, sh[1] - .056, P0[f'{s}Arm'][2]]) - sh) * 100
         up = np.linalg.norm(J[f'{s}ForeArm'] - J[f'{s}Arm']) * 100

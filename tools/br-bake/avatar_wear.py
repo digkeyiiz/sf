@@ -109,8 +109,8 @@ def torso_table(b):
     return T, Y, gaussian_filter(R, .7)
 
 
-def loosen(b, m, arm=None, leg=None, d=.01, drape=.9, chest=1.36, tab=None, waist=None, over=0.):
-    """Pushes the second skin outward into cloth."""
+def loosen(b, m, arm=None, leg=None, d=.01, drape=.9, chest=1.36, tab=None, waist=None, over=0., taper=.994):
+    """Pushes the second skin outward into cloth. Fitted cuts use smaller drape/taper so the waist silhouette stays real."""
     q = params(b, m)
     n = m.normals()
     v = m.v + n * d
@@ -118,12 +118,12 @@ def loosen(b, m, arm=None, leg=None, d=.01, drape=.9, chest=1.36, tab=None, wais
     q2 = params(b, M(v, m.f, m.w))
     if tab is not None and drape:
         T, Y, R = tab
-        # below the chest cloth hangs from whatever sticks out above it
+        # below the chest cloth follows the natural torso taper according to garment fit
         top = Y <= chest
         H = R.copy()
         idx = np.where(top)[0]
         for i in idx[::-1][1:]:
-            H[:, i] = np.maximum(H[:, i], H[:, i + 1] * .994)
+            H[:, i] = np.maximum(H[:, i], H[:, i + 1] * taper)
         H = R + (gaussian_filter(H, (1.2, 1)) - R) * drape
         f = RegularGridInterpolator((T, Y), np.maximum(H, R), bounds_error=False, fill_value=None)
         y = np.clip(v[:, 1], Y[0], Y[-1])
@@ -132,7 +132,7 @@ def loosen(b, m, arm=None, leg=None, d=.01, drape=.9, chest=1.36, tab=None, wais
         if waist is not None:
             want = np.minimum(want, waist(v[:, 1], want))
         r = q2['r']
-        want = np.maximum(want, r + over * (1 - ss(1.06, 1.12, v[:, 1])))  # clear of the trousers
+        want = np.maximum(want, r + over * (1 - ss(1.045, 1.10, v[:, 1])))  # clear of the trousers at hem only
         g = np.where(want > r, r + (want - r) * a, r)
         s = (g / np.maximum(r, 1e-6))[:, None]
         c = np.stack([np.zeros(len(v)), v[:, 1], np.full(len(v), .035)], 1)
@@ -295,32 +295,37 @@ def top(b, kind, tab):
     t = weld(M(t.v, t.f, t.w, slot=t.a['slot'], shade=t.a['shade'], uv=t.a['uv']))
     f = .92 if b.f else 1.0
     cfg = dict(
-        combat=dict(d=.009, drape=.75, end=.965, hem=1.058, arm=lambda s, r, th: np.maximum(r + .006, f * np.interp(s, [0, .2, .45, .55, .8, .93, 1], [.066, .062, .054, .053, .047, .042, .036]))),
-        tee=dict(d=.009, drape=.92, end=.285, hem=.985, arm=lambda s, r, th: np.maximum(r + .008, f * np.interp(s, [0, .1, .3], [.07, .069, .071]))),
-        hoodie=dict(d=.019, drape=1, end=.985, hem=.985, arm=lambda s, r, th: np.maximum(r + .010, f * np.interp(s, [0, .2, .45, .55, .8, .9, .945, .96, 1], [.078, .072, .064, .063, .059, .061, .052, .036, .035]))),
-        jacket=dict(d=.016, drape=.95, end=.985, hem=1.0, arm=lambda s, r, th: np.maximum(r + .009, f * np.interp(s, [0, .2, .45, .55, .8, .92, .95, 1], [.074, .068, .061, .06, .054, .052, .046, .041]))),
-        tank=dict(d=.0085, drape=.7, end=.1, hem=.985, arm=None),
+        combat=dict(d=.0085, drape=.42 if b.f else .54, taper=.974 if b.f else .982, end=.965, hem=1.058, arm=lambda s, r, th: np.maximum(r + .0055, f * np.interp(s, [0, .2, .45, .55, .8, .93, 1], [.063, .059, .051, .050, .045, .040, .035]))),
+        tee=dict(d=.0085, drape=.40 if b.f else .56, taper=.970 if b.f else .980, end=.285, hem=.985, arm=lambda s, r, th: np.maximum(r + .007, f * np.interp(s, [0, .1, .3], [.066, .065, .067]))),
+        hoodie=dict(d=.018, drape=.92, taper=.991, end=.985, hem=.985, arm=lambda s, r, th: np.maximum(r + .0095, f * np.interp(s, [0, .2, .45, .55, .8, .9, .945, .96, 1], [.076, .070, .062, .061, .057, .059, .050, .035, .034]))),
+        jacket=dict(d=.015, drape=.88, taper=.989, end=.985, hem=1.0, arm=lambda s, r, th: np.maximum(r + .0085, f * np.interp(s, [0, .2, .45, .55, .8, .92, .95, 1], [.072, .066, .059, .058, .052, .050, .045, .040]))),
+        open=dict(d=.021, drape=.86, taper=.986, end=.975, hem=1.0, arm=lambda s, r, th: np.maximum(r + .0135, f * np.interp(s, [0, .2, .45, .55, .8, .92, .95, 1], [.077, .071, .064, .063, .057, .054, .049, .044]))),
+        tank=dict(d=.0125 if b.f else .0105, drape=.18 if b.f else .32, taper=.962 if b.f else .976, end=.1, hem=.985, arm=None),
     )[kind]
     # rows along the hem and cuffs: subdivide a bit where bands sit
     waist = None
     if kind == 'hoodie':
         waist = lambda y, w: np.where(y < 1.045, w - .014 * (1 - ss(1.03, 1.05, y)), 9)
-    if kind == 'jacket':
+    if kind in ('jacket', 'open'):
         waist = lambda y, w: np.where(y < 1.055, w - .010 * (1 - ss(1.045, 1.06, y)), 9)
     # cut first where bands begin, so they get their own row of vertices
     g = t
     q = params(b, g)
     f0 = np.where(q['arm']['w'] > .5, cfg['end'] - q['arm']['s'], 1.0)
     if kind == 'tank':
-        w = .118 + .085 * (1 - ss(1.27, 1.37, g.v[:, 1])) + .0
-        w = np.where(g.v[:, 1] < 1.27, 1, w * f)
+        w = .118 + .085 * (1 - ss(1.27, 1.37, g.v[:, 1]))
+        w = np.where(g.v[:, 1] < 1.27, 1, w * (.97 if b.f else 1.0))
         f0 = np.where(q['arm']['w'] > .75, -1, w - np.abs(g.v[:, 0]))
     g, _ = cut(g, f0)
     g, _ = cut(g, g.v[:, 1] - cfg['hem'])
-    y0, tilt = dict(combat=(1.555, .30), tee=(1.548, .42), hoodie=(1.545, .40), jacket=(1.553, .34), tank=(1.505, .62))[kind]
+    y0, tilt = dict(combat=(1.555, .30), tee=(1.548, .42), hoodie=(1.545, .40), jacket=(1.553, .34), open=(1.548, .36), tank=(1.515, .52))[kind]
     g, _ = cut(g, neckline(g.v, y0, tilt))
+    if kind == 'open':
+        # cut clean open front chest panel so inner tops (tank/tee/combat) & necklaces show clearly underneath
+        gap = (.044 if b.f else .050) + .018 * ss(1.05, 1.50, g.v[:, 1])
+        g, _ = cut(g, np.where((g.v[:, 2] < .01) & (g.v[:, 1] < 1.56), np.abs(g.v[:, 0]) - gap, 1.0))
     bands = []
-    if kind in ('hoodie', 'jacket'):
+    if kind in ('hoodie', 'jacket', 'open'):
         cuff = .95
         a, c = cut(g, np.where(params(b, g)['arm']['w'] > .5, cuff - params(b, g)['arm']['s'], 1.0))
         yb = 1.04 if kind == 'hoodie' else 1.05
@@ -330,10 +335,15 @@ def top(b, kind, tab):
         band = np.concatenate([np.zeros(len(a.v)), np.ones(len(c.v) + len(h.v))])
         g.a['band'] = band
         g = weld(g)
-    g = loosen(b, g, arm=cfg['arm'], d=cfg['d'], drape=cfg['drape'], tab=tab, waist=waist, over=.013 if kind in ('tee', 'hoodie', 'jacket') else .019 if kind == 'tank' else 0)
-    g.smooth(2, .35, keep=1 - edge_mask(g))
+    g = loosen(b, g, arm=cfg['arm'], d=cfg['d'], drape=cfg['drape'], taper=cfg['taper'], tab=tab, waist=waist, over=.015 if kind == 'open' else .011 if kind in ('tee', 'hoodie', 'jacket') else .013 if kind == 'tank' else 0)
+    if kind == 'tank':
+        # keep thin shoulder straps from smoothing inward into the collarbone/shoulder skin
+        g.smooth(2, .25, keep=np.where(g.v[:, 1] > 1.38, 1.0, 1 - edge_mask(g)))
+    else:
+        g.smooth(2, .35, keep=1 - edge_mask(g))
     raw = g
-    hemd = hem(g, .005 if kind not in ('hoodie', 'jacket') else .008, .025, sel=lambda v: ~((v[:, 1] > 1.44) & (np.abs(v[:, 0]) < .11)) if kind in ('combat', 'jacket', 'hoodie') else np.ones(len(v), bool))
+    hem_sel = (lambda v: ~((v[:, 1] > 1.44) & (np.abs(v[:, 0]) < .11))) if kind in ('combat', 'jacket', 'hoodie') else (lambda v: v[:, 1] < 1.39) if kind == 'tank' else (lambda v: np.ones(len(v), bool))
+    hemd = hem(g, .005 if kind not in ('hoodie', 'jacket', 'open') else .008, .025, sel=hem_sel)
     if 'band' in hemd.a:
         # cuffs and hem get their own vertices, or their colour would bleed up the sleeve
         on = hemd.a.pop('band')[hemd.f].min(1) > .5
@@ -363,8 +373,16 @@ def top(b, kind, tab):
     if kind == 'jacket':
         out.append(collar(b, raw, .040, .008, .008, 0, 'topB', back=.008))
         small.append(with_uv(b, pad(raw, [lambda m: np.where(m.v[:, 2] < 0, .007 - np.abs(m.v[:, 0]), -1), lambda m: m.v[:, 1] - 1.01, lambda m: 1.52 - m.v[:, 1]], .004, slot=SLOT['metal']), 'torso'))
+    if kind == 'open':
+        # front lapel/zipper edge trim on both sides of the open jacket
+        for sg in (-1, 1):
+            gap = (.044 if b.f else .050) + .018 * ss(1.05, 1.50, raw.v[:, 1])
+            p_lap = pad(raw, [lambda m, sg=sg: np.where((m.v[:, 2] < .01) & (m.v[:, 0] * sg > 0), .024 - np.abs(np.abs(m.v[:, 0]) - ((.044 if b.f else .050) + .018 * ss(1.05, 1.50, m.v[:, 1]))), -1), lambda m: m.v[:, 1] - 1.015, lambda m: 1.53 - m.v[:, 1]], .0035, slot=SLOT['topB'])
+            if p_lap is not None:
+                small.append(with_uv(b, p_lap, 'torso'))
     if kind in ('tee', 'tank'):
-        rib = pad(raw, [lambda m: .013 - neckline(m.v, y0, tilt), lambda m: .15 - np.abs(m.v[:, 0])], .0025, slot=SLOT['topB'])
+        rw = .0085 if kind == 'tank' else .013
+        rib = pad(raw, [lambda m: rw - neckline(m.v, y0, tilt), lambda m: .15 - np.abs(m.v[:, 0])], .0022, slot=SLOT['topB'])
         if rib is not None:
             small.append(with_uv(b, rib, 'torso'))
     return join(*out), join(*small) if small else None
@@ -394,11 +412,11 @@ def edge_mask(m):
 def legs(b, kind):
     t = finish(b.tights.copy(), 'legA')
     t = weld(M(t.v, t.f, t.w, slot=t.a['slot'], shade=t.a['shade'], uv=t.a['uv']))
-    f = .94 if b.f else 1.0
+    f = .91 if b.f else 1.0
     cfg = dict(
-        cargo=dict(d=.008, end=.90, leg=lambda s, r, th: np.maximum(r + .008, f * np.interp(s, [0, .15, .35, .5, .62, .78, .84, .92], [.09, .092, .087, .079, .078, .078, .066, .05]))),
-        jeans=dict(d=.006, end=1.005, leg=lambda s, r, th: np.maximum(r + .004, f * np.interp(s, [0, .3, .5, .65, .8, .95, 1.05], [.08, .078, .067, .070, .071, .070, .072]))),
-        shorts=dict(d=.011, end=.44, leg=lambda s, r, th: np.maximum(r + .013, f * np.interp(s, [0, .2, .45], [.09, .098, .100]))),
+        cargo=dict(d=.0075, end=.90, leg=lambda s, r, th: np.maximum(r + .007, f * np.interp(s, [0, .15, .35, .5, .62, .78, .84, .92], [.088, .090, .085, .077, .076, .076, .064, .049]))),
+        jeans=dict(d=.0055, end=1.005, leg=lambda s, r, th: np.maximum(r + .0035, f * np.interp(s, [0, .3, .5, .65, .8, .95, 1.05], [.076, .073, .062, .064, .065, .064, .067]))),
+        shorts=dict(d=.0095, end=.44, leg=lambda s, r, th: np.maximum(r + .011, f * np.interp(s, [0, .2, .45], [.087, .094, .095]))),
     )[kind]
     q = params(b, t)
     g, _ = cut(t, np.where(q['arm']['w'] > .3, -1, 1.078 - t.v[:, 1]))
@@ -438,6 +456,8 @@ def legs(b, kind):
 
 
 def feet(b, kind):
+    if kind in ('sandals', 'slides'):
+        return sandals_mesh(b, kind)
     t = finish(b.tights.copy(), 'shoe')
     t = weld(M(t.v, t.f, t.w, slot=t.a['slot'], shade=t.a['shade'], uv=t.a['uv']))
     top_y = .315 if kind == 'boots' else .122
@@ -448,7 +468,7 @@ def feet(b, kind):
     g.smooth(14, .5, keep=fm * (1 - edge_mask(g)))
     n = g.normals()
     s = params(b, g)['leg']
-    d = np.interp(g.v[:, 1], [0, .06, .14, .3], [.013, .015, .013, .008])
+    d = np.interp(g.v[:, 1], [0, .06, .14, .3], [.015, .0185, .0165, .010])
     g.v = g.v + n * d[:, None]
     if kind == 'boots':
         s = params(b, g)['leg']
@@ -472,6 +492,148 @@ def feet(b, kind):
     out.append(plain_uv(lip))
     small = None
     return join(*out), small
+
+
+def sandals_mesh(b, kind):
+    """Real 3D flip-flops (sandals / ช้างดาว) & sporty slide sandals (slides / แตะสวม), keeping bare feet & toes visible."""
+    out = []
+    V = b.body.v
+    for sd, sg in (('Left', -1), ('Right', 1)):
+        l_w, r_w = b.side(b.body, *LEGB)
+        own = (l_w >= r_w) if sd == 'Left' else (r_w > l_w)
+        fv = V[own & (V[:, 1] < 0.085)]
+        foot_w = np.zeros(b.nb)
+        toe_w = np.zeros(b.nb)
+        foot_w[b.bone[f'{sd}Foot']] = 1.0
+        toe_w[b.bone[f'{sd}ToeBase']] = 1.0
+        z_toe = float(fv[:, 2].min()) - 0.008  # frontmost (-Z)
+        z_heel = float(fv[:, 2].max()) + 0.008  # rearmost (+Z)
+        z_mid = 0.5 * (z_toe + z_heel)
+        z_flex = float(b.P[f'{sd}ToeBase'][2])
+        def wt_at(z):
+            t = ss(z_flex + 0.03, z_flex - 0.025, z)
+            return foot_w * (1 - t) + toe_w * t
+        # measure foot width profile at each Z slice so the contoured sole hugs the real foot shape
+        NS = 16
+        zs = np.linspace(z_heel, z_toe, NS)
+        xs_lo, xs_hi, ys_top = [], [], []
+        for z in zs:
+            sl = fv[np.abs(fv[:, 2] - z) < 0.024]
+            if len(sl) < 3:
+                sl = fv[np.argsort(np.abs(fv[:, 2] - z))[:8]]
+            xs_lo.append(float(sl[:, 0].min()) - 0.0065)
+            xs_hi.append(float(sl[:, 0].max()) + 0.0065)
+            ys_top.append(float(np.percentile(sl[:, 1], 92)))
+        xs_lo = gaussian_filter(np.array(xs_lo), 1.1)
+        xs_hi = gaussian_filter(np.array(xs_hi), 1.1)
+        ys_top = gaussian_filter(np.array(ys_top), 1.1)
+        cx_arr = 0.5 * (xs_lo + xs_hi)
+        hw_arr = 0.5 * (xs_hi - xs_lo)
+        # 1. Contoured flat rubber sole (y = 0.000..0.015), extruded cleanly around oval perimeter
+        NA = 24
+        ang = np.linspace(0, 2 * np.pi, NA, endpoint=False)
+        # parameterize perimeter from heel -> outer -> toe -> inner -> heel
+        pz = z_mid + 0.5 * (z_heel - z_toe) * np.cos(ang)
+        cx_p = np.interp(pz, zs[::-1], cx_arr[::-1])
+        hw_p = np.interp(pz, zs[::-1], hw_arr[::-1])
+        px = cx_p + hw_p * np.sin(ang) * (0.94 + 0.06 * np.sin(ang) ** 2)
+        # 5-row solid slab: bottom center -> bottom rim -> upper rim -> footbed rim -> footbed center
+        yc_lo, yc_hi = 0.0, 0.0145
+        rings = np.stack([
+            np.stack([cx_p, np.full(NA, yc_lo), np.full(NA, z_mid) * 0.35 + pz * 0.65], -1),
+            np.stack([px, np.full(NA, yc_lo), pz], -1),
+            np.stack([px * 1.0, np.full(NA, yc_hi), pz], -1),
+            np.stack([cx_p + (px - cx_p) * 0.92, np.full(NA, yc_hi + 0.001), pz], -1),
+            np.stack([cx_p, np.full(NA, yc_hi + 0.001), np.full(NA, z_mid) * 0.35 + pz * 0.65], -1),
+        ])
+        W_sole = np.stack([[wt_at(z) for z in pz]] * 5)
+        sh_sole = np.array([0.45, 0.72, 0.96, 1.0, 0.92])[:, None] * np.ones((1, NA))
+        sole_m = grid(rings, W_sole, wrap=True, slot=SLOT['sole'], shade=sh_sole, uv=np.zeros((5, NA, 2)))
+        if ((sole_m.v - [float(cx_arr.mean()), 0.007, z_mid]) * sole_m.normals()).sum() < 0:
+            sole_m.f = sole_m.f[:, ::-1]
+        out.append(plain_uv(sole_m))
+        # helper to sample instep surface height at (x, z)
+        def instep_y(x, z):
+            near = fv[(np.abs(fv[:, 2] - z) < 0.022) & (np.abs(fv[:, 0] - x) < 0.020)]
+            if len(near) < 2:
+                near = fv[np.argsort((fv[:, 0] - x) ** 2 + (fv[:, 2] - z) ** 2)[:6]]
+            return float(near[:, 1].max())
+        if kind == 'sandals':
+            # 2A. Classic Y-strap flip-flop (รองเท้าแตะหนีบ / ช้างดาว): toe post between big toe & 2nd toe -> instep V -> side anchors
+            z_post = z_toe + 0.050
+            # big toe sits on inner side (closer to x = 0): sg = -1 -> inner is +x; sg = +1 -> inner is -x
+            cx_post = float(np.interp(z_post, zs[::-1], cx_arr[::-1]))
+            hw_post = float(np.interp(z_post, zs[::-1], hw_arr[::-1]))
+            x_post = cx_post - sg * hw_post * 0.30
+            y_post_top = instep_y(x_post, z_post) + 0.011
+            # vertical toe post cylinder
+            K_p, N_p = 4, 8
+            th_p = np.linspace(0, 2 * np.pi, N_p, endpoint=False)
+            P_post = np.stack([np.stack([x_post + np.cos(th_p) * 0.0042, np.full(N_p, y), z_post + np.sin(th_p) * 0.0042], -1) for y in np.linspace(0.012, y_post_top, K_p)])
+            post_m = grid(P_post, np.broadcast_to(wt_at(z_post), (K_p, N_p, b.nb)), wrap=True, slot=SLOT['shoe'], shade=np.full((K_p, N_p), 0.92), uv=np.zeros((K_p, N_p, 2)))
+            out.append(plain_uv(post_m))
+            # two curved straps sweeping back from toe post to inner & outer midsole rim
+            z_anch = z_mid + 0.018
+            cx_a = float(np.interp(z_anch, zs[::-1], cx_arr[::-1]))
+            hw_a = float(np.interp(z_anch, zs[::-1], hw_arr[::-1]))
+            for side_s in (-1, 1):
+                x_end = cx_a + side_s * (hw_a - 0.002)
+                K_s = 11
+                ts = np.linspace(0, 1, K_s)
+                C_pts = []
+                for t in ts:
+                    xx = x_post * (1 - t) + x_end * t + side_s * 0.004 * np.sin(t * np.pi)
+                    zz = z_post * (1 - t) + z_anch * t
+                    yy = max(0.013, instep_y(xx, zz) + 0.009 * (1 - 0.55 * t ** 2)) if t < 0.92 else 0.012
+                    C_pts.append([xx, yy, zz])
+                C_pts = np.array(C_pts)
+                # sweep flat strap cross-section (width 13mm, thickness 4.5mm)
+                tang = unit(np.gradient(C_pts, axis=0))
+                up_v = np.tile([0.0, 1.0, 0.0], (K_s, 1))
+                lat = unit(np.cross(tang, up_v))
+                nrm_v = unit(np.cross(lat, tang))
+                prof = np.array([[-0.0068, 0.0], [-0.0052, 0.0038], [0.0052, 0.0038], [0.0068, 0.0], [0.0052, -0.0018], [-0.0052, -0.0018]])
+                P_st = C_pts[:, None, :] + lat[:, None, :] * prof[None, :, 0:1] + nrm_v[:, None, :] * prof[None, :, 1:2]
+                W_st = np.stack([[wt_at(C_pts[i, 2])] * len(prof) for i in range(K_s)])
+                st_m = grid(P_st, W_st, wrap=True, slot=SLOT['shoe'], shade=np.full((K_s, len(prof)), 0.96), uv=np.zeros((K_s, len(prof), 2)))
+                if ((st_m.v - np.repeat(C_pts, len(prof), 0)) * st_m.normals()).sum() < 0:
+                    st_m.f = st_m.f[:, ::-1]
+                out.append(plain_uv(st_m))
+        else:
+            # 2B. Sporty slide sandal (รองเท้าแตะสวม): wide arched band hugging the midfoot cleanly
+            z0_s = z_toe + 0.058
+            z1_s = z_toe + 0.125
+            NZ_s, NU_s = 7, 15
+            zs_b = np.linspace(z0_s, z1_s, NZ_s)
+            us_b = np.linspace(-1, 1, NU_s)
+            P_top, P_bot = [], []
+            for z in zs_b:
+                cxb = float(np.interp(z, zs[::-1], cx_arr[::-1]))
+                hwb = float(np.interp(z, zs[::-1], hw_arr[::-1]))
+                r_top, r_bot = [], []
+                for u in us_b:
+                    xx = cxb + u * (hwb + 0.001)
+                    edge_k = 1.0 - ss(0.75, 1.0, abs(u))
+                    yi = instep_y(xx, z)
+                    y_surf = max(0.012, (yi + 0.009) * edge_k + 0.012 * (1 - edge_k))
+                    r_bot.append([xx, y_surf - 0.002 * edge_k, z])
+                    r_top.append([xx + u * 0.0025, y_surf + 0.0052 * (0.45 + 0.55 * edge_k), z])
+                P_top.append(r_top)
+                P_bot.append(r_bot)
+            P_top = np.array(P_top)
+            P_bot = np.array(P_bot)
+            W_sl = np.stack([[wt_at(z)] * NU_s for z in zs_b])
+            top_m = grid(P_top, W_sl, wrap=False, slot=SLOT['shoe'], shade=np.full((NZ_s, NU_s), 0.98), uv=np.zeros((NZ_s, NU_s, 2)))
+            if top_m.normals()[:, 1].mean() < 0:
+                top_m.f = top_m.f[:, ::-1]
+            bot_m = grid(P_bot, W_sl, wrap=False, slot=SLOT['shoe'], shade=np.full((NZ_s, NU_s), 0.52), uv=np.zeros((NZ_s, NU_s, 2)))
+            if bot_m.normals()[:, 1].mean() > 0:
+                bot_m.f = bot_m.f[:, ::-1]
+            # close front & back band rims
+            f_rim = grid(np.stack([P_top[0], P_bot[0]]), np.stack([W_sl[0], W_sl[0]]), wrap=False, slot=SLOT['shoe'], shade=np.full((2, NU_s), 0.82), uv=np.zeros((2, NU_s, 2)))
+            b_rim = grid(np.stack([P_bot[-1], P_top[-1]]), np.stack([W_sl[-1], W_sl[-1]]), wrap=False, slot=SLOT['shoe'], shade=np.full((2, NU_s), 0.82), uv=np.zeros((2, NU_s, 2)))
+            out += [plain_uv(top_m), plain_uv(bot_m), plain_uv(f_rim), plain_uv(b_rim)]
+    return join(*out), None
 
 
 def skin(b):

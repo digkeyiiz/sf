@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { readLook, type Look } from '../shared/avatar';
 import { ATT, isGun, isMelee, type GunId, type MeleeId } from '../shared/items';
 import { toolGeometry } from './tools';
-import { PAINTS, SUPP_LEN, fixNormals, partsGeometry } from './guns';
+import { PAINTS, SKIN_GLSL, SUPP_LEN, fixNormals, gunGeometry, partsGeometry } from './guns';
+import { AURA_TIME, GUN_AURA_GLSL, GunAuraFx, auraVisual, tickAuraTime } from './gunAura';
 import { weapon, type Weapon } from './armory';
 import { FpArms } from './arms';
 import type { OperatorKit } from './Operator';
@@ -65,12 +67,19 @@ export class ViewModel {
   private dip = 0;
   private lastY = 0;
   private mat: THREE.MeshStandardMaterial;
-  constructor(private adopt: (m: THREE.Material) => void, private skin: string, private kit: OperatorKit, private look: number, private noise: THREE.Texture) {
+  private auraIdx = 0;
+  private auraFx: GunAuraFx | null = null;
+  constructor(private adopt: (m: THREE.Material) => void, private skin: string, private kit: OperatorKit, private look: Look, private noise: THREE.Texture) {
     this.holder.position.set(0.24, -0.22, -0.25);
+    this.auraIdx = readLook(look).aura;
     this.mat = this.gunFinish();
+    if (this.auraIdx > 0) {
+      this.auraFx = new GunAuraFx(true);
+      this.auraFx.setAura(this.auraIdx);
+    }
   }
   /** Other sleeves; only before the arms are first seen. */
-  sleeves(look: number) {
+  sleeves(look: Look) {
     if (!this.hands) this.look = look;
   }
   private arms() {
@@ -124,6 +133,7 @@ export class ViewModel {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true });
     this.adopt(m);
     const k = PAINTS[this.skin];
+    const au = auraVisual(this.auraIdx);
     const prev = m.onBeforeCompile;
     m.onBeforeCompile = (s, r) => {
       prev.call(m, s, r);
@@ -133,19 +143,21 @@ export class ViewModel {
       s.uniforms.uSkin = { value: new THREE.Vector4(...(k?.c ?? [0, 0, 0]), k ? 1 : 0) };
       s.uniforms.uGlow = { value: new THREE.Vector3(...(k?.g ?? [0, 0, 0])) };
       s.uniforms.uSkin2 = { value: new THREE.Vector4(...(k?.s ?? [0, 0, 0]), k?.s ? 1 : 0) };
-      s.uniforms.uSkinP = { value: new THREE.Vector3(k?.r ?? 0.5, k?.m ?? 0.5, k?.wound ? 1 : 0) };
+      s.uniforms.uSkinP = { value: new THREE.Vector3(k?.r ?? 0.5, k?.m ?? 0.5, k?.pat ?? 0) };
+      s.uniforms.uAura1 = { value: new THREE.Vector4(...(au?.c1 ?? [0, 0, 0]), au?.rim ?? 0) };
+      s.uniforms.uAura2 = { value: new THREE.Vector4(...(au?.c2 ?? [0, 0, 0]), au?.styleId ?? 0) };
+      s.uniforms.uAuraT = AURA_TIME;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aPbr; varying vec2 vPbr; varying vec3 vOp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp = position; vPbr = aPbr;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uGrain; uniform float uIn; uniform float uAim; uniform vec4 uSkin; uniform vec4 uSkin2; uniform vec3 uSkinP; uniform vec3 uGlow; float gVein = 0.0; varying vec3 vOp; varying vec2 vPbr; float gRough = 0.0; vec2 gP;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uGrain; uniform float uIn; uniform float uAim; uniform vec4 uSkin; uniform vec4 uSkin2; uniform vec4 uAura1; uniform vec4 uAura2; uniform vec3 uSkinP; uniform vec3 uGlow; uniform float uAuraT; float gVein = 0.0; float gRoughDelta = 0.0; varying vec3 vOp; varying vec2 vPbr; float gRough = 0.0; vec2 gP;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vViewPosition.z < mix(0.13, 0.075, uAim)) discard;')
         .replace('#include <color_fragment>', `#include <color_fragment>
         gP = vPbr; float metal = smoothstep(0.24, 0.4, vPbr.y), wood = 1.0 - smoothstep(0.055, 0.08, vPbr.y);
         float g1 = texture2D(uGrain, vOp.zy * vec2(3.0, 5.0) + vOp.x * 4.0).r, g2 = texture2D(uGrain, vOp.zy * 17.0 + vOp.x * 23.0).b;
         float paint = uSkin.w * step(0.34, vPbr.x) * step(max(vColor.r, vColor.g), 0.27);
-        vec3 sk = uSkin.rgb; float band = smoothstep(0.52, 0.56, texture2D(uGrain, vec2(vOp.z * 5.0 + vOp.y * 2.2, vOp.y * 1.4)).r + 0.10 * sin(vOp.z * 95.0 + vOp.y * 40.0));
-        if (uGlow.r + uGlow.g > 0.0) { band = 1.0 - smoothstep(0.03, 0.13, abs(sin(vOp.z * 62.0 + sin(vOp.y * 34.0) * 1.9 + vOp.x * 20.0) * 0.6 + sin(vOp.z * 117.0 - vOp.y * 71.0) * 0.4)); gVein = band * paint; }
-        if (uSkinP.z > 0.5) band = smoothstep(0.02, 0.10, sin((vOp.z + vOp.y * 0.85) * 88.0) + 0.05);
-        sk = mix(sk, uSkin2.rgb, band * uSkin2.w); diffuseColor.rgb = mix(diffuseColor.rgb, sk, paint); gP = mix(gP, uSkinP.xy, paint);
+        ${SKIN_GLSL}
+        gVein *= paint;
+        diffuseColor.rgb = mix(diffuseColor.rgb, gSk, paint); gP = mix(gP, vec2(uSkinP.x + gRoughDelta, uSkinP.y), paint);
         float scr = texture2D(uGrain, vec2(vOp.z * 2.2 + vOp.x, (vOp.y + vOp.x * 0.7) * 90.0)).g;
         float bend = length(fwidth(normalize(vNormal))) / max(1e-5, length(fwidth(vViewPosition)));
         float wear = metal * smoothstep(70.0, 280.0, bend) * smoothstep(0.34, 0.66, g1);
@@ -155,13 +167,15 @@ export class ViewModel {
         vec3 cp = diffuseColor.rgb * (0.86 + 0.28 * g2);
         diffuseColor.rgb = mix(mix(cp, cw, wood), cm, metal);
         gRough = mix(mix((g2 - 0.5) * 0.2, (pore - 0.5) * 0.3, wood), (g1 - 0.5) * 0.26 + (g2 - 0.5) * 0.18 - wear * 0.14, metal);`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uGlow * gVein;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uGlow * gVein;
+        ${GUN_AURA_GLSL}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gP.x + gRough, 0.06, 1.0);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gP.y * 0.9;')
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nvec3 dim = mix(vec3(1.0), vec3(0.56, 0.50, 0.43), uIn); reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim;');
     };
-    m.customProgramCacheKey = () => 'br-arms';
-    this.shallow(m, 'br-arms:vm');
+    m.customProgramCacheKey = () => 'br-arms2';
+    this.shallow(m, 'br-arms2:vm');
     return m;
   }
   /** Squeeze a material into the front slice of the depth range. */
@@ -231,7 +245,17 @@ export class ViewModel {
       this.holder.add(this.cur.g);
       this.arms();
       if (this.holder.parent && this.rig!.root.parent !== this.holder.parent) this.holder.parent.add(this.rig!.root);
-      if (isGun(id ?? '')) this.dress(id as GunId, att, zoom);
+      if (isGun(id ?? '')) {
+        this.dress(id as GunId, att, zoom);
+        if (this.auraFx) {
+          this.auraFx.setGun(id as GunId, gunGeometry(id as GunId));
+          this.cur.g.add(this.auraFx.group);
+        }
+      } else if (this.auraFx) {
+        this.auraFx.setGun(null);
+      }
+    } else if (this.auraFx) {
+      this.auraFx.setGun(null);
     }
     this.equip = 1;
   }
@@ -255,6 +279,7 @@ export class ViewModel {
     const d = (a: number, b: number, k: number) => THREE.MathUtils.damp(a, b, k, dt);
     const sm = THREE.MathUtils.smoothstep;
     this.t += dt;
+    if (this.auraIdx > 0) tickAuraTime();
     this.indoor.value = d(this.indoor.value, s.indoor ? 1 : 0, 5);
     this.equip = Math.max(0, this.equip - dt * 2.8);
     this.kickZ = d(this.kickZ, 0, 15);
@@ -344,6 +369,7 @@ export class ViewModel {
     this.parts.forEach((m) => m?.geometry.dispose());
     (this.rig?.mesh.material as THREE.Material | undefined)?.dispose();
     this.rig?.dispose();
+    this.auraFx?.dispose();
     this.mat.dispose();
     this.holder.removeFromParent();
   }

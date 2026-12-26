@@ -1,3 +1,4 @@
+import type { Look } from './avatar.ts';
 import type { GameKind, ViewKind } from './tdm.ts';
 
 /** What a player lines up for. Every combination has a line of its own, so nobody meets another camera. */
@@ -19,7 +20,7 @@ export interface QueueFound {
   game: GameKind;
   view: ViewKind;
   /** team mates that were found, without the player */
-  mates: Array<{ name: string; look: number }>;
+  mates: Array<{ name: string; look: Look }>;
   /** people seated in this match */
   people: number;
 }

@@ -481,47 +481,89 @@ function boatBody(D: number): THREE.BufferGeometry {
     const a = Math.abs(v);
     return [Math.sign(v) * (W(z) - off) * Math.pow(a, 0.62), lerp(bot(z) + off, top(z), Math.pow(a, 2.1)), z];
   };
-  const TEAK: C3 = [0.21, 0.112, 0.052];
-  const DARK: C3 = [0.075, 0.042, 0.024];
+  const TEAK: C3 = [0.23, 0.125, 0.056];
+  const HONEY: C3 = [0.31, 0.178, 0.082];
+  const DARK: C3 = [0.068, 0.038, 0.022];
+  const BRASS: C3 = [0.58, 0.42, 0.16];
   const zs = range(Z0, Z1, n(44));
-  P.push(sheet(range(-0.8, 0.8, n(18)), zs, (v, z) => rib(z, v), DARK, 0.62, 0, false));
+  // dark tarred keel bottom & outer strakes
+  P.push(sheet(range(-0.8, 0.8, n(18)), zs, (v, z) => rib(z, v), DARK, 0.56, 0, false));
+  // external hardwood keel spine curving up into the iconic upswept bow (stem post)
+  P.push(tube(range(Z0 + 0.02, Z1 - 0.1, n(28)).map((z) => [0, bot(z) - 0.015, z] as C3), 0.028, DARK, 0.68, 0, n(64)));
   for (const s of [-1, 1]) {
-    P.push(sheet(s < 0 ? range(-1, -0.8, 4) : range(0.8, 1, 4), zs, (v, z) => rib(z, v), PAINT, 0.36, 0, false));
-    P.push(sheet(s < 0 ? range(-0.87, -0.845, 1) : range(0.845, 0.87, 1), zs, (v, z) => {
+    P.push(sheet(s < 0 ? range(-1, -0.8, 4) : range(0.8, 1, 4), zs, (v, z) => rib(z, v), PAINT, 0.28, 0, false));
+    // crisp double waterline accent stripe (ivory + warm ochre)
+    P.push(sheet(s < 0 ? range(-0.875, -0.848, 1) : range(0.848, 0.875, 1), zs, (v, z) => {
       const p = rib(z, v);
-      return [p[0] * 1.012 + s * 0.004, p[1], p[2]];
-    }, [0.62, 0.55, 0.36], 0.5, 0, false));
-    P.push(tube(range(Z0 + 0.02, Z1, n(26)).map((z) => [s * W(z), top(z) + 0.01, z] as C3), 0.026, [0.3, 0.17, 0.08], 0.55, 0, n(70)));
+      return [p[0] * 1.014 + s * 0.004, p[1], p[2]];
+    }, [0.76, 0.70, 0.52], 0.38, 0, false));
+    P.push(sheet(s < 0 ? range(-0.842, -0.822, 1) : range(0.822, 0.842, 1), zs, (v, z) => {
+      const p = rib(z, v);
+      return [p[0] * 1.012 + s * 0.004, p[1] - 0.01, p[2]];
+    }, [0.68, 0.38, 0.04], 0.42, 0, false));
+    // carved lacquered teak gunwale capping + outer rub rail
+    P.push(tube(range(Z0 + 0.02, Z1, n(26)).map((z) => [s * W(z), top(z) + 0.012, z] as C3), 0.030, HONEY, 0.42, 0, n(70)));
+    P.push(tube(range(Z0 + 0.35, Z1 - 0.05, n(18)).map((z) => [s * (W(z) + 0.012), top(z) - 0.075, z] as C3), 0.014, TEAK, 0.52, 0, n(44)));
+    // brass mooring cleats near bow & stern
+    for (const cz of [-2.45, 2.75]) {
+      const cx = s * (W(cz) - 0.01);
+      const cy = top(cz) + 0.042;
+      P.push(box(0.028, 0.018, 0.14, T(cx, cy, cz), BRASS, 0.32, 0.88, 0.004));
+    }
   }
-  P.push(sheet(range(-1, 1, n(18)), zs, (v, z) => rib(z, v, 0.03), TEAK, 0.7, 0, true));
-  // ribs, deck planks, thwarts, transom
-  for (let z = -3.1; z < 3.9; z += 0.62) P.push(sheet(range(-1, 1, n(12)), [z - 0.025, z + 0.025], (v, q) => {
-    const p = rib(q, v, 0.065);
+  P.push(sheet(range(-1, 1, n(18)), zs, (v, z) => rib(z, v, 0.03), TEAK, 0.62, 0, true));
+  // wooden bow stem cap (iconic southern Thai upswept prow, finished in lacquered teak + brass tip)
+  P.push(box(0.095, 0.16, 0.095, T(0, top(Z0) + 0.06, Z0 + 0.03, -0.35), HONEY, 0.38, 0, 0.018));
+  P.push(finish(new THREE.CylinderGeometry(0.028, 0.038, 0.09, n(12)).applyMatrix4(T(0, top(Z0) + 0.16, Z0 + 0.01, -0.32)), BRASS, 0.25, 0.92));
+  // structural ribs, beveled duckboard planks, thwarts with side knees, transom
+  for (let z = -3.1; z < 3.9; z += 0.58) P.push(sheet(range(-1, 1, n(12)), [z - 0.024, z + 0.024], (v, q) => {
+    const p = rib(q, v, 0.062);
     return [p[0], p[1], q];
-  }, DARK, 0.75, 0, true));
-  for (let i = -3; i <= 3; i++) P.push(sheet([i * 0.155 - 0.07, i * 0.155 + 0.07], range(-2.75, 3.7, n(20)), (x, z) => [x * Math.min(1, (W(z) - 0.06) / 0.62), 0.165 + 0.002 * (i & 1), z], i & 1 ? TEAK : [0.25, 0.14, 0.068], 0.72, 0, true));
-  for (const z of [-2.2, -0.78, 0.6, 2.05]) P.push(box(W(z) * 2 - 0.05, 0.035, 0.24, T(0, 0.405, z), [0.27, 0.155, 0.078], 0.6, 0, 0.008));
+  }, DARK, 0.72, 0, true));
+  for (let i = -3; i <= 3; i++) P.push(sheet([i * 0.155 - 0.072, i * 0.155 + 0.072], range(-2.75, 3.7, n(22)), (x, z) => [x * Math.min(1, (W(z) - 0.06) / 0.62), 0.166 + 0.002 * (i & 1), z], i & 1 ? TEAK : HONEY, 0.58, 0, true));
+  for (const z of [-2.2, -0.78, 0.6, 2.05]) {
+    P.push(box(W(z) * 2 - 0.05, 0.038, 0.25, T(0, 0.405, z), HONEY, 0.48, 0, 0.01));
+    // triangular side seat knees bracing each bench to the hull ribs
+    for (const s of [-1, 1]) P.push(box(0.04, 0.11, 0.07, T(s * (W(z) - 0.08), 0.345, z, 0, 0, s * 0.35), DARK, 0.68, 0, 0.005));
+  }
   for (const f of [false, true]) P.push(sheet(range(-1, 1, n(12)), [0, 1], (v, k) => {
     const p = rib(Z1, v);
     return [p[0], lerp(p[1], top(Z1), k), Z1 - (f ? 0 : 0.03)];
-  }, DARK, 0.6, 0, f));
-  P.push(sheet(range(-1, 1, n(8)), range(-3.95, -2.9, n(8)), (u, z) => [u * (W(z) - 0.02), top(z) - 0.05 + 0.02 * (1 - u * u), z], TEAK, 0.55, 0, true));
-  // painted bands around the bow, the owner's colours
+  }, DARK, 0.54, 0, f));
+  // cambered foredeck with brass fairlead & hatch seam
+  P.push(sheet(range(-1, 1, n(8)), range(-3.98, -2.85, n(10)), (u, z) => [u * (W(z) - 0.02), top(z) - 0.045 + 0.022 * (1 - u * u), z], HONEY, 0.44, 0, true));
+  P.push(box(0.28, 0.018, 0.22, T(0, top(-3.2) - 0.018, -3.2, -0.18), TEAK, 0.56, 0, 0.006));
+  P.push(finish(new THREE.TorusGeometry(0.022, 0.008, 6, 12).applyMatrix4(T(0, top(-3.2) - 0.004, -3.14, Math.PI / 2 - 0.18)), BRASS, 0.28, 0.9));
+  // painted bands around the bow, crisp glossy owner's colours
   const band = (z0: number, z1: number, c: C3) => {
     for (const q of [-1, 1]) P.push(sheet(q < 0 ? range(-1, 0, n(9)) : range(0, 1, n(9)), range(z0, z1, 2), (v, z) => {
       const p = rib(z, v);
-      return [p[0] + q * 0.005, p[1] - 0.004, p[2]];
-    }, c, 0.42, 0, false));
+      return [p[0] + q * 0.006, p[1] - 0.004, p[2]];
+    }, c, 0.30, 0, false));
   };
-  band(-4.3, -3.98, [0.62, 0.06, 0.03]);
-  band(-3.98, -3.9, [0.72, 0.66, 0.5]);
-  band(-3.9, -3.62, [0.03, 0.24, 0.3]);
-  band(-3.62, -3.54, [0.72, 0.66, 0.5]);
-  band(-3.54, -3.34, [0.75, 0.44, 0.03]);
-  // loose gear: rope coil, bailer bucket, plastic crate
-  for (let i = 0; i < 3; i++) P.push(finish(new THREE.TorusGeometry(0.15 - i * 0.02, 0.018, 5, n(20)).applyMatrix4(T(-0.2, 0.19 + i * 0.03, -2.62, Math.PI / 2)), [0.42, 0.34, 0.2], 0.9, 0));
-  P.push(finish(new THREE.CylinderGeometry(0.13, 0.1, 0.2, n(16)).applyMatrix4(T(0.33, 0.27, 2.25)), [0.03, 0.16, 0.45], 0.5, 0));
-  P.push(box(0.12, 0.3, 0.12, T(0, 0.52, 3.72), DARK, 0.6, 0, 0.01));
+  band(-4.3, -3.98, [0.68, 0.06, 0.03]);
+  band(-3.98, -3.9, [0.78, 0.72, 0.55]);
+  band(-3.9, -3.62, [0.025, 0.26, 0.34]);
+  band(-3.62, -3.54, [0.78, 0.72, 0.55]);
+  band(-3.54, -3.34, [0.80, 0.48, 0.03]);
+  // authentic deck gear: coiled rope, rescue life-ring, bailer bucket, wooden paddle, red fuel jerrycan + engine mount
+  for (let i = 0; i < 4; i++) P.push(finish(new THREE.TorusGeometry(0.155 - i * 0.022, 0.017, 6, n(20)).applyMatrix4(T(-0.22, 0.19 + i * 0.026, -2.58, Math.PI / 2)), [0.46, 0.36, 0.2], 0.88, 0));
+  // bright orange life-ring resting beside the rear bench
+  P.push(finish(new THREE.TorusGeometry(0.20, 0.048, 8, n(22)).applyMatrix4(T(-0.56, 0.49, 1.32, 0.08, Math.PI / 2 - 0.18, 0.18)), [0.76, 0.18, 0.04], 0.42, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    P.push(finish(new THREE.TorusGeometry(0.20, 0.050, 6, 6, 0.36).applyMatrix4(T(0, 0, 0, 0, 0, a - 0.18)).applyMatrix4(T(-0.56, 0.49, 1.32, 0.08, Math.PI / 2 - 0.18, 0.18)), [0.82, 0.80, 0.74], 0.38, 0));
+  }
+  // wooden paddle stowed neatly along the right gunwale
+  P.push(tube([[-0.5, 0.42, 0.0], [-0.48, 0.43, 1.75]], 0.014, HONEY, 0.5, 0, 6));
+  P.push(box(0.11, 0.014, 0.42, T(-0.48, 0.43, 1.94, 0, 0, 0.25), TEAK, 0.55, 0, 0.004));
+  // blue bailer bucket + red fuel jerrycan near the stern engine
+  P.push(finish(new THREE.CylinderGeometry(0.13, 0.1, 0.2, n(16)).applyMatrix4(T(0.33, 0.27, 2.25)), [0.03, 0.18, 0.50], 0.46, 0));
+  P.push(box(0.19, 0.28, 0.28, T(-0.28, 0.31, 3.05, 0, 0.18), [0.58, 0.04, 0.03], 0.38, 0, 0.02));
+  P.push(box(0.06, 0.045, 0.06, T(-0.26, 0.465, 3.0), [0.06, 0.06, 0.06], 0.6, 0, 0.006));
+  // transom swivel post with steel collar plate
+  P.push(box(0.13, 0.30, 0.13, T(0, 0.52, 3.72), DARK, 0.56, 0, 0.012));
+  P.push(box(0.15, 0.04, 0.15, T(0, 0.66, 3.72), [0.35, 0.36, 0.38], 0.35, 0.85, 0.006));
   const g = mergeGeometries(P, false)!;
   P.forEach((x) => x.dispose());
   fixNormals(g);
@@ -532,20 +574,29 @@ function boatBody(D: number): THREE.BufferGeometry {
 function tailGeometry(D: number): THREE.BufferGeometry {
   const P: THREE.BufferGeometry[] = [];
   const n = (v: number) => Math.max(4, Math.round(v * D));
-  const IRON: C3 = [0.1, 0.105, 0.11];
+  const IRON: C3 = [0.095, 0.10, 0.108];
+  const CHROME: C3 = [0.62, 0.63, 0.66];
+  const BRASS: C3 = [0.62, 0.46, 0.16];
   const add = (g: THREE.BufferGeometry, c: C3, r: number, m: number) => P.push(finish(g, c, r, m));
-  P.push(box(0.06, 0.16, 0.22, T(0, 0.06, 0), [0.2, 0.2, 0.2], 0.5, 0.7, 0.01));
-  P.push(box(0.26, 0.24, 0.5, T(0, 0.27, -0.16, 0.12), IRON, 0.5, 0.6, 0.03), box(0.2, 0.09, 0.42, T(0, 0.43, -0.16, 0.12), [0.32, 0.03, 0.02], 0.4, 0.4, 0.025));
-  for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8).applyMatrix4(T(0.03, 0.49, -0.32 + i * 0.1, 0.12)), [0.5, 0.5, 0.5], 0.4, 0.8);
-  add(new THREE.CylinderGeometry(0.13, 0.13, 0.05, n(20)).applyMatrix4(T(0, 0.28, -0.45, Math.PI / 2 + 0.12)), IRON, 0.5, 0.6);
-  add(new THREE.CylinderGeometry(0.09, 0.09, 0.12, n(16)).applyMatrix4(T(-0.17, 0.42, -0.1)), [0.55, 0.56, 0.57], 0.3, 0.85);
-  P.push(tube([[0.14, 0.33, -0.2], [0.24, 0.36, -0.05], [0.25, 0.6, 0.05], [0.25, 0.86, 0.16]], 0.026, [0.16, 0.1, 0.07], 0.7, 0.6, n(12)));
-  // shaft and propeller trail behind, the tiller reaches forward to the skipper
-  P.push(tube([[0, 0.22, 0.1], [0, -0.1, 1.2], [0, -0.92, 3.55]], 0.03, [0.3, 0.31, 0.32], 0.35, 0.85, n(8)));
-  P.push(tube([[0, 0.08, 0.3], [0, -0.32, 1.35], [0, -0.75, 2.75]], 0.012, [0.2, 0.2, 0.2], 0.5, 0.7, n(6)));
-  for (let i = 0; i < 3; i++) P.push(box(0.055, 0.17, 0.012, T(0, 0, 0, 0, 0.5).premultiply(T(0, 0.09, 0)).premultiply(T(0, -0.92, 3.56, 0, 0, (i * Math.PI * 2) / 3)), [0.5, 0.38, 0.14], 0.3, 0.9));
-  P.push(tube([[0.02, 0.3, -0.38], [0.04, 0.34, -0.75], [0.05, 0.3, -1.12]], 0.018, [0.2, 0.2, 0.2], 0.5, 0.6, n(8)));
-  P.push(tube([[0.05, 0.3, -1.0], [0.052, 0.293, -1.16]], 0.024, BLACK, 0.85, 0, 3));
+  // gimbal swivel bracket + rubber damper mount
+  P.push(box(0.08, 0.18, 0.24, T(0, 0.06, 0), [0.22, 0.23, 0.24], 0.42, 0.78, 0.01));
+  P.push(box(0.28, 0.25, 0.52, T(0, 0.27, -0.16, 0.12), IRON, 0.46, 0.65, 0.03), box(0.21, 0.095, 0.43, T(0, 0.435, -0.16, 0.12), [0.42, 0.035, 0.02], 0.30, 0.48, 0.025));
+  // chrome valve cover nuts, spark caps & alternator pulley
+  for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.022, 0.022, 0.068, 10).applyMatrix4(T(0.03, 0.495, -0.32 + i * 0.1, 0.12)), CHROME, 0.24, 0.92);
+  add(new THREE.CylinderGeometry(0.135, 0.135, 0.055, n(20)).applyMatrix4(T(0, 0.28, -0.45, Math.PI / 2 + 0.12)), IRON, 0.45, 0.68);
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.065, n(12)).applyMatrix4(T(0, 0.28, -0.48, Math.PI / 2 + 0.12)), CHROME, 0.25, 0.9);
+  add(new THREE.CylinderGeometry(0.095, 0.095, 0.12, n(16)).applyMatrix4(T(-0.17, 0.42, -0.1)), CHROME, 0.24, 0.9);
+  // curved exhaust stack with heat-shield collar
+  P.push(tube([[0.14, 0.33, -0.2], [0.24, 0.36, -0.05], [0.25, 0.6, 0.05], [0.25, 0.88, 0.17]], 0.027, [0.18, 0.12, 0.08], 0.6, 0.72, n(14)));
+  P.push(tube([[0.25, 0.64, 0.07], [0.25, 0.84, 0.15]], 0.034, CHROME, 0.28, 0.88, n(10)));
+  // long stainless propeller shaft + bracing strut + sculpted brass 3-blade propeller + hub nut
+  P.push(tube([[0, 0.22, 0.1], [0, -0.1, 1.2], [0, -0.92, 3.55]], 0.031, [0.36, 0.37, 0.39], 0.28, 0.88, n(10)));
+  P.push(tube([[0, 0.08, 0.3], [0, -0.32, 1.35], [0, -0.75, 2.75]], 0.013, [0.24, 0.24, 0.26], 0.42, 0.78, n(6)));
+  add(new THREE.ConeGeometry(0.034, 0.085, 10).applyMatrix4(T(0, -0.92, 3.60, Math.PI / 2)), BRASS, 0.22, 0.94);
+  for (let i = 0; i < 3; i++) P.push(box(0.062, 0.185, 0.012, T(0, 0, 0, 0, 0.52).premultiply(T(0, 0.095, 0)).premultiply(T(0, -0.92, 3.56, 0, 0, (i * Math.PI * 2) / 3)), BRASS, 0.24, 0.94));
+  // skipper tiller arm + grippy rubber handle
+  P.push(tube([[0.02, 0.3, -0.38], [0.04, 0.34, -0.75], [0.05, 0.3, -1.12]], 0.018, [0.22, 0.22, 0.24], 0.45, 0.68, n(8)));
+  P.push(tube([[0.05, 0.3, -1.0], [0.052, 0.293, -1.16]], 0.025, BLACK, 0.85, 0, 4));
   const g = mergeGeometries(P, false)!;
   P.forEach((x) => x.dispose());
   fixNormals(g);
@@ -668,14 +719,19 @@ export interface Car {
   body: THREE.Mesh | null;
   wheels: THREE.Mesh[];
   sus: Springs;
+  /** smoothed visual steering angle (-1..1) so front wheels & outboard motors turn smoothly */
+  visSteer: number;
 }
 
 /** The body on its springs: height, nose and lean away from the wheels, their speeds, and what the vehicle did a frame ago. */
 interface Springs { y: number; p: number; r: number; vy: number; vp: number; vr: number; lx: number; ly: number; lz: number; lv: number; lyaw: number; gy: number; drop: number[]; on: boolean }
 const springs = (): Springs => ({ y: 0, p: 0, r: 0, vy: 0, vp: 0, vr: 0, lx: 0, ly: 0, lz: 0, lv: 0, lyaw: 0, gy: 0, drop: [], on: false });
-/** how much each kind dives under the brakes and leans in a bend, against the pickup */
-const DIVE = [1, 1.15, 0.7, 0, 1.5, 1.3, 1];
-const LEAN = [1, 1.3, 0.35, 0, 1.35, 0, 1.4];
+/** per-vehicle suspension personality: [dive, lean, heaveStiff, heaveDamp, pitchStiff, rollStiff, maxDrop, maxLift] */
+const DIVE = [1.05, 1.2, 0.72, 0, 1.55, 1.35, 0.95];
+const LEAN = [1.05, 1.32, 0.42, 0, 1.4, 0, 1.25];
+const SUSP_K = [132, 118, 168, 150, 162, 195, 125];
+const SUSP_D = [10.5, 10.2, 12.8, 9.5, 11.4, 14.5, 11.0];
+const TRAVEL = [0.13, 0.135, 0.085, 0, 0.095, 0.11, 0.11];
 
 const P0 = { x: 0, y: 0, z: 0 };
 export class VehicleView {
@@ -705,7 +761,7 @@ export class VehicleView {
   }
   init(list: Vehicle[]) {
     for (const c of this.cars) c.g?.removeFromParent();
-    this.cars = list.map((v) => ({ id: v.id, type: v.type, paint: v.paint, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, v: 0, steer: 0, slip: 0, hp: 100, dead: false, driver: -1, mask: 0, flat: 0, deadAt: 0, buf: [], spin: 0, smoke: 0, dust: 0, g: null, body: null, wheels: [], sus: springs() }));
+    this.cars = list.map((v) => ({ id: v.id, type: v.type, paint: v.paint, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, v: 0, steer: 0, slip: 0, hp: 100, dead: false, driver: -1, mask: 0, flat: 0, deadAt: 0, buf: [], spin: 0, smoke: 0, dust: 0, g: null, body: null, wheels: [], sus: springs(), visSteer: 0 }));
   }
   rows(t: number, a: number[]) {
     for (let o = 0; o + VROW <= a.length; o += VROW) {
@@ -780,11 +836,14 @@ export class VehicleView {
       c.g.position.set(c.x, c.y, c.z);
       c.g.rotation.set(c.pitch, c.yaw, c.roll);
       if (S.boat && !c.dead) {
-        // rides the swell; only a few centimetres, so seats and bullets ignore it
-        const q = time * 1.15 + c.id * 1.7;
-        c.g.position.y += Math.sin(q) * 0.03;
-        c.g.rotation.z += Math.sin(q * 0.83) * 0.022;
-        c.g.rotation.x += Math.cos(q * 0.7) * 0.01;
+        // realistic water ride: idle swell, bow lifts as the hull planes, heels gracefully into turns, crisp speed chop
+        const spd = clamp(Math.abs(c.v) / 12, 0, 1.25);
+        const q = time * (1.15 + spd * 1.1) + c.id * 1.7;
+        const planePitch = clamp(c.v * 0.0052, -0.04, 0.085);
+        const turnHeel = clamp(-c.visSteer * c.v * 0.0095, -0.11, 0.11);
+        c.g.position.y += Math.sin(q) * (0.032 + spd * 0.022) + spd * 0.045;
+        c.g.rotation.z += Math.sin(q * 0.83) * (0.022 + spd * 0.012) + turnHeel;
+        c.g.rotation.x += Math.cos(q * 0.72) * (0.01 + spd * 0.014) + planePitch;
       }
       const near = d < this.nearR;
       c.body!.geometry = near ? this.skins[c.type].near : this.skins[c.type].far;
@@ -808,11 +867,22 @@ export class VehicleView {
       });
       c.body!.rotation.set((near ? c.sus.p : 0) + sp, 0, (near ? c.sus.r : 0) + sr);
       c.spin = S.boat ? 0 : c.spin - (c.v / S.wheel) * dt;
+      // smooth visual steering-rack response so front wheels turn naturally instead of snapping
+      c.visSteer += (c.steer - c.visSteer) * (1 - Math.exp(-13 * Math.max(dt, 0.001)));
+      const steerAng = S.boat ? c.visSteer * 0.5 : -c.visSteer * lerp(0.58, 0.17, clamp(Math.abs(c.v) / 26, 0, 1));
+      const speedNorm = clamp(Math.abs(c.v) / 10, 0, 1);
       for (let i = 0; i < c.wheels.length; i++) {
         const w = c.wheels[i];
         w.visible = near;
-        w.position.y = S.wheel + (near ? c.sus.drop[i] ?? 0 : 0) - ((c.flat >> i) & 1 ? S.wheel * 0.2 : 0);
-        w.rotation.set(c.spin, S.boat ? c.steer * 0.5 : i < (S.steer ?? 2) ? -c.steer * lerp(0.6, 0.16, clamp(Math.abs(c.v) / 26, 0, 1)) : 0, 0);
+        const isFlat = ((c.flat >> i) & 1) !== 0;
+        // flat tyre visibly drops & thumps rhythmically as the rim rolls over the deflated tread
+        const flatDrop = isFlat ? S.wheel * 0.21 - Math.abs(Math.sin(c.spin * 0.5)) * 0.022 * speedNorm : 0;
+        const flatWobble = isFlat ? Math.sin(c.spin) * 0.085 * speedNorm : 0;
+        const isSteer = i < (S.steer ?? 2);
+        // subtle suspension-linked camber & caster lean on cornering four-wheelers
+        const camber = !S.boat && !S.bike && near ? clamp(c.sus.r * 0.45 + (isSteer ? -c.visSteer * 0.045 : 0), -0.09, 0.09) : 0;
+        w.position.y = S.wheel + (near ? c.sus.drop[i] ?? 0 : 0) - flatDrop;
+        w.rotation.set(c.spin, isSteer ? steerAng : 0, camber + flatWobble);
       }
     }
   }
@@ -846,25 +916,31 @@ export class VehicleView {
       s.vp += (f - b) * 70 * g * k;
       if (!S.bike) s.vr += (f + b - 2 * l) * 28 * g * k;
     }
+    const sk = SUSP_K[c.type] ?? 135;
+    const sd = SUSP_D[c.type] ?? 10.5;
+    const tv = TRAVEL[c.type] ?? 0.11;
     const n = Math.max(1, Math.ceil(Math.min(dt, 0.1) * 90));
     const h = Math.min(dt, 0.1) / n;
     for (let i = 0; i < n; i++) {
-      s.vy += (-150 * s.y - 9 * s.vy) * h;
-      s.vp += (105 * (ax * 0.0042 * DIVE[c.type] - s.p) - 9.5 * s.vp) * h;
-      s.vr += (90 * (-side * 0.0074 * LEAN[c.type] - s.r) - 8.5 * s.vr) * h;
+      // per-vehicle shock stiffness & damping: heavy trucks absorb plushly, bikes stay tight
+      s.vy += (-sk * s.y - sd * s.vy) * h;
+      s.vp += ((sk * 0.78) * (ax * 0.0046 * DIVE[c.type] - s.p) - (sd * 0.94) * s.vp) * h;
+      s.vr += ((sk * 0.68) * (-side * 0.0078 * LEAN[c.type] - s.r) - (sd * 0.88) * s.vr) * h;
       s.y += s.vy * h;
       s.p += s.vp * h;
       s.r += s.vr * h;
     }
-    s.y = clamp(s.y, -0.065, 0.085);
-    s.p = clamp(s.p, -0.075, 0.075);
-    s.r = clamp(s.r, -0.09, 0.09);
+    s.y = clamp(s.y, -tv, tv * 0.92);
+    s.p = clamp(s.p, -0.09, 0.09);
+    s.r = clamp(s.r, -0.105, 0.105);
     // every wheel finds its own piece of ground; hanging free it drops to the end of its travel
     const still = moved < 0.002 && s.drop.length > 0;
     if (!still) wheelSpots(S).forEach(([x, z], i) => {
       vehicleToWorld(c, x, 0, z, P0);
-      const to = clamp(this.ground(P0.x, P0.z, P0.y + 0.42) + bump(P0.x, P0.z) - P0.y, -0.11, S.bike ? 0.03 : 0.085);
-      s.drop[i] = lerp(s.drop[i] ?? to, to, 1 - Math.exp(-26 * dt));
+      const flat = ((c.flat >> i) & 1) !== 0;
+      const to = clamp(this.ground(P0.x, P0.z, P0.y + 0.42) + bump(P0.x, P0.z) - P0.y, -tv * 1.15, S.bike ? 0.045 : tv * 0.85);
+      // deflated tyres bounce noticeably more sharply over rough terrain
+      s.drop[i] = lerp(s.drop[i] ?? to, to, 1 - Math.exp(-(flat ? 34 : 26) * dt));
     });
   }
   seat(id: number, i: number, out: { x: number; y: number; z: number }) {

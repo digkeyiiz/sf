@@ -12,7 +12,7 @@ import avatar_paint as paint
 import trimesh
 
 OUT = f'{ROOT}/public/assets/br'
-TOPS, LEGS, FEET = ('combat', 'tee', 'hoodie', 'jacket', 'tank'), ('cargo', 'jeans', 'shorts'), ('boots', 'sneakers')
+TOPS, LEGS, FEET = ('combat', 'tee', 'hoodie', 'jacket', 'tank', 'open'), ('cargo', 'jeans', 'shorts'), ('boots', 'sneakers', 'sandals', 'slides')
 rng = np.random.default_rng(1)
 
 
@@ -26,18 +26,27 @@ HEMI = rays(48)
 
 
 def ao(v, n, occ, far=.35, lift=.003):
-    """open sky over each vertex, 0..1"""
+    """open sky over each vertex, 0..1 (chunked to keep memory low on Windows)"""
     t = np.where(np.abs(n[:, :1]) > .8, [[0, 1., 0]], [[1., 0, 0]])
     a = np.cross(n, t)
-    a /= np.linalg.norm(a, axis=1)[:, None]
+    a /= np.maximum(np.linalg.norm(a, axis=1)[:, None], 1e-9)
     b = np.cross(n, a)
-    d = HEMI[None, :, 0:1] * a[:, None] + HEMI[None, :, 1:2] * b[:, None] + HEMI[None, :, 2:] * n[:, None]
-    o = np.repeat((v + n * lift)[:, None], len(HEMI), 1)
-    loc, ri, _ = occ.ray.intersects_location(o.reshape(-1, 3), d.reshape(-1, 3), multiple_hits=False)
-    h = np.zeros(len(v) * len(HEMI))
-    dist = np.linalg.norm(loc - o.reshape(-1, 3)[ri], axis=1)
-    h[ri] = np.clip(1 - dist / far, 0, 1) ** .5
-    return 1 - h.reshape(len(v), -1).mean(1)
+    out = np.ones(len(v))
+    step = 1000
+    for i0 in range(0, len(v), step):
+        i1 = min(len(v), i0 + step)
+        vi, ni, ai, bi = v[i0:i1], n[i0:i1], a[i0:i1], b[i0:i1]
+        d = HEMI[None, :, 0:1] * ai[:, None] + HEMI[None, :, 1:2] * bi[:, None] + HEMI[None, :, 2:] * ni[:, None]
+        o = np.repeat((vi + ni * lift)[:, None], len(HEMI), 1)
+        of = o.reshape(-1, 3)
+        df = d.reshape(-1, 3)
+        loc, ri, _ = occ.ray.intersects_location(of, df, multiple_hits=False)
+        h = np.zeros(len(of))
+        if len(ri):
+            dist = np.linalg.norm(loc - of[ri], axis=1)
+            h[ri] = np.clip(1 - dist / far, 0, 1) ** .5
+        out[i0:i1] = 1 - h.reshape(len(vi), -1).mean(1)
+    return out
 
 
 def tri(*ms):
@@ -46,7 +55,7 @@ def tri(*ms):
 
 
 def line_of(kind):
-    fr = .895 if kind == 'f' else .885
+    fr = .875 if kind == 'f' else .865
     return lambda t: np.interp(np.abs(t), [0, .35, .8, 1.05, 1.25, 1.42, 1.62, 1.95, 2.25, 2.6, np.pi], [fr, fr + .01, fr + .10, 1.24, 1.60, 1.42, 1.34, 1.44, 1.92, 2.10, 2.13])
 
 
@@ -126,36 +135,43 @@ def main():
         hf = (S.a['t'][S.f] > .001).any(1)
         img = paint.face(b, S.pick(hf), S.pick(hf).a['lip'], np.clip(S.pick(hf).a['ao'] * 1.18, 0, 1) * np.clip(.30 + .78 * S.pick(hf).a['near'], 0, 1), line_of(sex))
         fx = {'m': 0, 'f': 1}[sex]
-        # both faces share the square, one above the other
+        # both faces share the square, one above the other (1024x512 each in 2048 atlas)
         from PIL import Image
-        half = np.stack([np.asarray(Image.fromarray((img[..., c] * 255).astype(np.uint8)).resize((512, 256), Image.LANCZOS)) / 255. for c in range(3)], -1)
+        fw, fh = int(RECT['face'][2] * paint.N), int(RECT['face'][3] * paint.N) // 2
+        half = np.stack([np.asarray(Image.fromarray((img[..., c] * 255).astype(np.uint8)).resize((fw, fh), Image.LANCZOS)) / 255. for c in range(3)], -1)
         x0, y0, w, h = RECT['face']
-        X, Y = int(x0 * paint.N), int(y0 * paint.N) + fx * 256
-        sheet[Y:Y + 256, X:X + 512] = half
+        X, Y = int(x0 * paint.N), int(y0 * paint.N) + fx * fh
+        sheet[Y:Y + fh, X:X + fw] = half
         S.a['uv'] = np.stack([x0 + w * S.a['fuv'][:, 0], y0 + h * (fx + np.clip(S.a['fuv'][:, 1], .004, .996)) / 2], 1)
         S.a['slot'] = np.full(len(S.v), SLOT['skin'])
         isface = S.a['t'] > .001
-        S.a['shade'] = np.where(isface, np.clip((S.a['near'] - .16) / .34, .12, 1.0) * (1 - .92 * paint.behind(b, S, lp)), np.clip(S.a['ao'] * 1.2, .3, 1))
+        S.a['shade'] = np.where(isface, np.clip((S.a['near'] - .16) / .34, .16, 1.0) * (1 - .42 * paint.behind(b, S, lp)), np.clip(S.a['ao'] * 1.2, .3, 1))
         # ---- which garment hides which skin
         q = params(b, S)
         y, arm, leg = S.v[:, 1], q['arm'], q['leg']
         onarm, onleg = arm['w'] > .5, leg['w'] > .5
         trunk = ~onarm & (y > 1.0)
         mask = np.zeros(len(S.v), int)
-        neck = dict(combat=(1.555, .30), tee=(1.548, .42), hoodie=(1.545, .40), jacket=(1.553, .34), tank=(1.505, .62))
+        neck = dict(combat=(1.555, .30), tee=(1.548, .42), hoodie=(1.545, .40), jacket=(1.553, .34), tank=(1.505, .62), open=(1.548, .36))
         from avatar_wear import neckline
         for i, k in enumerate(TOPS):
-            end = dict(combat=.965, tee=.285, hoodie=.985, jacket=.985, tank=0)[k] - .035
+            end = dict(combat=.965, tee=.285, hoodie=.985, jacket=.985, tank=0, open=.975)[k] - .035
             cover = np.where(onarm, arm['s'] < end, y > 1.02) & (neckline(S.v, *neck[k]) > .062)
             if k == 'tank':
                 ww = (.118 + .085 * (1 - ss(1.27, 1.37, y))) * (.92 if b.f else 1)
                 cover = ~onarm & (y > 1.02) & (neckline(S.v, *neck[k]) > .062) & ((y < 1.25) | (np.abs(S.v[:, 0]) < ww - .02)) & (arm['w'] < .3)
-            mask |= cover.astype(int) << i
+            if k == 'open':
+                gap = (.044 if b.f else .050) + .018 * ss(1.05, 1.50, y)
+                cover = cover & ((S.v[:, 2] > .01) | (np.abs(S.v[:, 0]) > gap + .02) | onarm)
+                mask |= cover.astype(int) << 10
+            else:
+                mask |= cover.astype(int) << i
         for i, k in enumerate(LEGS):
             end = dict(cargo=.90, jeans=1.0, shorts=.44)[k] - .035
             mask |= (~onarm & (y < 1.055) & np.where(onleg, leg['s'] < end, True)).astype(int) << (5 + i)
         for i, k in enumerate(FEET):
-            mask |= (onleg & (y < (.29 if k == 'boots' else .105))).astype(int) << (8 + i)
+            if k in ('boots', 'sneakers'):
+                mask |= (onleg & (y < (.29 if k == 'boots' else .105))).astype(int) << (8 + i)
         S.a['mask'] = mask
         S.a['norm'] = nn
         q = params(b, S)['arm']

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { FS, festive, type Body, type Extra } from './festive';
+import { AS, accessories } from './accessories';
 import type { Torso } from './worn';
-import { FINISHES, HATS, type Outfit, SKINS, TINTS_HAIR, outfitOf, readLook } from '../shared/avatar';
+import {
+  AURAS, BELTS, FINISHES, GLASSES, HATS, MASKS, NECKS, SKINS, TINTS_HAIR,
+  readLook, resolveWear, type Look, type ResolvedWear,
+} from '../shared/avatar';
 
 /**
  * People in ordinary clothes. A body, its garments, hair and hats are baked as separate pieces on the soldier's
@@ -21,11 +25,11 @@ export interface AvatarData { meta: Meta; bin: ArrayBuffer; map: THREE.Texture }
 
 const REC = 28;
 const S = { skin: 0, hair: 1, topA: 2, topB: 3, legA: 4, legB: 5, shoe: 6, sole: 7, glove: 8, hat: 9, strap: 10, metal: 11, white: 12, iris: 13, pupil: 14, inner: 15, lash: 16 };
-/** what the shader paints: skin, cotton, denim, knit, leather, hair, eye, metal, rubber, work glove */
-const K = { skin: 0, cotton: 1, denim: 2, knit: 3, leather: 4, hair: 5, eye: 6, metal: 7, rubber: 8, glove: 9, fur: 10, velvet: 11 };
-const TOP = ['combat', 'tee', 'hoodie', 'jacket', 'tank'];
+/** what the shader paints: skin, cotton, denim, knit, leather, hair, eye, metal, rubber, work glove, fur, velvet, glass, glow */
+const K = { skin: 0, cotton: 1, denim: 2, knit: 3, leather: 4, hair: 5, eye: 6, metal: 7, rubber: 8, glove: 9, fur: 10, velvet: 11, glass: 12, glow: 13 };
+const TOP = ['combat', 'tee', 'hoodie', 'jacket', 'tank', 'open'];
 const LEG = ['cargo', 'jeans', 'shorts'];
-const FOOT = ['boots', 'sneakers'];
+const FOOT = ['boots', 'sneakers', 'sandals', 'slides'];
 
 export async function loadAvatar(url: (f: string) => string, aniso: number): Promise<AvatarData> {
   const [meta, bin, img] = await Promise.all([
@@ -61,13 +65,13 @@ export class AvatarKit {
   get zed() {
     return (this.rot ??= dressed(this.D, this.noise, this.adopt, true));
   }
-  sexOf(look: number): Sex {
+  sexOf(look: Look): Sex {
     return readLook(look).sex ? 'f' : 'm';
   }
-  body(look: number) {
+  body(look: Look) {
     return this.D.meta.sex[this.sexOf(look)];
   }
-  skeleton(look: number, bones: Record<string, THREE.Bone>) {
+  skeleton(look: Look, bones: Record<string, THREE.Bone>) {
     const s = this.sexOf(look);
     let v = this.inv.get(s);
     if (!v) this.inv.set(s, (v = this.D.meta.sex[s].inv.map((m) => new THREE.Matrix4().fromArray(m))));
@@ -75,15 +79,36 @@ export class AvatarKit {
   }
 
   /** Geometry of a look at three levels of detail; with a helmet on, the hat comes off and the hair lies flat. */
-  geometry(look: number, helmet: boolean): THREE.BufferGeometry[] {
-    const key = `${look & 0xfffff},${readLook(look).face},${helmet ? 1 : 0}`;
+  geometry(look: Look, helmet: boolean): THREE.BufferGeometry[] {
+    const a = readLook(look);
+    const w = resolveWear(look);
+    const key = [
+      a.sex, a.skin, a.hair, a.tint, a.outfit, a.hat, a.face,
+      a.topIn, a.topOut, a.legs, a.feet, a.belt, a.glasses, a.mask, a.neck,
+      w.topIn.c, w.topOut?.c ?? '', helmet ? 1 : 0,
+    ].join('|');
     const hit = this.done.get(key);
     if (hit) return hit;
-    const a = readLook(look);
-    const o = outfitOf(look);
     const hat = helmet ? 0 : HATS[a.hat].k;
-    const shape = this.shape(a.sex ? 'f' : 'm', o.top.k, o.legs.k, o.feet.k, a.hair, hat, helmet, !!o.gloves, a.face, (o.santa ? 1 : 0) | (HATS[a.hat].k === 7 ? 2 : 0));
-    const attrs = { ...shape.attrs, ...paint(shape, a, o) };
+    const topOutK = w.topOut ? w.topOut.k : -1;
+    const shape = this.shape(
+      a.sex ? 'f' : 'm',
+      w.topIn.k,
+      topOutK,
+      w.legs.k,
+      w.feet.k,
+      a.hair,
+      hat,
+      helmet,
+      !!w.gloves,
+      a.face,
+      (w.santa ? 1 : 0) | (HATS[a.hat].k === 7 ? 2 : 0),
+      BELTS[a.belt].k,
+      GLASSES[a.glasses].k,
+      MASKS[a.mask].k,
+      NECKS[a.neck].k
+    );
+    const attrs = { ...shape.attrs, ...paint(shape, a, w) };
     const out = shape.index.map((ix, l) => {
       const g = new THREE.BufferGeometry();
       for (const k in attrs) g.setAttribute(k, attrs[k as keyof typeof attrs]);
@@ -104,7 +129,7 @@ export class AvatarKit {
   }
 
   /** Forearms and hands only, for the owner's own eyes. */
-  arms(look: number): THREE.BufferGeometry {
+  arms(look: Look): THREE.BufferGeometry {
     const full = this.geometry(look, true)[0];
     const at = (n: string) => this.D.meta.bones.reduce((s, b, i) => (n.split(',').some((q) => b.includes(q)) ? s.add(i) : s), new Set<number>());
     const own = at('ForeArm,Hand');
@@ -134,16 +159,18 @@ export class AvatarKit {
     return g;
   }
   /** which measurements a look shares with others */
-  cut(look: number) {
-    return `${this.sexOf(look)}${outfitOf(look).top.k}`;
+  cut(look: Look) {
+    const w = resolveWear(look);
+    return `${this.sexOf(look)}${w.topOut ? w.topOut.k : w.topIn.k}`;
   }
   /** Shirt and bare skin of the upper body in the pose the bones were bound in: what waistcoats and straps are fitted to. */
-  torso(look: number): Torso {
+  torso(look: Look): Torso {
     const a = readLook(look);
-    const o = outfitOf(look);
+    const w = resolveWear(look);
     const sex: Sex = a.sex ? 'f' : 'm';
-    const s = this.shape(sex, o.top.k, o.legs.k, o.feet.k, a.hair, 0, true, !!o.gloves, 0, o.santa ? 1 : 0);
-    const own = (i: number) => s.slot[i] === S.skin || s.slot[i] === S.topA || s.slot[i] === S.topB || s.slot[i] === FS.coat;
+    const topOutK = w.topOut ? w.topOut.k : -1;
+    const s = this.shape(sex, w.topIn.k, topOutK, w.legs.k, w.feet.k, a.hair, 0, true, !!w.gloves, 0, w.santa ? 1 : 0, 0, 0, 0, 0);
+    const own = (i: number) => s.slot[i] === S.skin || s.slot[i] === S.topA || s.slot[i] === S.topB || s.slot[i] === AS.outA || s.slot[i] === AS.outB || s.slot[i] === FS.coat;
     const cloth = s.index.map((ix, l) => {
       const tri: number[] = [];
       for (let i = 0; i < (l < 2 ? ix.count - s.cast : ix.count); i += 3) {
@@ -162,13 +189,29 @@ export class AvatarKit {
     return dressed(this.D, this.noise, adopt);
   }
 
-  private shape(sex: Sex, top: number, leg: number, foot: number, hair: number, hat: number, helmet: boolean, gloves: boolean, face = 0, xmas = 0): Shape {
-    const key = [sex, top, leg, foot, hair, hat, helmet ? 1 : 0, gloves ? 1 : 0, face, xmas].join();
+  private shape(
+    sex: Sex,
+    top: number,
+    topOut: number,
+    leg: number,
+    foot: number,
+    hair: number,
+    hat: number,
+    helmet: boolean,
+    gloves: boolean,
+    face = 0,
+    xmas = 0,
+    belt = 0,
+    glasses = 0,
+    mask = 0,
+    neck = 0
+  ): Shape {
+    const key = [sex, top, topOut, leg, foot, hair, hat, helmet ? 1 : 0, gloves ? 1 : 0, face, xmas, belt, glasses, mask, neck].join();
     const hit = this.shapes.get(key);
     if (hit) return hit;
     if (face) {
       // another face on the same body: only places and normals of the head differ, the rest is shared
-      const b = this.shape(sex, top, leg, foot, hair, hat, helmet, gloves, 0, xmas);
+      const b = this.shape(sex, top, topOut, leg, foot, hair, hat, helmet, gloves, 0, xmas, belt, glasses, mask, neck);
       const moved = b.parts.flatMap(([n, at]): Array<[number, Uint16Array, Int8Array]> => {
         const f = this.D.meta.faces[n];
         return !f || (helmet && /hair|tail/.test(n)) ? [] : [[at, new Uint16Array(this.D.bin, f[0], f[1]), new Int8Array(this.D.bin, f[0] + f[1] * 2, f[1] * 15)]];
@@ -183,23 +226,47 @@ export class AvatarKit {
       return s;
     }
     const P = this.D.meta.pieces;
-    const names = ['skin', 'hands', 'eyes', `top-${TOP[top]}`, `top-${TOP[top]}+`, `legs-${LEG[leg]}`, `legs-${LEG[leg]}+`, `feet-${FOOT[foot]}`];
+    const names = ['skin', 'hands', 'eyes'];
+    const outerPieces = new Set<string>();
+    if (topOut === 5) {
+      // Open-front jacket layered cleanly over the chosen inner top
+      names.push(`top-${TOP[top]}`, `top-${TOP[top]}+`, 'top-open', 'top-open+');
+      outerPieces.add(`${sex}/top-open`);
+      outerPieces.add(`${sex}/top-open+`);
+    } else if (topOut >= 0) {
+      // Closed outer hoodie/jacket replaces inner torso
+      names.push(`top-${TOP[topOut]}`, `top-${TOP[topOut]}+`);
+      outerPieces.add(`${sex}/top-${TOP[topOut]}`);
+      outerPieces.add(`${sex}/top-${TOP[topOut]}+`);
+    } else {
+      names.push(`top-${TOP[top]}`, `top-${TOP[top]}+`);
+    }
+    names.push(`legs-${LEG[leg]}`, `legs-${LEG[leg]}+`, `feet-${FOOT[foot]}`);
     if (gloves) names.push('cuffs');
-    // only a tucked-in shirt shows the belt
-    if (top === 0) names.push(`belt-${LEG[leg]}`);
+    // Only a tucked-in shirt without custom belt shows the baked belt
+    if (!belt && topOut < 0 && top === 0) names.push(`belt-${LEG[leg]}`);
     // a coat with a belt has no zip and no side pockets under it
-    if (xmas & 1) for (const n of ['top-jacket+', 'legs-cargo+']) names.splice(names.indexOf(n), 1);
+    if (xmas & 1) for (const n of ['top-jacket+', 'legs-cargo+']) {
+      const ix = names.indexOf(n);
+      if (ix >= 0) names.splice(ix, 1);
+    }
     if (hat && hat < 6) names.push(`hat-${hat}`);
     if (!hat) names.push(`hair-${hair}`);
     if (!(hair === 6 && (hat || helmet))) names.push(`tail-${hair}`);
     const parts: Array<[string, number]> = [];
-    const list = names.map((n) => P[`${sex}/${n}`]).filter(Boolean);
+    const listEntries: Array<[string, [number, number, number, number, number, number]]> = [];
+    for (const nm of names) {
+      const full = `${sex}/${nm}`;
+      if (P[full]) listEntries.push([full, P[full]]);
+    }
     const skin = P[`${sex}/skin`];
     const tail = P[`${sex}/tail-${hair}`];
     const cap = P[`${sex}/hair-${hair}`];
     const skull = this.D.meta.sex[sex].skull;
-    const hide = (1 << top) | (1 << (5 + leg)) | (1 << (8 + foot));
-    let n = list.reduce((s, p) => s + p[1], 0);
+    const topMask = topOut === 5 ? ((1 << top) | (1 << 10)) : topOut >= 0 ? (1 << topOut) : (1 << top);
+    const footMask = foot < 2 ? (1 << (8 + foot)) : 0; // sandals (2) & slides (3) keep bare feet visible!
+    const hide = topMask | (1 << (5 + leg)) | footMask;
+    let n = listEntries.reduce((s, [, p]) => s + p[1], 0);
     let pos = new Float32Array(n * 3);
     let nrm = new Int8Array(n * 4);
     let uv = new Uint16Array(n * 2);
@@ -209,14 +276,15 @@ export class AvatarKit {
     let shade = new Uint8Array(n);
     const lod: number[][] = [[], [], []];
     let at = 0;
-    for (const p of list) {
+    for (const [pieceName, p] of listEntries) {
       const [vo, vn, io, ...cnt] = p;
-      parts.push([names.map((n) => `${sex}/${n}`).find((n) => P[n] === p)!, at]);
+      const isOuter = outerPieces.has(pieceName);
+      parts.push([pieceName, at]);
       const i16 = new Int16Array(this.D.bin, vo, (vn * REC) / 2);
       const u16 = new Uint16Array(this.D.bin, vo, (vn * REC) / 2);
       const u8 = new Uint8Array(this.D.bin, vo, vn * REC);
       const i8 = new Int8Array(this.D.bin, vo, vn * REC);
-      const mask = new Uint16Array(p === skin ? vn : 0);
+      const maskBuf = new Uint16Array(p === skin ? vn : 0);
       for (let i = 0; i < vn; i++) {
         const h = (i * REC) / 2;
         const b = i * REC;
@@ -225,8 +293,13 @@ export class AvatarKit {
           pos[j * 3 + c] = i16[h + c] / 16000;
           nrm[j * 4 + c] = i8[b + 8 + c];
         }
-        if (p === skin) mask[i] = u16[h + 3];
-        slot[j] = u8[b + 11];
+        if (p === skin) maskBuf[i] = u16[h + 3];
+        let sl = u8[b + 11];
+        if (isOuter) {
+          if (sl === S.topA) sl = AS.outA;
+          else if (sl === S.topB) sl = AS.outB;
+        }
+        slot[j] = sl;
         if (helmet && (p === tail || p === cap)) tuck(pos, j * 3, skull);
         uv[j * 2] = u16[h + 6];
         uv[j * 2 + 1] = u16[h + 7];
@@ -241,48 +314,64 @@ export class AvatarKit {
         for (let i = 0; i < c; i += 3, q += 3) {
           const [x, y, z] = [idx[q], idx[q + 1], idx[q + 2]];
           // coarse triangles span the edge of a sleeve, so far copies give up their skin sooner
-          if (p === skin && (mask[x] & hide ? 1 : 0) + (mask[y] & hide ? 1 : 0) + (mask[z] & hide ? 1 : 0) > 2 - l) continue;
+          if (p === skin && (maskBuf[x] & hide ? 1 : 0) + (maskBuf[y] & hide ? 1 : 0) + (maskBuf[z] & hide ? 1 : 0) > 2 - l) continue;
           out.push(at + x, at + y, at + z);
         }
       });
       at += vn;
     }
     let follow: Shape['follow'];
-    if (xmas || hat > 5) {
+    const hasAcc = !!(belt || glasses || mask || neck);
+    if (xmas || hat > 5 || hasAcc) {
       const body: Body = {
         pos, si, sw, slot, parts, n, bones: this.D.meta.bones, skull, tri: lod[0],
         joint: (b) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(this.D.meta.sex[sex].inv[this.D.meta.bones.indexOf(b)]).invert()).toArray(),
       };
-      // the coat is the same whatever is on the head: it is cut once for each body
-      const cut = xmas & 1 ? this.coat(sex, body) : null;
-      const x = festive(body, { coat: false, hat: hat > 5, beard: !!(xmas & 2) });
-      if (cut) {
-        const up = x.slot.length + n - cut.n;
-        x.pos = x.pos.concat(cut.x.pos);
-        x.nrm = x.nrm.concat(cut.x.nrm);
-        for (const k of ['slot', 'shade', 'si', 'sw'] as const) x[k] = x[k].concat(cut.x[k]);
-        cut.x.lod.forEach((l, i) => l.forEach((v) => x.lod[i].push(v + up)));
+      const x: Extra = xmas || hat > 5
+        ? (() => {
+            const cut = xmas & 1 ? this.coat(sex, body) : null;
+            const fx = festive(body, { coat: false, hat: hat > 5, beard: !!(xmas & 2) });
+            if (cut) {
+              const up = fx.slot.length + n - cut.n;
+              fx.pos = fx.pos.concat(cut.x.pos);
+              fx.nrm = fx.nrm.concat(cut.x.nrm);
+              for (const k of ['slot', 'shade', 'si', 'sw'] as const) fx[k] = fx[k].concat(cut.x[k]);
+              cut.x.lod.forEach((l, i) => l.forEach((v) => fx.lod[i].push(v + up)));
+            }
+            return fx;
+          })()
+        : { pos: [], nrm: [], slot: [], shade: [], si: [], sw: [], lod: [[], [], []], follow: [] };
+      if (hasAcc) {
+        const ax = accessories(body, { belt, glasses, mask, neck });
+        const off = x.slot.length;
+        x.pos = x.pos.concat(ax.pos);
+        x.nrm = x.nrm.concat(ax.nrm);
+        for (const k of ['slot', 'shade', 'si', 'sw'] as const) x[k] = x[k].concat(ax[k]);
+        ax.lod.forEach((l, i) => l.forEach((v) => x.lod[i].push(v + off)));
+        ax.follow.forEach(([v, g]) => x.follow.push([v + off, g]));
       }
       const m = x.slot.length;
-      const more = <T extends Float32Array | Int8Array | Uint8Array | Uint16Array>(a: T, b: ArrayLike<number>): T => {
-        const r = new (a.constructor as new (n: number) => T)(a.length + b.length);
-        r.set(a);
-        r.set(b, a.length);
-        return r;
-      };
-      pos = more(pos, x.pos);
-      const flat = new Int8Array(m * 4);
-      for (let i = 0; i < m; i++) for (let c = 0; c < 3; c++) flat[i * 4 + c] = Math.round(x.nrm[i * 3 + c] * 127);
-      nrm = more(nrm, flat);
-      // a spot in the cloth picture without folds or shadow
-      uv = more(uv, Array.from({ length: m * 2 }, (_, i) => Math.round((i & 1 ? 0.4072 : 0.2891) * 65535)));
-      si = more(si, x.si);
-      sw = more(sw, x.sw);
-      slot = more(slot, x.slot);
-      shade = more(shade, x.shade);
-      x.lod.forEach((l, i) => l.forEach((v) => lod[i].push(v)));
-      n += m;
-      follow = x.follow;
+      if (m > 0) {
+        const more = <T extends Float32Array | Int8Array | Uint8Array | Uint16Array>(a: T, b: ArrayLike<number>): T => {
+          const r = new (a.constructor as new (n: number) => T)(a.length + b.length);
+          r.set(a);
+          r.set(b, a.length);
+          return r;
+        };
+        pos = more(pos, x.pos);
+        const flat = new Int8Array(m * 4);
+        for (let i = 0; i < m; i++) for (let c = 0; c < 3; c++) flat[i * 4 + c] = Math.round(x.nrm[i * 3 + c] * 127);
+        nrm = more(nrm, flat);
+        // a spot in the cloth picture without folds or shadow
+        uv = more(uv, Array.from({ length: m * 2 }, (_, i) => Math.round((i & 1 ? 0.4072 : 0.2891) * 65535)));
+        si = more(si, x.si);
+        sw = more(sw, x.sw);
+        slot = more(slot, x.slot);
+        shade = more(shade, x.shade);
+        x.lod.forEach((l, i) => l.forEach((v) => lod[i].push(v)));
+        n += m;
+        follow = x.follow;
+      }
     }
     const low = lod[2];
     const B = (l: number[]) => new THREE.BufferAttribute(n > 65535 ? new Uint32Array(l) : new Uint16Array(l), 1);
@@ -396,31 +485,65 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 /** Colour, material and print of every vertex. */
-function paint(s: Shape, a: ReturnType<typeof readLook>, o: Outfit) {
+function paint(s: Shape, a: ReturnType<typeof readLook>, w: ResolvedWear) {
   const skin = rgb(SKINS[a.skin]);
   const hair = rgb(TINTS_HAIR[a.tint]);
-  const T1 = rgb(o.top.c);
-  const T2 = rgb(o.top.c2 ?? o.top.c);
-  const L1 = rgb(o.legs.c);
-  const L2 = rgb(o.legs.c2 ?? o.legs.c);
-  const shoe = rgb(o.feet.c);
+  const T1 = rgb(w.topIn.c);
+  const T2 = rgb(w.topIn.c2 ?? w.topIn.c);
+  const O1 = w.topOut ? rgb(w.topOut.c) : T1;
+  const O2 = w.topOut ? rgb(w.topOut.c2 ?? w.topOut.c) : T2;
+  const L1 = rgb(w.legs.c);
+  const L2 = rgb(w.legs.c2 ?? w.legs.c);
+  const shoe = rgb(w.feet.c);
   const hat = rgb(HATS[a.hat].c);
+  const gl = GLASSES[a.glasses];
+  const mk = MASKS[a.mask];
+  const nk = NECKS[a.neck];
+  const bl = BELTS[a.belt];
   const dim = (c: number[], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
-  const velvet = !!o.santa;
-  const topKind = velvet ? K.velvet : [K.cotton, K.knit, K.knit, o.top.p === 3 ? K.cotton : K.leather, K.knit][o.top.k];
-  const legKind = velvet ? K.velvet : [K.cotton, K.denim, K.cotton][o.legs.k];
+  const velvet = !!w.santa;
+  const topKind = velvet ? K.velvet : [K.cotton, K.knit, K.knit, w.topIn.p === 3 ? K.cotton : K.leather, K.knit, K.leather][w.topIn.k];
+  const outKind = w.topOut
+    ? (w.topOut.k === 2 ? K.knit : w.topOut.p ? K.cotton : w.topOut.c === '#355070' ? K.denim : K.leather)
+    : topKind;
+  const legKind = velvet ? K.velvet : [K.cotton, K.denim, K.cotton][w.legs.k];
+  const isSandal = w.feet.k === 2 || w.feet.k === 3;
+  const soleCol: [number, number, number] = w.feet.c2
+    ? rgb(w.feet.c2)
+    : w.feet.k === 1
+      ? [226, 222, 212]
+      : [26, 25, 24];
   const plain = (c: { p?: number }) => !c.p;
   const tab: Record<number, [[number, number, number], [number, number, number], number, number]> = {
     [S.skin]: [skin, hair, K.skin, 0],
     [S.hair]: [hair, hair, K.hair, 0],
-    [S.topA]: [T1, T2, topKind, o.top.p ?? 0],
-    [S.topB]: [plain(o.top) ? (o.top.c2 ? T2 : dim(T1, 0.72)) : T1, T2, o.top.k === 3 ? K.knit : topKind, o.top.p ?? 0],
-    [S.legA]: [L1, L2, legKind, o.legs.p ?? 0],
-    [S.legB]: [plain(o.legs) ? (o.legs.c2 ? dim(L2, 0.9) : dim(L1, 0.8)) : L1, L2, legKind, o.legs.p ?? 0],
-    [S.shoe]: [shoe, shoe, K.leather, 0],
-    [S.sole]: [o.feet.k ? [226, 222, 212] : [26, 25, 24], shoe, K.rubber, 0],
-    [S.glove]: [o.gloves ? rgb(o.gloves) : skin, hair, o.gloves ? K.glove : K.skin, 0],
+    [S.topA]: [T1, T2, topKind, w.topIn.p ?? 0],
+    [S.topB]: [plain(w.topIn) ? (w.topIn.c2 ? T2 : dim(T1, 0.72)) : T1, T2, w.topIn.k === 3 ? K.knit : topKind, w.topIn.p ?? 0],
+    [AS.outA]: [O1, O2, outKind, w.topOut?.p ?? 0],
+    [AS.outB]: [
+      w.topOut?.glow ? O2 : plain(w.topOut ?? {}) ? (w.topOut?.c2 ? O2 : dim(O1, 0.7)) : O1,
+      O2,
+      w.topOut?.glow ? K.glow : w.topOut?.k === 5 ? K.knit : outKind,
+      w.topOut?.glow ? 0 : (w.topOut?.p ?? 0),
+    ],
+    [S.legA]: [L1, L2, legKind, w.legs.p ?? 0],
+    [S.legB]: [plain(w.legs) ? (w.legs.c2 ? dim(L2, 0.9) : dim(L1, 0.8)) : L1, L2, legKind, w.legs.p ?? 0],
+    [S.shoe]: [shoe, shoe, isSandal ? K.rubber : K.leather, 0],
+    [S.sole]: [soleCol, shoe, w.feet.glow ? K.glow : K.rubber, 0],
+    [S.glove]: [w.gloves ? rgb(w.gloves) : skin, hair, w.gloves ? K.glove : K.skin, 0],
     [S.hat]: [hat, rgb(HATS[a.hat].c2 ?? HATS[a.hat].c), HATS[a.hat].k > 5 ? K.velvet : K.cotton, HATS[a.hat].p ?? 0],
+    [AS.glFrame]: [rgb(gl.c), rgb(gl.c), gl.k === 1 || gl.k === 4 ? K.metal : K.leather, 0],
+    [AS.glLens]: [rgb(gl.c2 ?? '#14181e'), rgb(gl.c2 ?? '#14181e'), K.glass, 0],
+    [AS.glGlow]: [rgb(gl.c2 ?? '#22f2ff'), rgb(gl.c2 ?? '#22f2ff'), K.glow, 0],
+    [AS.mkMain]: [rgb(mk.c), rgb(mk.c2 ?? mk.c), mk.k === 3 ? K.rubber : mk.k === 4 ? K.metal : K.cotton, mk.p ?? 0],
+    [AS.mkAcc]: [rgb(mk.c2 ?? '#7a828a'), rgb(mk.c2 ?? '#7a828a'), mk.k === 3 ? K.metal : K.cotton, 0],
+    [AS.mkGlow]: [rgb(mk.c2 ?? '#ff3468'), rgb(mk.c2 ?? '#ff3468'), K.glow, 0],
+    [AS.nkMain]: [rgb(nk.c), rgb(nk.c), nk.k === 1 ? K.cotton : K.metal, 0],
+    [AS.nkAcc]: [rgb(nk.c2 ?? '#e8b638'), rgb(nk.c2 ?? '#e8b638'), K.metal, 0],
+    [AS.nkGlow]: [rgb(nk.c2 ?? '#46ecff'), rgb(nk.c2 ?? '#46ecff'), K.glow, 0],
+    [AS.blStrap]: [rgb(bl.c), rgb(bl.c), bl.k === 1 || bl.k === 3 ? K.cotton : K.leather, 0],
+    [AS.blBuckle]: [rgb(bl.c2 ?? '#d8a63c'), rgb(bl.c2 ?? '#d8a63c'), K.metal, 0],
+    [AS.blPouch]: [rgb(bl.c2 ?? '#4d5646'), rgb(bl.c2 ?? '#4d5646'), K.cotton, 0],
     [FS.fur]: [[244, 240, 231], [244, 240, 231], K.fur, 0],
     [FS.beard]: [[238, 234, 226], [238, 234, 226], K.fur, 1],
     [FS.belt]: [[24, 22, 21], [24, 22, 21], K.leather, 0],
@@ -430,10 +553,10 @@ function paint(s: Shape, a: ReturnType<typeof readLook>, o: Outfit) {
     [S.strap]: [[34, 33, 31], [34, 33, 31], K.leather, 0],
     [S.metal]: [[150, 148, 140], [150, 148, 140], K.metal, 0],
     [S.white]: [[226, 219, 210], [226, 219, 210], K.eye, 0],
-    [S.iris]: [a.skin < 2 && a.tint > 2 ? [86, 116, 128] : a.skin < 3 ? [92, 56, 32] : [70, 42, 25], [0, 0, 0], K.eye, 0],
+    [S.iris]: [a.skin < 2 && a.tint === 4 ? [104, 72, 44] : a.skin < 3 ? [84, 52, 30] : [64, 38, 22], [0, 0, 0], K.eye, 0],
     [S.lash]: [dim(hair, 0.4), dim(hair, 0.4), K.rubber, 0],
     [S.pupil]: [[6, 5, 5], [0, 0, 0], K.eye, 0],
-    [S.inner]: [[70, 26, 24], [70, 26, 24], K.rubber, 0],
+    [S.inner]: [[116, 56, 50], [116, 56, 50], K.rubber, 0],
   };
   // how much of the scalp shows hair roots
   const root = [0.84, 0.9, 0.9, 0.7, 0.7, 0.86, 0.86, 0.1][a.hair];
@@ -441,7 +564,7 @@ function paint(s: Shape, a: ReturnType<typeof readLook>, o: Outfit) {
   const c2 = new Uint8Array(s.n * 4);
   // square roots keep the darks from banding in eight bits
   const enc = (v: number) => Math.round(Math.sqrt(new THREE.Color().setRGB(v / 255, 0, 0, THREE.SRGBColorSpace).r) * 255);
-  const row = Object.fromEntries(Object.entries(tab).map(([k, v]) => [k, [...v[0].map(enc), v[2] * 20, ...v[1].map(enc), v[2] === K.skin ? Math.round(root * 255) : v[3] * 25]]));
+  const row = Object.fromEntries(Object.entries(tab).map(([k, v]) => [k, [...v[0].map(enc), v[2] * 16, ...v[1].map(enc), v[2] === K.skin ? Math.round(root * 255) : v[3] * 25]]));
   for (let i = 0; i < s.n; i++) {
     const r = row[s.slot[i]] ?? row[S.strap];
     for (let c = 0; c < 4; c++) {
@@ -502,7 +625,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uAv, uCam3; varying vec2 vAt; varying float vShade; varying vec4 vC1, vC2; varying vec3 vRest; varying float vPalm;
-        float avKind, avRough, avMetal, avH = 0.0, avSpec = 1.0; vec2 avSlope;${zed ? ' float zedEye = 0.0;' : ''}
+        float avKind, avRough, avMetal, avH = 0.0, avSpec = 1.0, avSss = 0.0; vec2 avSlope; vec3 avGlow = vec3(0.0);${zed ? ' float zedEye = 0.0;' : ''}
         vec3 avPrint(vec3 a, vec3 b, float p) {
           // cloth is printed along its own seams, hats from the front; both in metres
           vec2 q = vRest.y > 1.53 ? vec2(vRest.x + vRest.z * 0.8, vRest.y - vRest.z * 0.35) : vec2(vAt.x * 2.1, vAt.y * (vAt.y > 0.5 ? 1.8 : 1.18));
@@ -549,72 +672,213 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           float on = smoothstep(0.52, 0.58, w.g * 0.6 + w.r * 0.4 + 0.10 * sin(vRest.y * 40.0)) * (1.0 - smoothstep(0.34, 0.46, length(fract(g) - 0.5)));
           return mix(a, b * (0.5 + 1.5 * n.b), on);
         }`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+        ${zed ? '' : `
+        void RE_Direct_Avatar( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+          RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+          if ( avKind < 0.5 && avSss > 0.01 ) {
+            float rawNL = dot( geometryNormal, directLight.direction );
+            float lambert = saturate( rawNL );
+            vec3 wrapW = vec3( 0.38, 0.17, 0.09 );
+            vec3 wrapNL = saturate( ( vec3( rawNL ) + wrapW ) / ( vec3( 1.0 ) + wrapW ) );
+            vec3 sssAdd = max( vec3( 0.0 ), wrapNL - vec3( lambert ) );
+            float band = exp( -pow( ( rawNL + 0.06 ) * 2.5, 2.0 ) );
+            vec3 scatter = ( sssAdd * vec3( 1.08, 0.56, 0.38 ) + vec3( 0.13, 0.038, 0.020 ) * band ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+            reflectedLight.directDiffuse += scatter * avSss;
+          }
+        }
+        #undef RE_Direct
+        #define RE_Direct RE_Direct_Avatar
+        `}`)
       .replace('#include <map_fragment>', `
-        avKind = floor(vC1.a * 12.75 + 0.5);
+        avKind = floor(vC1.a * 15.9375 + 0.5);
         vec3 c1 = vC1.rgb * vC1.rgb, c2 = vC2.rgb * vC2.rgb;
         vec3 at = texture2D(uAv, vAt).rgb;
         if (avKind < 0.5 && vAt.y > 0.7) at = vec3(0.0, 0.0, 1.0); // bare hands have no picture
-        avSlope = vec2(0.0); avMetal = 0.0; avRough = 0.85;
+        avSlope = vec2(0.0); avMetal = 0.0; avRough = 0.85; avSss = 0.0; avGlow = vec3(0.0);
         float sh = vShade, fine = length(fwidth(vRest));
         if (avKind < 0.5) {
-          // the brows and the roots of the hair share a channel; where the brows are, there are no roots
+          // 2K anatomical face atlas: fu.y = 0 (chin/neck) -> 0.24 (lips) -> 0.42 (nose/cheeks) -> 0.58 (eyes) -> 0.66 (brows) -> 0.80+ (scalp)
+          float isFace = step(0.495, vAt.x) * step(vAt.y, 0.505);
           vec2 fu = vec2((vAt.x - 0.5) * 2.0, fract(vAt.y * 4.0));
-          float bz = step(abs(fu.x - 0.5), 0.14) * step(fu.y, 0.70);
-          float brow = mix(smoothstep(0.62, 0.92, at.r), smoothstep(0.12, 0.85, at.r), bz), scalp = smoothstep(0.10, 0.45, at.r) * (1.0 - brow) * (1.0 - bz);
-          float pore = texture2D(uCam3, vRest.xy * 34.0 + vRest.z * 21.0).g;
-          c1 *= 0.58 / max(0.58, c1.r); // no skin throws back more light than that, or fair people turn to chalk in the sun
-          vec3 s = mix(vec3(dot(c1, vec3(0.3, 0.6, 0.1))), c1, 0.80) * (0.87 + 0.12 * pore);
-          // blood close to the surface: cheeks, nose, ears, knuckles
-          float warm = texture2D(uCam3, vRest.xy * 4.0).r;
-          s *= mix(vec3(1.0), vec3(1.05, 0.93, 0.90), smoothstep(0.4, 0.65, warm) * 0.6);
-          vec3 lip = c1 * vec3(0.78, 0.44, 0.42);
-          s = mix(s, lip, at.g * 0.58);
-          s *= mix(vec3(0.62, 0.42, 0.36), vec3(1.0), smoothstep(0.25, 0.9, at.b)); // blood shows where skin folds into shade
-          float grain = texture2D(uCam3, vec2(vRest.x * 31.0 + vRest.y * 17.0, vRest.z * 37.0 - vRest.y * 23.0)).r * 0.5 + texture2D(uCam3, vec2(vRest.x * 71.0 - vRest.z * 59.0, vRest.y * 83.0 + vRest.x * 13.0)).b * 0.5;
-          s = mix(s, c2 * 0.9 + 0.004, scalp * vC2.a * (0.72 + 0.5 * grain));
-          s = mix(s, c2 * 0.55 + 0.003, brow * (0.70 + 0.3 * grain));
+          float bz = step(abs(fu.x - 0.5), 0.145) * step(fu.y, 0.715) * isFace;
+          float brow = mix(smoothstep(0.62, 0.92, at.r), smoothstep(0.10, 0.82, at.r), bz) * isFace;
+          float scalp = smoothstep(0.08, 0.45, at.r) * (1.0 - brow) * (1.0 - bz) * isFace;
+          // G channel splits cleanly by height: lips below 0.40, double-eyelid crease + lash-line + under-eye contour above 0.42
+          float lipM = at.g * isFace * (1.0 - smoothstep(0.36, 0.42, fu.y));
+          float eyeM = at.g * isFace * smoothstep(0.42, 0.47, fu.y) * (1.0 - smoothstep(0.69, 0.74, fu.y));
+          float pore = texture2D(uCam3, vRest.xy * 36.0 + vRest.z * 23.0).g;
+          float pore2 = texture2D(uCam3, vRest.xy * 92.0 - vRest.z * 61.0).r;
+          float nearSkin = 1.0 - smoothstep(0.0007, 0.0032, fine);
+          float microPore = mix(0.5, pore * 0.65 + pore2 * 0.35, 0.45 + 0.55 * nearSkin);
+          c1 *= 0.58 / max(0.58, c1.r); // prevent chalky over-exposure in direct sun
+          vec3 s = mix(vec3(dot(c1, vec3(0.3, 0.6, 0.1))), c1, 0.91) * (0.955 + 0.045 * microPore);
+          // painter's 3-zone facial color & capillary warmth (warm T-zone, rosy mid-face/cheeks/ears, neutral-cool jaw)
+          float warm = texture2D(uCam3, vRest.xy * 3.6).r;
+          float fxDist = abs(fu.x - 0.5);
+          float cheekR = exp(-pow((fxDist - 0.095) / 0.068, 2.0) - pow((fu.y - 0.46) / 0.078, 2.0));
+          float noseR = exp(-pow(fxDist / 0.036, 2.0) - pow((fu.y - 0.40) / 0.055, 2.0));
+          float earR = exp(-pow((fxDist - 0.255) / 0.065, 2.0) - pow((fu.y - 0.50) / 0.14, 2.0));
+          float rosy = clamp(cheekR * 0.44 + noseR * 0.28 + earR * 0.38, 0.0, 0.72) * isFace;
+          float tzone = (exp(-pow(fxDist / 0.10, 2.0)) * smoothstep(0.60, 0.70, fu.y) * (1.0 - smoothstep(0.76, 0.86, fu.y))
+            + exp(-pow(fxDist / 0.024, 2.0)) * smoothstep(0.36, 0.45, fu.y) * (1.0 - smoothstep(0.56, 0.66, fu.y))) * isFace;
+          float jawCool = smoothstep(0.32, 0.12, fu.y) * isFace * (1.0 - lipM);
+          ${zed ? '' : `
+          s *= vec3(1.018, 0.986, 0.938);
+          s *= mix(vec3(1.0), vec3(1.048, 0.942, 0.915), smoothstep(0.36, 0.70, warm) * 0.42);
+          s = mix(s, s * vec3(1.055, 0.910, 0.875) + vec3(0.009, 0.002, 0.002), rosy * 0.36);
+          s *= mix(vec3(1.0), vec3(1.025, 1.008, 0.975), tzone * 0.35);
+          s *= mix(vec3(1.0), vec3(0.985, 0.992, 1.016), jawCool * 0.32);
+          float skinRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.5);
+          s += c1 * vec3(0.56, 0.20, 0.11) * skinRim * (0.20 + 0.14 * earR) * (0.55 + 0.45 * at.b);
+          avSss = (1.0 - scalp * 0.78) * (0.72 + 0.28 * isFace + 0.35 * earR);
+          `}
+          // anatomical double-eyelid crease, lash-root eyeliner & subtle under-eye dimensionality
+          vec3 lidShade = s * vec3(0.34, 0.24, 0.21);
+          s = mix(s, lidShade, clamp(eyeM, 0.0, 1.0) * 0.74);
+          // soft sculpted gradient lips (hydrated natural rose tint)
+          vec3 lip = c1 * vec3(0.86, 0.46, 0.45) + vec3(0.018, 0.005, 0.005) * (1.0 - dot(c1, vec3(0.333)));
+          s = mix(s, lip, lipM * 0.56);
+          // gentle warm cavity shading (never muddy grey)
+          s *= mix(vec3(0.84, 0.65, 0.57), vec3(1.0), smoothstep(0.20, 0.90, at.b));
+          // silky feathered baby-hair hairline & natural hair-stroke brows
+          float rootFade = smoothstep(0.14, 0.88, scalp);
+          float rootHair = mix(0.84, 0.98, texture2D(uCam3, vec2(vRest.x * 120.0, vRest.y * 160.0 + vRest.z * 90.0)).r);
+          vec3 rootCol = mix(c2, vec3(0.020, 0.016, 0.014), 0.42) * 0.74 + 0.002;
+          s = mix(s, rootCol, rootFade * vC2.a * 0.66 * rootHair);
+          float browStroke = texture2D(uCam3, vec2(vRest.x * 46.0, vRest.y * 210.0 + abs(vRest.x) * 52.0)).g;
+          vec3 browCol = mix(c2, vec3(0.024, 0.018, 0.016), 0.70) * 0.58 + 0.002;
+          s = mix(s, browCol, smoothstep(0.06, 0.88, brow) * (0.74 + 0.26 * browStroke));
           diffuseColor.rgb = s;
-          sh *= mix(1.0, at.b, 0.85);
-          avRough = 0.52 + 0.14 * pore + 0.2 * scalp - at.g * 0.12;
-          avSpec = smoothstep(0.55, 0.98, vShade);
+          sh *= mix(1.0, at.b, 0.44);
+          // realistic T-zone & lip roughness contrast + micro-pore sheen breakup
+          avRough = clamp(0.50 + 0.11 * microPore + 0.20 * scalp - tzone * 0.085 - lipM * 0.18 + eyeM * 0.08, 0.26, 0.90);
+          avSpec = mix(smoothstep(0.46, 0.94, vShade) * (0.86 + 0.22 * tzone), 0.94, lipM * 0.55) * (1.0 - scalp * 0.55) * (1.0 - eyeM * 0.35);
         } else if (avKind > 4.5 && avKind < 5.5) {
+          // layered multi-scale strands + alpha-cutout feathered wispy tips + silky Kajiya-Kay dual-lobe sheen
           float along = clamp((vAt.y - 0.75) * 4.0, 0.0, 1.0);
-          vec2 q = vec2(vAt.x * 60.0, vAt.y * 2.2);
-          float s = texture2D(uCam3, q).r * 0.55 + texture2D(uCam3, q * vec2(2.3, 1.0) + 0.3).g * 0.45;
-          float near = 1.0 - smoothstep(0.0012, 0.005, fine);
-          s = mix(0.5, s, 0.35 + 0.65 * near);
-          diffuseColor.rgb = c1 * (0.30 + 1.9 * s * s) * (0.72 + 0.40 * along) + 0.0015;
-          avSlope = vec2((texture2D(uCam3, q + vec2(0.06, 0.0)).r - texture2D(uCam3, q - vec2(0.06, 0.0)).r) * 1.9 * near, 0.0);
-          avRough = 0.50 + 0.22 * s; avSpec = 0.55 + 0.5 * s * near;
+          vec2 q1 = vec2(vAt.x * 36.0, vAt.y * 1.9);
+          vec2 q2 = vec2(vAt.x * 116.0, vAt.y * 2.8);
+          float cl = texture2D(uCam3, q1).r;
+          float fineS = texture2D(uCam3, q2 + vec2(0.17, 0.31)).g;
+          float microS = texture2D(uCam3, q2 * vec2(2.2, 1.2) + 0.53).b;
+          // break outer lock tips (along > 0.67) into fine tapered hair strands; inner skull caps stay <= 0.60 so zero holes
+          float strandA = smoothstep(0.14, 0.88, fineS * 0.58 + microS * 0.42);
+          float tipCut = smoothstep(0.67, 0.995, along);
+          if (tipCut > 0.01 && strandA < tipCut * 0.92) discard;
+          float s = cl * 0.42 + fineS * 0.36 + microS * 0.22;
+          float near = 1.0 - smoothstep(0.0011, 0.0046, fine);
+          s = mix(0.5, s, 0.40 + 0.60 * near);
+          // darker roots & subtle tip variation so locks read with real depth
+          float rootShade = mix(0.58, 1.08, smoothstep(0.0, 0.46, along)) * (0.90 + 0.16 * cl);
+          vec3 Nv = normalize(vNormal);
+          vec3 Vv = normalize(vViewPosition);
+          // curved angel-ring highlight band across the crown & mid-lengths
+          float bandShift = (cl - 0.5) * 0.18 + (fineS - 0.5) * 0.08;
+          float nvDot = abs(dot(Nv, Vv));
+          float aniso1 = pow(clamp(1.0 - abs(Nv.y - 0.36 + bandShift) * 2.2, 0.0, 1.0), 4.0) * smoothstep(0.12, 0.85, nvDot);
+          float aniso2 = pow(clamp(1.0 - abs(Nv.y - 0.16 + bandShift * 1.3) * 2.6, 0.0, 1.0), 6.0) * smoothstep(0.18, 0.9, nvDot);
+          float hairRim = pow(1.0 - nvDot, 2.7);
+          vec3 tintCol = max(c1, vec3(0.018, 0.016, 0.015));
+          vec3 baseHair = c1 * (0.34 + 1.55 * s * s) * rootShade + 0.0012;
+          vec3 specCol = mix(tintCol * 2.1, vec3(0.95, 0.90, 0.84), 0.22);
+          vec3 sheen = specCol * (aniso1 * 0.115 + aniso2 * 0.068) * (0.45 + 0.55 * s) * (0.35 + 0.65 * near);
+          // lift silhouette slightly so black hair never collapses into a flat helmet
+          vec3 rimGlow = tintCol * hairRim * 0.58 + vec3(0.025, 0.024, 0.026) * hairRim;
+          diffuseColor.rgb = baseHair + sheen + rimGlow * 0.68;
+          float d1 = texture2D(uCam3, q1 + vec2(0.045, 0.0)).r - texture2D(uCam3, q1 - vec2(0.045, 0.0)).r;
+          float d2 = texture2D(uCam3, q2 + vec2(0.08, 0.0)).g - texture2D(uCam3, q2 - vec2(0.08, 0.0)).g;
+          avSlope = vec2((d1 * 1.45 + d2 * 0.95) * near, 0.0);
+          avRough = clamp(0.36 + 0.24 * (1.0 - aniso1) + 0.16 * s, 0.24, 0.76);
+          avSpec = 0.64 + 0.55 * s * near + aniso1 * 0.35;
         } else if (avKind > 5.5 && avKind < 6.5) {
           // the ball is painted here: e runs -1..1 over its front, x away from the nose
           vec2 e = (vAt - 0.875) / 0.12;
           float r = length(e), an = atan(e.y, e.x);
           float px = max(length(fwidth(e)), 0.004);
           float ray = texture2D(uCam3, vec2(an * 1.9, r * 0.35)).r * 0.6 + texture2D(uCam3, vec2(an * 4.3, 0.31 + r * 0.2)).g * 0.4;
-          vec3 white = mix(vec3(0.70, 0.66, 0.61), vec3(0.62, 0.36, 0.30), smoothstep(0.45, 1.0, abs(e.x)) * 0.55);
-          vec3 ir = c1 * (0.55 + 1.5 * ray) * (1.25 - 0.55 * smoothstep(0.0, 0.5, e.y * 0.8 + 0.25));
-          ir = mix(ir, c1 * 0.12, smoothstep(0.30, 0.40, r));
+          vec3 white = mix(vec3(0.78, 0.74, 0.70), vec3(0.68, 0.44, 0.38), smoothstep(0.48, 1.0, abs(e.x)) * 0.45);
+          vec3 ir = c1 * (0.64 + 1.65 * ray) * (1.30 - 0.48 * smoothstep(0.0, 0.5, e.y * 0.8 + 0.25));
+          // subtle warm inner scatter around the pupil for lifelike iris depth
+          ir += c1 * vec3(0.95, 0.68, 0.36) * (1.0 - smoothstep(0.18, 0.32, r)) * 0.45;
+          ir = mix(ir, c1 * 0.12, smoothstep(0.32, 0.42, r));
           ir = mix(vec3(0.004), ir, smoothstep(0.155 - px, 0.175 + px, r));
-          vec3 s = mix(ir, white, smoothstep(0.385 - px, 0.415 + px, r));
-          s *= 1.0 - 0.62 * smoothstep(0.02, 0.62, e.y) - 0.18 * smoothstep(0.30, 0.8, -e.y); // under the lids
-          s += vec3(0.75) * (1.0 - smoothstep(0.045, 0.045 + px * 1.5 + 0.02, length(e - vec2(0.12, 0.17)))) * step(px, 0.25);
-          diffuseColor.rgb = s; avRough = 0.10;
+          vec3 s = mix(ir, white, smoothstep(0.405 - px, 0.435 + px, r));
+          s *= 1.0 - 0.42 * smoothstep(0.06, 0.66, e.y) - 0.14 * smoothstep(0.34, 0.82, -e.y); // under the lids
+          // dual corneal catchlights: crisp key reflection + soft cool sky fill
+          float k1 = 1.0 - smoothstep(0.044, 0.044 + px * 1.5 + 0.018, length(e - vec2(0.12, 0.17)));
+          float k2 = 1.0 - smoothstep(0.025, 0.025 + px * 1.4 + 0.016, length(e - vec2(-0.14, -0.11)));
+          s += (vec3(0.92, 0.90, 0.86) * k1 + vec3(0.34, 0.44, 0.54) * k2) * step(px, 0.25);
+          diffuseColor.rgb = s; avRough = 0.06; avSpec = 1.0;
         } else {
           float p = floor(vC2.a * 10.2 + 0.5);
           vec3 s = p > 0.5 ? avPrint(c1, c2, p) : c1;
-          float w = texture2D(uCam3, vec2(vRest.x + vRest.z, vRest.y) * 30.0).g, big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
+          vec2 uvC = vec2(vRest.x + vRest.z, vRest.y);
+          float nearCloth = 1.0 - smoothstep(0.0008, 0.0038, fine);
+          float w = texture2D(uCam3, uvC * 30.0).g, big = texture2D(uCam3, vec2(vRest.x - vRest.z, vRest.y) * 1.3).b;
+          float fzRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.6);
           float fold = 1.0;
-          avSpec = avKind < 3.5 || avKind > 7.5 ? 0.3 : 1.0; // loose fibres swallow the shine a smooth skin of paint would have
-          if (avKind < 1.5) { s *= 0.84 + 0.30 * w; avRough = 0.92; }
-          else if (avKind < 2.5) { // washed where it rubs
-            float worn = smoothstep(0.42, 0.7, big) * 0.5 + smoothstep(0.78, 0.95, at.b) * 0.5;
-            s = mix(s * (0.72 + 0.5 * w), s * 1.5 + 0.05, worn * 0.45); avRough = 0.9;
-          } else if (avKind < 3.5) { s *= 0.88 + 0.22 * w; avRough = 0.96; fold = 0.8; }
-          else if (avKind < 4.5) { s *= 0.86 + 0.24 * w * big * 2.0; avRough = 0.44 + 0.2 * w; }
-          else if (avKind < 7.5) { avRough = 0.38; avMetal = 0.85; }
-          else if (avKind < 8.5) { s *= 0.9 + 0.2 * w; avRough = 0.9; }
-          if (avKind > 9.5 && avKind < 10.5) { // fur in tufts, or the longer strands of a beard
+          avSpec = avKind < 3.5 || avKind > 7.5 ? 0.32 : 1.0; // loose fibres swallow harsh plastic shine
+          if (avKind < 1.5) {
+            // cotton: fine orthogonal weave + soft grazing peach fuzz
+            float wv = (sin(uvC.x * 360.0) * sin(uvC.y * 360.0)) * 0.5 + 0.5;
+            s = s * (0.85 + 0.24 * w) * (0.94 + 0.12 * mix(0.5, wv, nearCloth)) + s * fzRim * 0.18;
+            avH = (wv - 0.5) * 0.00028 * nearCloth;
+            avRough = 0.88 + 0.08 * w;
+            avSpec = 0.26 + 0.14 * fzRim;
+          } else if (avKind < 2.5) {
+            // authentic diagonal denim twill + realistic knee/thigh wash fade
+            float twill = sin((uvC.x * 260.0 + uvC.y * 260.0)) * 0.5 + 0.5;
+            float worn = smoothstep(0.40, 0.72, big) * 0.5 + smoothstep(0.76, 0.95, at.b) * 0.5;
+            vec3 dBase = s * (0.76 + 0.36 * w) * (0.92 + 0.16 * mix(0.5, twill, nearCloth));
+            s = mix(dBase, s * 1.46 + 0.045, worn * 0.44) + s * fzRim * 0.12;
+            avH = (twill - 0.5) * 0.00038 * nearCloth;
+            avRough = 0.86 + 0.08 * (1.0 - worn);
+            avSpec = 0.28 + 0.12 * worn;
+          } else if (avKind < 3.5) {
+            // thick knitwear: soft yarn ribs + cozy rim sheen
+            float rib = sin(uvC.x * 220.0 + sin(uvC.y * 160.0) * 0.6) * 0.5 + 0.5;
+            s = s * (0.88 + 0.20 * w) * (0.94 + 0.12 * mix(0.5, rib, nearCloth)) + s * fzRim * 0.26;
+            avH = (rib - 0.5) * 0.00042 * nearCloth;
+            avRough = 0.94;
+            avSpec = 0.22 + 0.16 * fzRim;
+            fold = 0.84;
+          } else if (avKind < 4.5) {
+            // pebble leather & boots: natural grain, slight glossy toe/heel wear, matte creases
+            float peb = texture2D(uCam3, vec2(vRest.x * 65.0 + vRest.z * 55.0, vRest.y * 65.0)).r;
+            float toePolish = smoothstep(0.16, 0.02, vRest.y) * smoothstep(0.0, 0.12, vRest.z);
+            float crease = 1.0 - smoothstep(0.32, 0.78, at.b);
+            s *= (0.84 + 0.24 * w * big * 1.9) * (0.93 + 0.14 * mix(0.5, peb, nearCloth)) * (1.0 + 0.10 * toePolish);
+            avH = (peb - 0.5) * 0.00045 * nearCloth;
+            avRough = clamp(0.42 + 0.18 * w + 0.18 * crease - 0.14 * toePolish, 0.22, 0.78);
+            avSpec = 0.82 + 0.22 * toePolish;
+          } else if (avKind < 7.5) {
+            // buckles, eyelets & zippers: crisp brushed metal
+            float bm = texture2D(uCam3, uvC * 80.0).r;
+            s *= 0.90 + 0.20 * bm;
+            avRough = 0.26 + 0.14 * bm;
+            avMetal = 0.90;
+          } else if (avKind < 8.5) {
+            // rubber soles & trim: grippy matte tread relief
+            float tread = texture2D(uCam3, vec2(vRest.x * 95.0, vRest.z * 95.0 + vRest.y * 40.0)).g;
+            s *= 0.86 + 0.20 * w;
+            avH = (tread - 0.5) * 0.00035 * nearCloth;
+            avRough = 0.92 + 0.06 * tread;
+            avSpec = 0.25;
+          }
+          if (avKind > 12.5) { // glowing cyber neon & diamond crystal VIP accents
+            float rimG = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.6);
+            diffuseColor.rgb = c1 * 0.9;
+            avGlow = c1 * (1.85 + 1.15 * rimG);
+            avRough = 0.14; avSpec = 1.0;
+          } else if (avKind > 11.5) { // reflective tinted sunglasses & visor lens
+            vec3 Nv = normalize(vNormal);
+            vec3 Vv = normalize(vViewPosition);
+            float fr = pow(1.0 - abs(dot(Nv, Vv)), 2.5);
+            float glint = smoothstep(0.84, 0.96, sin(vRest.x * 38.0 + vRest.y * 26.0 + Nv.x * 2.5));
+            diffuseColor.rgb = mix(c1 * 0.55, vec3(0.75, 0.88, 1.0), fr * 0.62) + vec3(0.55, 0.62, 0.72) * glint * 0.45;
+            avRough = 0.05; avMetal = 0.28; avSpec = 1.0;
+          } else if (avKind > 9.5 && avKind < 10.5) { // fur in tufts, or the longer strands of a beard
             vec3 fq = p > 0.5 ? vec3(vRest.x * 1.7, vRest.y * 0.34, vRest.z * 1.7) : vRest;
             float f1 = texture2D(uCam3, vec2(fq.x + fq.z * 0.7, fq.y - fq.z * 0.6) * 17.0).g, f2 = texture2D(uCam3, vec2(fq.x * 0.62 + fq.y * 0.78 - fq.z * 0.5, fq.y * 0.62 - fq.x * 0.78 + fq.z * 0.7) * 41.0).r;
             float near = 1.0 - smoothstep(0.0015, 0.006, fine);
@@ -648,7 +912,7 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
         diffuseColor.rgb *= sh;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = avRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = avMetal;')
-      .replace('#include <emissivemap_fragment>', zed ? 'totalEmissiveRadiance += vec3(1.0, 0.62, 0.20) * zedEye * 1.5;' : '#include <emissivemap_fragment>')
+      .replace('#include <emissivemap_fragment>', zed ? 'totalEmissiveRadiance += vec3(1.0, 0.62, 0.20) * zedEye * 1.5 + avGlow;' : '#include <emissivemap_fragment>\ntotalEmissiveRadiance += avGlow;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= avSpec; material.specularColorBlended *= avSpec; material.specularF90 = mix(0.12, 1.0, avSpec);')
       .replace('#include <normal_fragment_maps>', `
         if (dot(avSlope, avSlope) > 0.0004) {
@@ -659,14 +923,15 @@ function avatarMaterial(D: AvatarData, noise: THREE.Texture, zed = false) {
           normal = normalize(normal - (T * avSlope.x + B * avSlope.y) * iv * (gl_FrontFacing ? 1.0 : -1.0));
         }
         vec2 hd = vec2(dFdx(avH), dFdy(avH));
-        if (avKind > 8.5 && avKind < 10.5) {
+        if ((avKind > 0.5 && avKind < 4.5) || (avKind > 7.5 && avKind < 10.5)) {
           vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), r1 = cross(e2, normal), r2 = cross(normal, e1);
           float dt = dot(e1, r1);
           normal = normalize(abs(dt) * normal - sign(dt) * (hd.x * r1 + hd.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => (zed ? 'br-avatar-z5' : 'br-avatar5');
+  m.customProgramCacheKey = () => (zed ? 'br-avatar-z16' : 'br-avatar16');
   return m;
 }
 
-export const finishOf = (look: number) => FINISHES[readLook(look).gun];
+export const finishOf = (look: Look) => FINISHES[readLook(look).gun];
+export const auraOf = (look: Look) => AURAS[readLook(look).aura];

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useSyncExternalStore } from 'react';
 import type { Reward } from '../shared/rank';
 import { RankLine } from './Career';
-import { Bomb, ChevronsUp, Cloud, CloudRainWind, Crosshair, Flag, Flame, House, Mic, RotateCcw, Sun, Volume2 } from 'lucide-react';
+import { Bomb, ChevronsUp, Cloud, CloudRainWind, Crosshair, Flag, Flame, House, Mic, RotateCcw, Volume2, Zap } from 'lucide-react';
 import { GUNS, THROWN, itemName, type ItemId } from '../shared/items';
 import { MODE } from '../shared/sim';
 import type { BrHud, BrResult, FeedItem } from '../client/BrGame';
@@ -10,7 +10,7 @@ import { ui } from '../client/uiSound';
 import { ItemIcon } from './ItemIcon';
 import { GearRow, Hull, Lv, levelOf } from './Vitals';
 /** frag, smoke, fire, flash */
-export const NADE_ICON = [Bomb, Cloud, Flame, Sun] as const;
+export const NADE_ICON = [Bomb, Cloud, Flame, Zap] as const;
 
 const css = (v: Record<string, string | number>) => v as CSSProperties;
 const K = ({ k }: { k: BrKey }) => <kbd>{label(k)}</kbd>;
@@ -24,10 +24,10 @@ export function Dial({ h, children, say, bare }: { h: BrHud; children: ReactNode
     <div className={bare ? 'di bare' : 'di'}>
       {children}
       <svg viewBox="-100 -100 200 200" aria-hidden>
-        <circle r="97" fill="none" stroke="#071b1f" strokeOpacity=".55" strokeWidth="7" />
-        <circle r="97" fill="none" stroke="#f8efd9" strokeOpacity=".92" strokeWidth="1.600" />
-        {Array.from({ length: 24 }, (_, i) => <line key={i} y1="-97" y2={i % 6 ? -92 : -88} transform={`rotate(${i * 15})`} stroke={i % 6 ? '#f8efd9' : '#f4b833'} strokeOpacity={i % 6 ? 0.55 : 1} strokeWidth={i % 6 ? 1 : 2.600} />)}
-        <g transform={`rotate(${deg})`}><path d="M0 0L-30 -90A95 95 0 0 1 30 -90Z" fill="#f8efd9" fillOpacity=".13" /><path d="M0 -107L8.500 -91Q0 -96 -8.500 -91Z" fill="#f4b833" stroke="#0b2327" strokeWidth="1.400" /></g>
+        <circle r="97" fill="none" stroke="#f4d88c" strokeOpacity=".58" strokeWidth="1.1" />
+        <circle r="91.5" fill="none" stroke="#f8efd9" strokeOpacity=".22" strokeWidth=".75" strokeDasharray="1.8 4.8" />
+        {Array.from({ length: 24 }, (_, i) => i % 6 ? <line key={i} y1="-97" y2="-93" transform={`rotate(${i * 15})`} stroke="#f8efd9" strokeOpacity=".38" strokeWidth=".9" /> : i > 0 ? <path key={i} d="M0 -98.5L2.8 -94.5L0 -90.5L-2.8 -94.5Z" transform={`rotate(${i * 15})`} fill="#f4b833" fillOpacity=".9" /> : null)}
+        <g transform={`rotate(${deg})`}><path d="M0 0L-30 -90A95 95 0 0 1 30 -90Z" fill="#f8efd9" fillOpacity=".14" /><path d="M0 -106L6.2 -93L0 -96L-6.2 -93Z" fill="#f4b833" stroke="#071b1f" strokeOpacity=".55" strokeWidth="1" /></g>
       </svg>
       <i className="di-n">น</i>
       {say && <u className="num">{DIRS[Math.round(deg / 45) % 8]} {Math.round(deg) % 360}°</u>}
@@ -53,8 +53,8 @@ export function StormLine({ h }: { h: BrHud }) {
 export function StormAlert({ h }: { h: BrHud }) {
   const s = h.storm;
   if (!s || h.phase !== 'play' || h.mode !== MODE.ground) return null;
-  if (s.over) return <div className="sa bad"><b>คุณอยู่ในพายุ</b><span>{s.roof ? <><House size={17} />อยู่ใต้หลังคา โดนเบาลงครึ่งหนึ่ง</> : 'เลือดกำลังลด วิ่งออกไปเขตที่ยังแห้ง หรือหลบใต้หลังคา'}</span></div>;
-  if (s.soon) return <div className="sa"><b>{s.here}</b><span>พายุเข้าเขตนี้ใน <b className="num">{clock(s.t)}</b> ย้ายออกได้แล้ว</span></div>;
+  if (s.over) return <div className="sa bad"><b>{s.roof ? <><House size={16} /> ใต้หลังคา • ลดดาเมจพายุ 50%</> : 'อยู่ในพายุ • หลบใต้หลังคาลดดาเมจ 50%'}</b></div>;
+  if (s.soon) return <div className="sa"><b>พายุกำลังเข้า {s.here} • <span className="num">{clock(s.t)}</span></b></div>;
   return null;
 }
 
@@ -65,8 +65,9 @@ export function MatchLine({ h, feed, show }: { h: BrHud; feed: FeedItem[]; show:
   return (
     <>
       <div className="tk">
-        <div>{h.zom ? cell(h.zom.al, 'ผู้ติดเชื้อ') : you ? cell(h.field!.list.length, 'คน') : cell(h.alive, 'คนบนเกาะ')}{!h.zom && !you && h.team.length > 0 && cell(h.teams, 'ทีม')}</div>
-        <div>{you ? <>{cell(you.k, 'ล้มได้')}{cell(you.d, 'โดนล้ม')}</> : cell(h.kills, h.zom ? 'กำจัด' : 'ส่งกลับ')}</div>
+        <div>{h.zom ? cell(h.zom.al, 'ผู้ติดเชื้อ') : you ? cell(h.field!.list.length, 'คน') : cell(h.alive, 'ผู้รอดชีวิต')}{!h.zom && !you && h.team.length > 0 && cell(h.teams, 'ทีม')}</div>
+        <i className="tk-gem" aria-hidden />
+        <div>{you ? <>{cell(you.k, 'กำจัด')}{cell(you.d, 'ถูกกำจัด')}</> : cell(h.kills, 'กำจัด')}</div>
       </div>
       {show && feed.map((f) => (
         <div key={f.id} className={`fe ${f.mine === 1 ? 'me' : f.mine === 2 ? 'hurt' : ''}`}>
@@ -198,8 +199,8 @@ export function KillLine({ n, head, d, kills }: { n: string; head: boolean; d: n
   const extra = [head && 'เข้าหัว', d >= 150 && 'ยิงไกล', d <= 6 && 'ประชิดตัว'].filter(Boolean).join(' ');
   return (
     <div className="kl"><div>
-      <div className="hd">ส่ง <b>{n}</b> กลับฝั่ง</div>
-      <p>{extra && <b>{extra} </b>}{d} ม. ส่งกลับแล้ว {kills} คน</p>
+      <div className="hd">กำจัด <b>{n}</b></div>
+      <p>{extra && <b>{extra} </b>}{d} ม. • กำจัดแล้ว {kills} คน</p>
     </div></div>
   );
 }
@@ -299,28 +300,28 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
   const draw = field && field.red === field.blue;
   const good = !!r.win && !draw;
   const head = zom ? (r.win ? 'รอดถึงเช้า' : 'เมืองนี้กลืนทีมคุณไป') : field ? (draw ? 'เสมอ' : r.win ? 'ฝั่งคุณชนะ' : 'ฝั่งคุณแพ้') : r.win ? (team ? 'ทีมคุณได้ที่นั่งเที่ยวสุดท้าย' : 'คุณได้ที่นั่งเที่ยวสุดท้าย') : 'พลาดเรือเที่ยวสุดท้าย';
-  const stamp = field ? (draw ? 'เสมอ' : good ? 'ชนะ' : 'แพ้') : zom ? (good ? 'รอด' : 'ไม่รอด') : good ? 'ขึ้นเรือ' : 'ตกเรือ';
+  const stamp = field ? (draw ? 'เสมอ' : good ? 'ชนะ' : 'แพ้') : zom ? (good ? 'รอดถึงเช้า' : 'พ่ายแพ้') : good ? 'ผู้รอดชีวิต' : 'ไม่รอด';
   return (
     <div className="rs fd">
       <div className={`tt-k ${good ? 'win' : ''}`}>
         <section>
-          <header><span>เรือข้ามฟาก เกาะคุ้งลม</span><span>{name}</span></header>
+          <header><span>Silent Isle: Survivors • เกาะคุ้งลม</span><span>{name}</span></header>
           <div className="hd">{head}</div>
           <div className="tt-p">
             {field ? <><b className="num">{field.side ? field.blue : field.red}</b><span className="num">ต่อ {field.side ? field.red : field.blue}</span></> : zom ? <><b className="num">{r.place}</b><span>{`จาก ${zom} ด่าน`}</span></> : <><b className="num">{r.place}</b><span>{team ? `จาก ${r.total} ทีม` : `จาก ${r.total} คน`}</span></>}
             <em className={good ? 'ok' : ''}>{stamp}</em>
           </div>
           <dl>
-            <div><dt>{zom || field ? 'กำจัด' : 'ส่งกลับ'}</dt><dd className="num">{n(r.kills)}</dd></div>
-            <div><dt>เข้าหัว</dt><dd className="num">{n(r.hs)}</dd></div>
+            <div><dt>กำจัด</dt><dd className="num">{n(r.kills)}</dd></div>
+            <div><dt>ยิงหัว</dt><dd className="num">{n(r.hs)}</dd></div>
             <div><dt>ดาเมจ</dt><dd className="num">{n(r.dmg)}</dd></div>
-            {field && <div><dt>ล้ม</dt><dd className="num">{field.list.find((q) => q.you)?.d ?? 0}</dd></div>}
-            <div><dt>{field ? 'เวลาเล่น' : 'อยู่รอด'}</dt><dd className="num">{Math.floor(n(r.time) / 60)}:{String(n(r.time) % 60).padStart(2, '0')}</dd></div>
+            {field && <div><dt>ถูกกำจัด</dt><dd className="num">{field.list.find((q) => q.you)?.d ?? 0}</dd></div>}
+            <div><dt>{field ? 'เวลาเล่น' : 'เวลาอยู่รอด'}</dt><dd className="num">{Math.floor(n(r.time) / 60)}:{String(n(r.time) % 60).padStart(2, '0')}</dd></div>
           </dl>
         </section>
         <aside>
           <div className="tt-g">
-            {reward ? <><p>ค่าเหนื่อย</p><b className="num">+{n(reward.sp)}</b><span>เหรียญ</span><b className="num">+{n(reward.exp)}</b><span>EXP</span></> : <p>เล่นแบบเยี่ยมชม ยังไม่มีเหรียญ</p>}
+            {reward ? <><p>รางวัลจากแมตช์</p><b className="num">+{n(reward.sp)}</b><span>เหรียญ</span><b className="num">+{n(reward.exp)}</b><span>EXP</span></> : <p>เล่นแบบเยี่ยมชม ยังไม่มีเหรียญ</p>}
             {!!reward?.tok && <strong>{`ได้เหรียญผู้รอด ${reward.tok} เหรียญ แลกของพิเศษได้ในร้านค้า`}</strong>}
             {!!reward?.up && <strong>{`เลเวลอัป ถึงเลเวล ${reward.level} รับเพิ่ม ${reward.prize} เหรียญ`}</strong>}
           </div>
@@ -329,9 +330,9 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
       </div>
       {reward?.ranked && <RankLine rp={reward.after ?? 0} change={reward.rp ?? 0} k={k} />}
       <div className="rs-b">
-        <button type="button" className="go" onClick={() => (ui.deploy(), onAgain())}><b>{room ? 'กลับห้องเพื่อน' : 'ไปอีกเที่ยว'}</b><RotateCcw size={22} /></button>
-        {onWatch && <button type="button" className="sub" onClick={onWatch}>ดูต่อ</button>}
-        {!room && <button type="button" className="sub" onClick={onLeave}>กลับท่าเรือ</button>}
+        <button type="button" className="go" onClick={() => (ui.deploy(), onAgain())}><b>{room ? 'กลับห้องเพื่อน' : 'เล่นอีกครั้ง'}</b><RotateCcw size={22} /></button>
+        {onWatch && <button type="button" className="sub" onClick={onWatch}>ดูเพื่อนเล่น</button>}
+        {!room && <button type="button" className="sub" onClick={onLeave}>กลับหน้าหลัก</button>}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 from avatar_wear import RECT, WRAP, ss
 
-N = 1024
+N = 2048
 
 
 def low(h, w, sy, sx, g):
@@ -222,9 +222,12 @@ def buried(b, m):
 
 
 def face(b, m, lips, ao, line):
-    """512 px face; m is the welded head with seam vertices doubled, uv inside the rectangle. line(t) is the hairline."""
+    """1024 px anatomical face map: R = feathered brows (0.55..1) & hairline roots (0..0.5),
+       G = sculpted gradient lips (lower face) + double-eyelid crease / lash-line / under-eye contour (eye zone),
+       B = high-res baked ambient occlusion & soft micro-creases."""
+    SZ = 1024
     att = np.concatenate([m.v, lips[:, None], ao[:, None]], 1)
-    im, cov = raster(m, m.a['fuv'], att, 512, radius(b, m.v))
+    im, cov = raster(m, m.a['fuv'], att, SZ, radius(b, m.v))
     from scipy.ndimage import distance_transform_edt
     i = distance_transform_edt(~cov, return_distances=False, return_indices=True)
     im = im[i[0], i[1]]
@@ -232,24 +235,53 @@ def face(b, m, lips, ao, line):
     ey = [(b.B['V'][np.unique(b.B['G'][g][:, :, 0])]) for g in ('helper-l-eye', 'helper-r-eye')]
     ec = [(e.min(0) + e.max(0)) / 2 for e in ey]
     hair = np.zeros_like(x)
+    eye_det = np.zeros_like(x)
     rng = np.random.default_rng(4)
-    nz = gaussian_filter(rng.normal(size=x.shape), (.6, 1.6), mode='wrap')
+    nz = gaussian_filter(rng.normal(size=x.shape), (1.0, 2.8), mode='wrap')
     nz /= nz.std()
-    lash = np.zeros_like(x)
+    # fine high-frequency strand noise for individual feathered brow hairs
+    fine_nz = gaussian_filter(rng.normal(size=x.shape), (0.6, 0.9), mode='wrap')
+    fine_nz /= fine_nz.std()
     for c in ec:
         sg = np.sign(c[0])
-        u = (x - c[0]) * sg * 1000  # mm outward from the pupil
-        w = (y - c[1]) * 1000
-        lift, th0, th1 = (19.5, 1.9, 5.0) if b.f else (17.0, 3.0, 6.4)
-        t = np.clip((u + 17) / 41, 0, 1)
-        mid = lift + (5.2 if b.f else 3.6) * np.sin(np.clip(t * 1.15, 0, 1.15) * np.pi * .72) - 3.6 - 2.5 * ss(.65, 1, t)
-        hw = (th1 * (1 - t) ** .8 + th0 * t ** .5 * .9) * .5 * ss(-.02, .12, t)
-        inside = (u > -18.5) & (u < 25) & (z < c[2] + .03)
+        u = (x - c[0]) * sg * 1000  # mm outward from pupil center
+        w = (y - c[1]) * 1000       # mm vertical from pupil center
+        front = (z < c[2] + .028)
+        # ---- 1. Natural hair-by-hair feathered Asian eyebrows
+        lift, th0, th1 = (17.8, 2.0, 4.4) if b.f else (15.8, 3.0, 6.2)
+        t = np.clip((u + 17.5) / 42.0, 0, 1)
+        mid = lift + (3.8 if b.f else 2.6) * np.sin(np.clip(t * 1.14, 0, 1.14) * np.pi * .72) - 3.2 - 2.1 * ss(.64, 1, t)
+        hw = (th1 * (1 - t) ** .78 + th0 * t ** .55 * .92) * .5 * ss(-.04, .16, t)
+        inside = (u > -19.0) & (u < 25.5) & front
+        # slanted hair-stroke modulation along brow growth direction
+        stroke = 0.5 + 0.5 * np.sin((u * 1.95 - w * 1.15) * 1.6 + fine_nz * 1.8)
         d = np.abs(w - mid) - hw
-        br = (1 - ss(-.8, 1.0, d + nz * .5)) * inside * ss(-18.5, -14, u) * (1 - ss(20, 25, u))
-        hair = np.maximum(hair, br)
-    # scalp up to the hairline, broken up at the edge
-    J = b.P['Head']
+        core = (1 - ss(-.6, 1.35, d + nz * .38))
+        # softer lighter inner brow head, sleek defined arch & tail
+        inner_fade = ss(-18.5, -10.5, u)
+        outer_fade = 1 - ss(18.5, 25.0, u)
+        br = core * inside * inner_fade * outer_fade * (0.68 + 0.32 * stroke)
+        hair = np.maximum(hair, np.clip(br, 0, 1))
+        # ---- 2. Anatomical eye detail: upper lash line, double-eyelid crease (ชั้นตา) & gentle under-eye contour
+        et = np.clip((u + 14.5) / 30.5, 0, 1)
+        eye_mask = (u > -16.5) & (u < 20.0) & (w > -13.5) & (w < 16.5) & front
+        # natural almond upper eyelid margin arc
+        upper_rim = 2.8 + (3.8 if b.f else 3.3) * np.sin(np.clip(et, 0, 1) * np.pi) ** 0.85 + 0.9 * et
+        # upper lash-root soft liner shadow (hugs rim tightly, gently lifts at outer corner)
+        d_lash = np.abs(w - (upper_rim + 0.7))
+        lash_w = (1.55 if b.f else 1.25) * (0.55 + 0.65 * ss(0.08, 0.78, et)) * (1.0 - 0.35 * ss(0.85, 1.0, et))
+        lash_line = np.exp(-((d_lash / np.maximum(lash_w, 0.4)) ** 2)) * ss(-14.0, -9.0, u) * (1 - ss(15.5, 19.5, u))
+        # double eyelid supratarsal crease ~3.6-4.5mm above upper rim
+        crease_h = upper_rim + (4.2 if b.f else 3.5) * (0.58 + 0.42 * np.sin(np.clip(et, 0, 1) * np.pi))
+        d_cr = np.abs(w - crease_h)
+        crease = np.exp(-((d_cr / (1.05 if b.f else 1.15)) ** 2)) * ss(-13.0, -7.5, u) * (1 - ss(14.5, 18.8, u))
+        # subtle lower eyelid / aegyo-sal & outer lower corner warmth
+        lower_arc = -4.6 - (2.2 if b.f else 1.9) * np.sin(np.clip(et, 0, 1) * np.pi) + 0.6 * et
+        d_lo = np.abs(w - lower_arc)
+        lower_soft = np.exp(-((d_lo / 1.9) ** 2)) * ss(-11.0, -4.0, u) * (1 - ss(14.0, 18.5, u))
+        e_val = (lash_line * (0.78 if b.f else 0.56) + crease * (0.48 if b.f else 0.40) + lower_soft * (0.24 if b.f else 0.18)) * eye_mask
+        eye_det = np.maximum(eye_det, np.clip(e_val, 0, 1))
+    # ---- 3. Feathered scalp hairline with subtle baby-hair wisps
     top = b.body.v[:, 1].max()
     cc = np.array([0, top - .118, 0])
     hz = b.body.v[(np.abs(b.body.v[:, 1] - cc[1] - .03) < .03) & (np.abs(b.body.v[:, 0]) < .03), 2]
@@ -258,12 +290,18 @@ def face(b, m, lips, ao, line):
     r = np.linalg.norm(q, axis=-1)
     ph = np.arccos(np.clip(q[..., 1] / r, -1, 1))
     t = np.arctan2(-q[..., 0], -q[..., 2])
-    k = ss(-.10, .10, line(t) - ph + nz * .035)
+    wisp = 0.012 * np.sin(t * 78.0 + fine_nz * 1.4) + 0.016 * nz
+    k = ss(-.17, .17, line(t) - ph + wisp)
     hair = np.maximum(hair, k * .5)
-    g = np.clip(lp, 0, 1)
+    # ---- 4. Soft gradient sculpted lips (feathered vermilion border, richer center)
+    lip_soft = gaussian_filter(np.clip(lp, 0, 1), 2.0)
+    lip_core = gaussian_filter(np.clip(lp, 0, 1), 5.5)
+    g_lip = np.clip(lip_soft * 0.65 + lip_core * 0.45, 0, 1)
+    # combine lips (lower face) + eye detail (upper face, strictly disjoint) into G channel
+    g = np.clip(np.maximum(g_lip, eye_det), 0, 1)
     out = np.stack([hair, g, np.clip(a, 0, 1)], -1)
-    return gaussian_filter(out, (.5, .5, 0))
+    return gaussian_filter(out, (.6, .6, 0))
 
 
 def save(sheet, path):
-    Image.fromarray((np.clip(sheet, 0, 1) * 255 + .5).astype(np.uint8)).save(path, quality=90, subsampling=0, optimize=True)
+    Image.fromarray((np.clip(sheet, 0, 1) * 255 + .5).astype(np.uint8)).save(path, quality=94, subsampling=0, optimize=True)

@@ -62,13 +62,13 @@ export function Hull({ children }: { children?: ReactNode }) {
   return (
     <div className="hull">
       <svg viewBox="0 0 1000 104" preserveAspectRatio="none" aria-hidden>
-        <path d={`${line(0)} L1000 104 L0 104Z`} fill="#0e3036" />
-        <path d={`${line(48)} L1000 104 L0 104Z`} fill="#0b272c" />
+        <path d={`${line(0)} L1000 104 L0 104Z`} fill="#06191d" fillOpacity=".62" />
+        <path d={`${line(48)} L1000 104 L0 104Z`} fill="#041216" fillOpacity=".48" />
         <g fill="none" vectorEffect="non-scaling-stroke">
-          <path d={line(3)} stroke="#cf4630" strokeWidth="7" vectorEffect="non-scaling-stroke" />
-          <path d={line(9)} stroke="#f8efd9" strokeWidth="2.500" vectorEffect="non-scaling-stroke" />
-          <path d={line(13)} stroke="#f4b833" strokeWidth="4" vectorEffect="non-scaling-stroke" />
-          <path d={line(18)} stroke="#2c7a87" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+          <path d={line(2)} stroke="#cf4630" strokeOpacity=".78" strokeWidth="2.6" vectorEffect="non-scaling-stroke" />
+          <path d={line(6)} stroke="#f8efd9" strokeOpacity=".52" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+          <path d={line(10)} stroke="#f4b833" strokeOpacity=".85" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+          <path d={line(14)} stroke="#52c8b8" strokeOpacity=".45" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
         </g>
       </svg>
       {children}

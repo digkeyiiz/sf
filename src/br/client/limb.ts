@@ -42,10 +42,32 @@ const basis = (x: THREE.Vector3, y: THREE.Vector3, out: THREE.Quaternion) => {
   m4.makeBasis(X, Y, Z);
   return out.setFromRotationMatrix(m4);
 };
-/** Turns a hand so its finger axis and palm normal (own frame) match two world directions. */
-export function turnHand(H: THREE.Bone, f: THREE.Vector3, p: THREE.Vector3, wf: THREE.Vector3, wp: THREE.Vector3) {
+/** Turns a hand so its finger axis and palm normal (own frame) match two world directions, clamped within natural wrist flexion. */
+export function turnHand(H: THREE.Bone, f: THREE.Vector3, p: THREE.Vector3, wf: THREE.Vector3, wp: THREE.Vector3, maxBend = 0.72) {
+  const wfUse = V().copy(wf).normalize();
+  const par = H.parent;
+  if (par && maxBend > 0) {
+    par.getWorldPosition(a);
+    H.getWorldPosition(b);
+    c.subVectors(b, a);
+    if (c.lengthSq() > 1e-6) {
+      c.normalize();
+      const dot = clamp(c.dot(wfUse), -1, 1);
+      const ang = Math.acos(dot);
+      if (ang > maxBend) {
+        // clamp finger direction smoothly into the forearm's anatomical wrist cone so wrists never snap backward
+        const axis = d.crossVectors(c, wfUse);
+        if (axis.lengthSq() > 1e-6) {
+          axis.normalize();
+          wfUse.copy(c).applyAxisAngle(axis, maxBend);
+        } else {
+          wfUse.copy(c);
+        }
+      }
+    }
+  }
   basis(f, p, q1).invert();
-  basis(wf, wp, q2);
+  basis(wfUse, wp, q2);
   q2.multiply(q1);
   H.parent!.getWorldQuaternion(q1).invert();
   H.quaternion.copy(q1.multiply(q2));

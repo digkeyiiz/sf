@@ -1,20 +1,25 @@
-/** A lifebuoy with a keyhole: the way out of the zone. */
+/** A survival compass framing a karst island peak and beacon star: Silent Isle: Survivors (SIS). */
 export function Mark({ size = 40 }: { size?: number }) {
   return (
     <svg className="lg-m" width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-      <circle cx="32" cy="32" r="23" fill="none" stroke="#f8efd9" strokeWidth="13" />
-      {[45, 135, 225, 315].map((a) => <path key={a} transform={`rotate(${a} 32 32)`} d="M24.500 3.700A29.500 29.500 0 0 1 39.500 3.700L36.200 16.200A16.500 16.500 0 0 0 27.800 16.200Z" fill="#cf4630" />)}
-      <circle cx="32" cy="32" r="29.500" fill="none" stroke="#0b2327" strokeOpacity=".5" strokeWidth="1.200" />
-      <circle cx="32" cy="32" r="16.500" fill="#0e3036" />
-      <path d="M32 21.500a6.200 6.200 0 0 1 3.300 11.500l2.500 8.800H26.200l2.500-8.800A6.200 6.200 0 0 1 32 21.500z" fill="#f4b833" />
+      <circle cx="32" cy="32" r="24" fill="#0e3036" stroke="#f8efd9" strokeWidth="10" />
+      {[0, 90, 180, 270].map((a) => (
+        <path key={a} transform={`rotate(${a} 32 32)`} d="M27.5 3.5L36.5 3.5L35 13.5L29 13.5Z" fill="#cf4630" />
+      ))}
+      <circle cx="32" cy="32" r="29" fill="none" stroke="#0b2327" strokeOpacity=".55" strokeWidth="1.2" />
+      <circle cx="32" cy="32" r="18" fill="#0e3036" />
+      <path d="M14 40Q23 36 32 39T50 38A18 18 0 0 1 14 40Z" fill="#247380" />
+      <path d="M18 40L26 27L31 32L37 22L47 40Z" fill="#e5cf9c" />
+      <path d="M26 27L31 32L29 40L18 40Z" fill="#f4b833" fillOpacity=".88" />
+      <path d="M32 14L33.8 18.8L38.6 20.6L33.8 22.4L32 27.2L30.2 22.4L25.4 20.6L30.2 18.8Z" fill="#f4b833" />
     </svg>
   );
 }
 export function Logo({ big = false }: { big?: boolean }) {
   return (
-    <span className={`lg ${big ? 'big' : ''}`} role="img" aria-label="War Lock Zone Survivors">
+    <span className={`lg ${big ? 'big' : ''}`} role="img" aria-label="Silent Isle: Survivors (SIS)">
       <Mark size={big ? 104 : 44} />
-      <span className="lg-t" aria-hidden><b>War Lock <i>Zone</i></b><em>Survivors</em></span>
+      <span className="lg-t" aria-hidden><b>Silent <i>Isle:</i></b><em>Survivors</em><small className="lg-tag">SIS</small></span>
     </span>
   );
 }

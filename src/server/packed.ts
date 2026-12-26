@@ -30,11 +30,12 @@ export function packed(root: string, maxAgeSec: number) {
       const key = file + tag;
       let body = memo.get(key);
       if (!body) {
-        body = fs.readFile(file).then((b) => (enc === 'br' ? brotli(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }) : gzip(b)));
+        body = fs.readFile(file).then((b) => (enc === 'br' ? brotli(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : gzip(b)));
         memo.set(key, body);
         body.catch(() => memo.delete(key));
       }
-      res.set({ 'Content-Type': type, 'Content-Encoding': String(enc), Vary: 'Accept-Encoding', ETag: tag, 'Cache-Control': `public, max-age=${maxAgeSec}` });
+      const immutable = Boolean(req.query.v) || /-[A-Za-z0-9_-]{8}\./.test(req.path);
+      res.set({ 'Content-Type': type, 'Content-Encoding': String(enc), Vary: 'Accept-Encoding', ETag: tag, 'Cache-Control': `public, max-age=${maxAgeSec}${immutable ? ', immutable' : ''}` });
       if (req.headers['if-none-match'] === tag) return void res.status(304).end();
       const data = await body;
       res.set('Content-Length', String(data.length));

@@ -272,13 +272,18 @@ export function createAccounts(d: AccountDeps) {
       if (!owns(bag, it.kind, it.i)) {
         if (it.gift) return void fail(res, 400, 'ของขวัญไม่มีขาย');
         if (levelOf(p.exp).level < it.level) return void fail(res, 400, `ต้องเลเวล ${it.level} ก่อน`);
+        if ((p.gems ?? 0) < (it.gem ?? 0)) return void fail(res, 400, `เพชร VIP ไม่พอ ขาดอีก ${it.gem! - (p.gems ?? 0)} เพชร`);
         if ((p.tok ?? 0) < (it.tok ?? 0)) return void fail(res, 400, `เหรียญผู้รอดไม่พอ ขาดอีก ${it.tok! - (p.tok ?? 0)}`);
         if (p.sp < it.price) return void fail(res, 400, `เหรียญไม่พอ ขาดอีก ${it.price - p.sp}`);
         p.sp -= it.price;
         if (it.tok) p.tok = (p.tok ?? 0) - it.tok;
+        if (it.gem) p.gems = (p.gems ?? 0) - it.gem;
         bag.push(it.id);
       }
-      p.avatar = ownedAvatar(cleanAvatar({ ...p.avatar, [it.kind]: it.i }), bag);
+      const next = it.kind === 'outfit'
+        ? { ...p.avatar, outfit: it.i, topIn: 0, topOut: 0, legs: 0, feet: 0 }
+        : { ...p.avatar, [it.kind]: it.i };
+      p.avatar = ownedAvatar(cleanAvatar(next), bag);
       d.save();
       give(res, p.accountId);
     });

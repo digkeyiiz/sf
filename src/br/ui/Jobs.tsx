@@ -1,4 +1,4 @@
-import { Biohazard, Check, Coins } from 'lucide-react';
+import { Biohazard, Check, Coins, Gem } from 'lucide-react';
 import { dayOf, freshDay, jobsOf, levelOf, levelPrize, type Day } from '../shared/avatar';
 import { ui } from '../client/uiSound';
 
@@ -9,12 +9,18 @@ export function LevelBar({ exp, wide = false }: { exp: number; wide?: boolean })
     <div className={`lv ${wide ? 'wide' : ''}`} title={`${l.into} / ${l.need}`}>
       <b className="num">{l.level}</b>
       <i><u style={{ width: `${(l.into / l.need) * 100}%` }} /></i>
-      {wide && <span>{`อีก ${l.need - l.into} EXP ถึงเลเวล ${l.level + 1} รับ ${levelPrize(l.level + 1)} เหรียญ`}</span>}
+      {wide && <span>{`${l.need - l.into} EXP → LV ${l.level + 1}`} <em className="lv-pay">+{levelPrize(l.level + 1)}</em></span>}
     </div>
   );
 }
-export function CoinCount({ n, tok = 0 }: { n: number; tok?: number }) {
-  return <span className="cn num"><Coins size={18} aria-label="เหรียญ" />{n.toLocaleString('en-US')}{tok > 0 && <><Biohazard size={18} className="tk" aria-label="เหรียญผู้รอด" />{tok.toLocaleString('en-US')}</>}</span>;
+export function CoinCount({ n, tok = 0, gems = 0 }: { n: number; tok?: number; gems?: number }) {
+  return (
+    <span className="cn num">
+      <Coins size={18} aria-label="เหรียญ" />{n.toLocaleString('en-US')}
+      {tok > 0 && <><Biohazard size={18} className="tk" aria-label="เหรียญผู้รอด" />{tok.toLocaleString('en-US')}</>}
+      <Gem size={17} className="gm" aria-label="เพชร VIP" /><span className="gm-v">{gems.toLocaleString('en-US')}</span>
+    </span>
+  );
 }
 
 /** Three things to do today, paid in coins. */

@@ -1,6 +1,7 @@
 import { createQueue, type Seat } from './queue.ts';
 import type { Server, Socket } from 'socket.io';
 import { getWorld } from '../br/shared/world.ts';
+import type { Look } from '../br/shared/avatar.ts';
 import { BrSim, MODE, type BotLevel, type BrAction, type BrEvent, type BrPlayer } from '../br/shared/sim.ts';
 import { createParties } from './party.ts';
 import type { Want } from '../br/shared/queue.ts';
@@ -11,7 +12,7 @@ import { DEAD, STAGES, surveyTown } from '../br/shared/horde.ts';
  * Online open-world matches. Each room owns one BrSim; clients send inputs and
  * intents, the simulation decides hits, damage, loot, zone and the winner.
  */
-export interface BrIdentity { accountId?: string; name: string; look: number }
+export interface BrIdentity { accountId?: string; name: string; look: Look }
 export interface BrMatchStats { place: number; kills: number; headshots: number; damage: number; seconds: number; win: boolean; total: number; scale?: number; online?: boolean; ranked?: boolean; game?: GameKind }
 export interface BrDeps {
   identify(accountId: unknown): BrIdentity | null;

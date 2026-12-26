@@ -35,7 +35,7 @@ function showCode(code: string) {
 /** openExternalBrowser makes LINE hand the link to Chrome or Safari instead of its own small browser. */
 export const inviteUrl = (code: string) => `${window.location.origin}/?p=${code}&openExternalBrowser=1`;
 export const inviteLabel = (code: string) => `${window.location.host}/?p=${code}`;
-export const inviteText = (name: string) => tr(`${name} ชวนคุณเล่น War Lock Zone Survivors แตะลิงก์แล้วเข้าทีมได้เลย`);
+export const inviteText = (name: string) => tr(`${name} ชวนคุณเล่น Silent Isle: Survivors (SIS) แตะลิงก์แล้วเข้าทีมได้เลย`);
 
 export async function copyText(t: string): Promise<boolean> {
   try {

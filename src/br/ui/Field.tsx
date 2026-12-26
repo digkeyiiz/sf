@@ -52,7 +52,7 @@ export function Fallen({ f, by, onKit }: { f: F; by: string; onKit: (i: number) 
   useEffect(() => setT(f.back), [f.back]);
   return (
     <div className="fl">
-      <div className="hd">{by ? `${by} เก็บคุณไป` : 'คุณล้ม'}</div>
+      <div className="hd">{by ? `ถูก ${by} กำจัด` : 'ถูกกำจัด'}</div>
       <p>กลับสนามใน <b className="num">{Math.max(0, Math.ceil(t))}</b> วินาที เลือกอาวุธรอบหน้าได้เลย</p>
       <KitPick f={f} onKit={onKit} />
     </div>

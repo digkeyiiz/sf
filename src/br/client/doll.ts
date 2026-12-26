@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import type { Look } from '../shared/avatar';
 import type { BrAssets } from './assets';
 import { makeNoiseTexture } from './materials';
 import { Operator, OperatorKit, type OperatorState } from './Operator';
 import { MODE } from '../shared/sim';
+import { queueWardrobeShots } from './icons';
 
 /** One person in a bare studio: what the wardrobe shows where the live island does not run. */
 export class DollView {
@@ -11,9 +13,10 @@ export class DollView {
   private cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30);
   private kit: OperatorKit;
   private op: Operator | null = null;
-  private look = -1;
+  private look: Look = -1;
   private raf = 0;
   private last = 0;
+  private dead = false;
   private yaw = 0.35;
   spin = 0.35;
   /** 0 the whole figure, 1 head and shoulders */
@@ -54,8 +57,13 @@ export class DollView {
     this.scene.add(floor);
     this.kit = new OperatorKit(A, () => {}, makeNoiseTexture());
     this.kit.ground = () => 0;
+    try {
+      queueWardrobeShots(r, this.kit, () => this.dead);
+    } catch (e) {
+      console.warn('queueWardrobeShots (doll) failed', e);
+    }
   }
-  show(look: number) {
+  show(look: Look) {
     if (look === this.look) return;
     this.look = look;
     if (this.op) {
@@ -83,8 +91,8 @@ export class DollView {
     this.near += (this.close - this.near) * Math.min(1, dt * 6);
     const t = now / 1000;
     const st: OperatorState = {
-      x: 0, y: 0, z: 0, yaw: Math.PI + this.yaw, pitch: -0.02, vx: 0, vz: 0, stance: 0, mode: MODE.ground, ads: false, reloading: false, using: false, swim: false, grounded: true,
-      gun: 'ac5', att: 0, vest: 0, helmet: 0, bag: 0, plant: false, rest: true, gaze: Math.sin(t * 0.4) * (0.16 - 0.1 * this.near) - this.yaw * 0.25,
+      x: 0, y: 0, z: 0, yaw: Math.PI + this.yaw, pitch: 0.02, vx: 0, vz: 0, stance: 0, mode: MODE.ground, ads: false, reloading: false, using: false, swim: false, grounded: true,
+      gun: 'ac5', att: 0, vest: 0, helmet: 0, bag: 0, plant: false, rest: true, gaze: Math.sin(t * 0.4) * (0.12 - 0.07 * this.near) - this.yaw * 0.16,
     };
     this.op.update(st, dt, true);
     const c = this.cam;
@@ -100,6 +108,7 @@ export class DollView {
     this.r.render(this.scene, c);
   };
   dispose() {
+    this.dead = true;
     cancelAnimationFrame(this.raf);
     this.op?.dispose();
     this.kit.avatar.release();

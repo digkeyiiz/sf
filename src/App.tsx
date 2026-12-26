@@ -4,7 +4,7 @@ import { useLang } from './i18n';
 import { useQueue } from './br/client/queue';
 import { codeFromUrl, useParty } from './br/client/party';
 import { auth, call, forget, keep, savedId, savedName, token as loadSessionToken, type AuthReply, type Links } from './lib/session';
-import { GIFTS, NEW_AVATAR, cleanAvatar, packLook, type Avatar } from './br/shared/avatar';
+import { GIFTS, NEW_AVATAR, cleanAvatar, packLook, type Avatar, type Look } from './br/shared/avatar';
 import type { Want } from './br/shared/queue';
 import type { GameKind, ViewKind } from './br/shared/tdm';
 import { getSocket, proveSocket } from './lib/socket';
@@ -29,7 +29,7 @@ interface IslandMatch {
   id: number;
   kind: 'solo' | 'online';
   level: BotLevel;
-  look: number;
+  look: Look;
   party: string;
   squad?: number;
   /** public match the queue found a seat in */
@@ -82,6 +82,22 @@ export default function App() {
     setControlSettings(next);
     saveControlSettings(next);
   };
+
+  // Warm lazy menu/match chunks and island assets during idle time without bloating the initial bundle
+  useEffect(() => {
+    const start = () => {
+      void import('./br/ui/BrStart');
+      void import('./br/ui/BrMatch');
+      void import('./br/client/loader').then((m) => m.preloadBr(() => {}));
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(start, { timeout: 400 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(start, 150);
+    return () => window.clearTimeout(t);
+  }, []);
 
   // Open what this device already knows
   useEffect(() => {
@@ -287,7 +303,7 @@ export default function App() {
         settings={controlSettings}
         onSettings={handleUpdateControlSettings}
         me={{
-          name: profile.name, link, day: profile.day, career: profile.island ?? null, avatar, bag: profile.bag ?? [], coins: profile.sp, tok: profile.tok ?? 0, exp: profile.exp,
+          name: profile.name, link, day: profile.day, career: profile.island ?? null, avatar, bag: profile.bag ?? [], coins: profile.sp, tok: profile.tok ?? 0, gems: profile.gems ?? 0, exp: profile.exp,
           wear: (a) => void wear(a), buy, gift, rename: (n) => void handleRenameProfile(n), linked: accept, leave: handleSwitchAccount,
           claim: (i) => void call('/api/me/claim', { i }).then(accept),
         }}

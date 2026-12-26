@@ -21,18 +21,19 @@ export function Hull({ h, slim }: { h: BrHud; slim?: boolean }) {
         <linearGradient id={`${id}g`} x1="0" y1="10" x2="0" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#fffaf0" /><stop offset=".45" stopColor="#f6e7c4" /><stop offset=".46" stopColor="#ecd6a4" /><stop offset="1" stopColor="#c99d58" /></linearGradient>
         <linearGradient id={`${id}l`} x1="0" y1="10" x2="0" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#ffb59b" /><stop offset=".46" stopColor="#f0674a" /><stop offset="1" stopColor="#a92c19" /></linearGradient>
       </defs>
-      <path d={HULL} fill="rgb(5 22 26 / .74)" />
+      <path d={HULL} fill="rgb(5 22 26 / .36)" />
       <g clipPath={`url(#${id}c)`}>
         <rect className="soon" width="300" height="50" style={x(h.hp + h.boost)} />
         <rect className="ghost" width="300" height="50" style={x(h.hp)} />
         <rect className="now" width="300" height="50" style={x(h.hp)} fill={`url(#${id}${h.hp < 30 ? 'l' : 'g'})`} />
-        <path d="M30 26.500H300M75 15V26.500M150 15V26.500M225 15V26.500M40 26.500V38M112 26.500V38M187 26.500V38M262 26.500V38" stroke="#0b2327" strokeOpacity=".34" fill="none" />
+        <path d="M30 26.500H300M75 15V26.500M150 15V26.500M225 15V26.500M40 26.500V38M112 26.500V38M187 26.500V38M262 26.500V38" stroke="#0b2327" strokeOpacity=".22" fill="none" />
         <path d="M297 0L306 40H315L306 0Z" fill="#cf4630" /><path d="M306 0L315 40H321L312 0Z" fill="#f8efd9" /><path d="M312 0L321 40H330L321 0Z" fill="#1f7f8f" /><path d="M321 0L330 40H345V0Z" fill="#f4b833" />
       </g>
-      <path d={HULL} fill="none" stroke="#f8efd9" strokeOpacity=".9" strokeWidth="1.400" />
-      <path d="M1 11.500H262C292 11.500 311 6 329 -1.500" fill="none" stroke="#f4b833" strokeWidth="2.200" strokeLinecap="round" />
+      <path d={HULL} fill="none" stroke="#f8efd9" strokeOpacity=".72" strokeWidth="1.2" />
+      <path d="M26 26.5L30 23L34 26.5L30 30Z" fill="#f4b833" fillOpacity=".78" />
+      <path d="M1 11.500H262C292 11.500 311 6 329 -1.500" fill="none" stroke="#f4b833" strokeWidth="1.9" strokeLinecap="round" />
       {!slim && <g className={`wake ${h.spent ? 'out' : ''} ${h.wind < 0.97 ? 'on' : ''}`} fill="none" strokeWidth="2.600" strokeLinecap="round">
-        <path pathLength="100" d="M8 45q10-5 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" stroke="rgb(5 22 26 / .55)" strokeWidth="4.500" />
+        <path pathLength="100" d="M8 45q10-5 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" stroke="rgb(5 22 26 / .3)" strokeWidth="4.500" />
         <path pathLength="100" d="M8 45q10-5 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" stroke="currentColor" strokeDasharray={`${h.wind * 100} 200`} />
       </g>}
     </svg>

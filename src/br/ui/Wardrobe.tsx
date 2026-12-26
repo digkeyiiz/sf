@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { Biohazard, Check, Coins, Gift, Lock } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Biohazard, Check, Coins, Crosshair, Gem, Gift, Glasses, Lock, Shirt, Sparkles, User } from 'lucide-react';
 import { useLang } from '../../i18n';
-import { FACE_COUNT, FEET, FINISHES, HAIRS, HATS, LEGS, OUTFITS, SHOP, SKINS, TINTS_HAIR, TOPS, levelOf, ownedAvatar, owns, packLook, type Avatar, type ShopItem, type ShopKind } from '../shared/avatar';
+import {
+  AURAS, BELTS, BOTTOMS, FACE_COUNT, FEET, FINISHES, FOOTWEAR, GLASSES, HAIRS,
+  HATS, LEGS, MASKS, NECKS, OUTFITS, SHOP, SKINS, TINTS_HAIR, TOPS, TOPS_IN,
+  TOPS_OUT, levelOf, ownedAvatar, owns, packLook,
+  type Avatar, type Look, type ShopItem, type ShopKind,
+} from '../shared/avatar';
 import { ui } from '../client/uiSound';
+import { prioritizeWardrobeKind, useWardrobeShots } from '../client/icons';
 import { stageClose, stageSpin } from './Backdrop';
 import { Doll, dollSpin } from './Doll';
 
@@ -12,100 +18,237 @@ export interface Locker {
   coins: number;
   /** survivor tokens */
   tok?: number;
+  /** VIP top-up gems */
+  gems?: number;
   exp: number;
   /** saves features and things already owned */
   wear(a: Avatar): void;
   /** resolves to an error text, or '' */
   buy(id: string): Promise<string>;
 }
-type Tab = 'body' | ShopKind;
-const TABS: Array<[Tab, string]> = [['body', 'รูปร่าง'], ['outfit', 'ชุด'], ['hat', 'หมวกใส่เล่น'], ['gun', 'สีปืน']];
+
+type MainTab = 'body' | 'clothes' | 'head' | 'gun' | 'aura';
+type Filter = 'all' | 'owned' | 'coin' | 'vip';
+
+const MAIN_TABS: Array<[MainTab, string, typeof User]> = [
+  ['body', 'รูปร่าง', User],
+  ['clothes', 'เสื้อผ้า', Shirt],
+  ['head', 'เครื่องประดับ', Glasses],
+  ['gun', 'สีปืน', Crosshair],
+  ['aura', 'ออร่าปืน', Sparkles],
+];
+
+const CLOTHES_SUBS: Array<[ShopKind, string]> = [
+  ['outfit', 'ชุดเซ็ต'],
+  ['topIn', 'เสื้อใน'],
+  ['topOut', 'เสื้อนอก'],
+  ['legs', 'กางเกง'],
+  ['feet', 'รองเท้า'],
+  ['belt', 'เข็มขัด'],
+];
+
+const HEAD_SUBS: Array<[ShopKind, string]> = [
+  ['hat', 'หมวก'],
+  ['glasses', 'แว่น'],
+  ['mask', 'ที่ปิดปาก'],
+  ['neck', 'สร้อย'],
+];
+
+const LEG_TYPES: Array<[string, string]> = [['all', 'ทั้งหมด'], ['short', 'ขาสั้น'], ['long', 'ขายาว']];
+const FOOT_TYPES: Array<[string, string]> = [['all', 'ทั้งหมด'], ['sandal', 'รองเท้าแตะ'], ['sneaker', 'ผ้าใบ'], ['boot', 'บูท']];
+const FILTERS: Array<[Filter, string]> = [['all', 'ทั้งหมด'], ['owned', 'ที่มีแล้ว'], ['coin', 'เหรียญ'], ['vip', 'เติมเงิน VIP']];
+
 const money = (n: number) => n.toLocaleString('en-US');
 
-/** Swatch that says what a thing looks like without a picture file. */
-export function Swatch({ it }: { it: ShopItem }) {
-  if (it.kind === 'gun') {
-    const f = FINISHES[it.i];
+/** Subtle rarity / economy tier for clean, unified shop cards. */
+function itemTier(it: ShopItem): { label: string; color: string } {
+  if (it.gift) return { label: 'เทศกาล', color: '#f06458' };
+  if (it.gem) {
+    if (it.gem >= 300) return { label: 'เทพเจ้า VIP', color: '#ffcf48' };
+    return { label: 'เติมเงิน VIP', color: '#4ee6ff' };
+  }
+  if (it.tok) return { label: 'ผู้รอด', color: '#9bd25a' };
+  if (it.price >= 15000) return { label: 'ราคาสูง', color: '#ff922b' };
+  if (it.level >= 13 || it.price >= 5500) return { label: 'ตำนาน', color: '#f0b93d' };
+  if (it.level >= 6 || it.price >= 2400) return { label: 'มหากาพย์', color: '#38d39f' };
+  if (it.level >= 3 || it.price >= 1000) return { label: 'หายาก', color: '#58b4e6' };
+  if (it.price > 0) return { label: 'ทั่วไป', color: '#8ab0cb' };
+  return { label: 'มาตรฐาน', color: '#9aa5b1' };
+}
+
+/** Accent colour pair behind each 3D studio thumbnail. */
+function itemPalette(it: ShopItem): [string, string] {
+  switch (it.kind) {
+    case 'gun': return [FINISHES[it.i].c, FINISHES[it.i].c2];
+    case 'aura': return [AURAS[it.i].c, AURAS[it.i].c2];
+    case 'hat': { const h = HATS[it.i]; return [h.c === '#000000' ? '#36414b' : h.c, h.c2 ?? '#d8dee4']; }
+    case 'topIn': { const c = TOPS_IN[it.i].cloth; return [c.c, c.c2 ?? '#cbd5e1']; }
+    case 'topOut': { const c = TOPS_OUT[it.i].cloth; return [c.c === '#000000' ? '#334155' : c.c, c.c2 ?? '#cbd5e1']; }
+    case 'legs': { const c = BOTTOMS[it.i].cloth; return [c.c, c.c2 ?? '#cbd5e1']; }
+    case 'feet': { const c = FOOTWEAR[it.i].cloth; return [c.c, c.c2 ?? '#e2e8f0']; }
+    case 'belt': { const b = BELTS[it.i]; return [b.c === '#000000' ? '#36414b' : b.c, b.c2 ?? '#d4af37']; }
+    case 'glasses': { const g = GLASSES[it.i]; return [g.c === '#000000' ? '#36414b' : g.c, g.c2 ?? '#38bdf8']; }
+    case 'mask': { const m = MASKS[it.i]; return [m.c === '#000000' ? '#36414b' : m.c, m.c2 ?? '#94a3b8']; }
+    case 'neck': { const n = NECKS[it.i]; return [n.c === '#000000' ? '#36414b' : n.c, n.c2 ?? '#facc15']; }
+    default: { const o = OUTFITS[it.i]; return [o.top.c, o.top.c2 ?? o.legs.c]; }
+  }
+}
+
+/** Real 3D studio photograph when ready, with crisp fallback SVG while the studio queues. */
+export function Swatch({ it, shot }: { it: ShopItem; shot?: string }) {
+  const auto = useWardrobeShots();
+  const pic = shot ?? auto[it.id];
+  if (pic) {
+    return (
+      <img
+        className={`arm-img arm-img-${it.kind}`}
+        src={pic}
+        alt=""
+        draggable={false}
+      />
+    );
+  }
+  const [c1, c2] = itemPalette(it);
+  if (it.kind === 'gun' || it.kind === 'aura') {
     const body = 'M4 17h34l3-4h15v5h4v4H46l-3 3h-7l-3 10h-7l2-10H16L8 31H3z';
-    if (f.id === 'candy') return <svg viewBox="0 0 64 40" aria-hidden><clipPath id="sw-candy"><path d={body} /></clipPath><path d={body} fill={f.c} /><g clipPath="url(#sw-candy)" stroke={f.c2} strokeWidth="3.400"><path d="M-4 40L16 4M6 40L26 4M16 40L36 4M26 40L46 4M36 40L56 4M46 40L66 4" /></g><path d={body} fill="none" stroke="#fff8ea" strokeWidth="1.600" strokeLinejoin="round" /></svg>;
-    return <svg viewBox="0 0 64 40" aria-hidden><path d="M4 17h34l3-4h15v5h4v4H46l-3 3h-7l-3 10h-7l2-10H16L8 31H3z" fill={f.c} stroke={f.c2} strokeWidth="1.6" strokeLinejoin="round" /></svg>;
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
+        <path d={body} fill={c1} stroke={c2} strokeWidth={it.kind === 'aura' ? '2.4' : '1.4'} strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (it.kind === 'glasses') {
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
+        <rect x="8" y="13" width="20" height="14" rx="5" fill={c2} stroke={c1} strokeWidth="2.4" />
+        <rect x="36" y="13" width="20" height="14" rx="5" fill={c2} stroke={c1} strokeWidth="2.4" />
+        <path d="M28 19h8" stroke={c1} strokeWidth="2.4" />
+      </svg>
+    );
+  }
+  if (it.kind === 'mask') {
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
+        <path d="M14 14h36l-4 17c-8 4-20 4-28 0z" fill={c1} stroke={c2} strokeWidth="1.8" />
+        <path d="M14 16c-5 0-8 4-8 8s3 6 9 6M50 16c5 0 8 4 8 8s-3 6-9 6" fill="none" stroke={c2} strokeWidth="1.5" />
+      </svg>
+    );
+  }
+  if (it.kind === 'neck') {
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
+        <path d="M16 6c0 16 10 22 16 22s16-6 16-22" fill="none" stroke={c1} strokeWidth="2.8" />
+        <circle cx="32" cy="30" r="5" fill={c2} stroke={c1} strokeWidth="1.4" />
+      </svg>
+    );
+  }
+  if (it.kind === 'belt') {
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
+        <rect x="4" y="15" width="56" height="10" rx="2" fill={c1} />
+        <rect x="24" y="12" width="16" height="16" rx="2" fill="none" stroke={c2} strokeWidth="3" />
+      </svg>
+    );
+  }
+  if (it.kind === 'feet') {
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden>
+        <path d="M10 26c6 0 10-8 14-12h12c2 7 8 10 18 11v6H10z" fill={c1} stroke={c2} strokeWidth="1.6" />
+        <rect x="10" y="29" width="44" height="4" rx="1.5" fill={c2} />
+      </svg>
+    );
+  }
+  if (it.kind === 'legs') {
+    const isShort = BOTTOMS[it.i].cloth.k === 2;
+    return (
+      <svg className="arm-svg" viewBox="0 0 64 64" aria-hidden>
+        <path d={isShort ? 'M16 12h32l3 24H35l-3-10-3 10H13z' : 'M16 10h32l3 46H37l-5-24-5 24H13z'} fill={c1} stroke={c2} strokeWidth="1.4" />
+      </svg>
+    );
   }
   if (it.kind === 'hat') {
     const h = HATS[it.i];
-    if (h.k > 5) return (
-      <svg viewBox="0 0 64 40" aria-hidden>
-        <path d="M14 24C16 10 26 2 38 3c10 1 15 8 16 17-6-6-9-7-13-6 3 3 5 6 5 10z" fill="#d3242d" /><path d="M41 14c-2 1-4 3-5 6M30 6c-3 2-6 6-7 10" stroke="#8d1219" strokeWidth="1.400" fill="none" strokeLinecap="round" />
-        <rect x="10" y="22" width="40" height="8" rx="4" fill="#f6f1e6" /><circle cx="54.500" cy="22.500" r="4.600" fill="#f6f1e6" />
-        <path d="M15 23c-3-1-5-4-5-6 3 0 5 1 6 4 0-3 2-6 5-6 0 4-2 7-6 8z" fill="#1f6b3a" /><circle cx="15.500" cy="24.500" r="2" fill="#c9202a" />
-        {h.k === 7 && <path d="M16 31c4 2 8 0 14 0s10 2 14 0c0 5-6 9-14 9s-14-4-14-9z" fill="#ebe6da" />}
-      </svg>
-    );
     return (
-      <svg viewBox="0 0 64 40" aria-hidden fill={h.c} stroke="rgb(248 239 217 / 0.5)" strokeWidth="1.2">
+      <svg className="arm-svg" viewBox="0 0 64 40" aria-hidden fill={c1} stroke="rgb(248 239 217 / 0.5)" strokeWidth="1.2">
         {h.k === 0 && <path d="M20 8l24 24M44 8L20 32" stroke="rgb(248 239 217 / 0.5)" strokeWidth="3" />}
         {h.k === 1 && <path d="M14 26c0-12 8-18 18-18s16 7 16 17l12 4c0 3-14 3-22 1z" />}
-        {h.k === 2 && <path d="M32 7c6 5 16 13 26 19-14 7-38 7-52 0C16 20 26 12 32 7zM32 7v24M32 7L18 30M32 7l14 23" />}
+        {h.k === 2 && <path d="M32 7c6 5 16 13 26 19-14 7-38 7-52 0C16 20 26 12 32 7z" />}
         {h.k === 5 && <path d="M4 29c5-4 10-5 13-6 0-10 6-15 15-15s15 5 15 15c3 1 8 2 13 6-9 5-47 5-56 0z" />}
-        {h.k === 3 && <path strokeDasharray="3 2" d="M14 24C14 12 22 8 32 8s18 4 18 16c-10-5-26-5-36 0zm36 0l10 8-7-1-1 6z" />}
-        {h.k === 4 && <path d="M14 30C12 14 22 6 32 6s20 8 18 24z" />}
+        {h.k === 3 && <path d="M14 24C14 12 22 8 32 8s18 4 18 16c-10-5-26-5-36 0z" />}
+        {h.k >= 4 && h.k !== 5 && <path d="M14 30C12 14 22 6 32 6s20 8 18 24z" />}
       </svg>
     );
   }
-  const o = OUTFITS[it.i];
-  const s = 'rgb(248 239 217 / 0.35)';
-  if (o.santa) return (
-    <svg viewBox="0 0 64 64" aria-hidden>
-      <path d="M18 7L5 23l6 5 9-10zM46 7l13 16-6 5-9-10z" fill="#d3242d" /><path d="M3 24l7.500 6 3-3.800L6 20zM61 24l-7.500 6-3-3.800L58 20z" fill="#f6f1e6" />
-      <path d="M20 38h24l1 16h-9l-4-12-4 12h-9z" fill="#bd1e27" /><path d="M18 52h11v4H18zM35 52h11v4H35z" fill="#f6f1e6" /><path d="M18 56h10v6h-13zM36 56h10l3 6H36z" fill="#1b1a1b" />
-      <path d="M19 6h26l1 19 4 17H14l4-17z" fill="#d3242d" /><path d="M30 8h4v32h-4zM13 39.500h38v5H13zM22 4.500h20v5.500H22z" fill="#f6f1e6" /><path d="M17.500 25h29v5h-29z" fill="#1b1a1b" /><path d="M28 24h8v7h-8zm2 2v3h4v-3z" fill="#e0ab3e" fillRule="evenodd" />
-    </svg>
-  );
-  const sleeve = o.top.k === 4 ? null : o.top.k === 1 ? 'M18 7l-8 7 4 5 5-4zM46 7l8 7-4 5-5-4z' : 'M18 7L6 22l5 4 9-10zM46 7l12 15-5 4-9-10z';
   return (
-    <svg viewBox="0 0 64 64" aria-hidden strokeWidth="1" stroke={s}>
-      {sleeve && <path d={sleeve} fill={o.top.c} />}
-      <path d="M19 6h8c1 4 9 4 10 0h8l1 26H18z" fill={o.top.c} />
-      {o.top.c2 && <path d="M22 14l7 4-4 6zM36 11l6 7-7 3zM27 25l8-1-3 6z" fill={o.top.c2} stroke="none" />}
-      <path d={o.legs.k === 2 ? 'M18 33h28l1 13H34l-2-7-2 7H17z' : 'M18 33h28l1 23h-9l-6-17-6 17h-9z'} fill={o.legs.c} />
-      <path d="M16 57h10v5H13zM38 57h10l3 5H38z" fill={o.feet.c} />
+    <svg className="arm-svg" viewBox="0 0 64 64" aria-hidden>
+      <path d="M18 8L7 22l5 5 7-8v34h26V19l7 8 5-5L46 8H37c-1 4-9 4-10 0z" fill={c1} stroke={c2} strokeWidth="1.4" />
     </svg>
   );
 }
 
-/** Character and shop in one: whatever is picked is worn by the figure at once, and only then paid for. */
-export function Wardrobe({ me, live }: { me: Locker; live: (look: number) => void }) {
+/** Character and modular shop in one: everything tried on is worn live in 3D right away, then purchased cleanly. */
+export function Wardrobe({ me, live }: { me: Locker; live: (look: Look) => void }) {
   useLang();
-  const [tab, setTab] = useState<Tab>('body');
+  const [mainTab, setMainTab] = useState<MainTab>('body');
+  const [clothesKind, setClothesKind] = useState<ShopKind>('outfit');
+  const [headKind, setHeadKind] = useState<ShopKind>('hat');
+  const [subType, setSubType] = useState<string>('all');
+  const [filter, setFilter] = useState<Filter>('all');
   const [v, setV] = useState<Avatar>(me.avatar);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const timer = useRef(0);
   const level = levelOf(me.exp).level;
+  const shots = useWardrobeShots();
+
+  const activeKind: ShopKind | null =
+    mainTab === 'body' ? null
+      : mainTab === 'clothes' ? clothesKind
+        : mainTab === 'head' ? headKind
+          : mainTab;
+
   useEffect(() => {
-    stageClose(tab === 'body' || tab === 'hat');
+    stageClose(mainTab === 'body' || mainTab === 'head');
     return () => stageClose(false);
-  }, [tab]);
+  }, [mainTab]);
+
+  useEffect(() => {
+    if (activeKind) prioritizeWardrobeKind(activeKind);
+  }, [activeKind]);
+
   useEffect(() => live(packLook(v)), [v]); // eslint-disable-line react-hooks/exhaustive-deps
-  // leaving the page puts back whatever was only tried on
+
+  // Leaving Wardrobe puts back whatever was only tried on
   const last = useRef(me);
   last.current = me;
   useEffect(() => () => {
     clearTimeout(timer.current);
     live(packLook(last.current.avatar));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const put = (a: Avatar) => {
     ui.step();
     setNote('');
     setV(a);
-    // several quick changes are one save
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => last.current.wear(ownedAvatar(a, last.current.bag)), 350);
   };
-  const pick = (it: ShopItem) => put({ ...v, [it.kind]: it.i });
-  const cur = tab === 'body' ? null : SHOP.find((s) => s.kind === tab && s.i === v[tab]);
+
+  const pick = (it: ShopItem) => {
+    // Picking a full base outfit set resets individual clothes overrides so the set shows cleanly
+    if (it.kind === 'outfit') {
+      put({ ...v, outfit: it.i, topIn: 0, topOut: 0, legs: 0, feet: 0 });
+    } else {
+      put({ ...v, [it.kind]: it.i });
+    }
+  };
+
+  const cur = activeKind ? SHOP.find((s) => s.kind === activeKind && s.i === v[activeKind]) ?? null : null;
   const have = !cur || owns(me.bag, cur.kind, cur.i);
-  const purse = cur?.tok ? (me.tok ?? 0) : me.coins;
-  const short = cur ? (cur.tok ?? cur.price) - purse : 0;
+  const purse = cur?.gem ? (me.gems ?? 0) : cur?.tok ? (me.tok ?? 0) : me.coins;
+  const cost = cur ? (cur.gem ?? cur.tok ?? cur.price) : 0;
+  const short = cur ? cost - purse : 0;
+
   const buy = async () => {
     if (!cur || busy) return;
     clearTimeout(timer.current);
@@ -115,15 +258,117 @@ export function Wardrobe({ me, live }: { me: Locker; live: (look: number) => voi
     setNote(e);
     if (!e) ui.deploy();
   };
+
+  const kindItems = activeKind
+    ? SHOP.filter((s) => s.kind === activeKind).sort((a, b) => Number(!!b.gift) - Number(!!a.gift))
+    : [];
+
+  const subFiltered = (activeKind === 'legs' || activeKind === 'feet') && subType !== 'all'
+    ? kindItems.filter((it) => it.i === 0 || it.sub === subType)
+    : kindItems;
+
+  const counts = {
+    all: subFiltered.length,
+    owned: subFiltered.filter((it) => owns(me.bag, it.kind, it.i)).length,
+    coin: subFiltered.filter((it) => !it.gem && (it.price > 0 || !!it.tok)).length,
+    vip: subFiltered.filter((it) => !!it.gem).length,
+  };
+
+  const shown = subFiltered.filter((it) => {
+    const own = owns(me.bag, it.kind, it.i);
+    if (filter === 'owned') return own;
+    if (filter === 'coin') return !it.gem && (it.price > 0 || !!it.tok);
+    if (filter === 'vip') return !!it.gem;
+    return true;
+  });
+
   const dots = (list: readonly string[], k: 'skin' | 'tint', name: string) => (
-    <div className="wd-dots" role="group" aria-label={name}>{list.map((c, i) => <button key={c} type="button" aria-label={`${name} ${i + 1}`} aria-pressed={v[k] === i} style={{ background: c }} onClick={() => put({ ...v, [k]: i })} />)}</div>
+    <div className="wd-dots" role="group" aria-label={name}>
+      {list.map((c, i) => (
+        <button key={c} type="button" aria-label={`${name} ${i + 1}`} aria-pressed={v[k] === i} style={{ background: c }} onClick={() => put({ ...v, [k]: i })} />
+      ))}
+    </div>
   );
+
+  const subTabs = mainTab === 'clothes' ? CLOTHES_SUBS : mainTab === 'head' ? HEAD_SUBS : null;
+  const typeChips = activeKind === 'legs' ? LEG_TYPES : activeKind === 'feet' ? FOOT_TYPES : null;
+
   return (
     <div className="wr">
-      <section>
-        <nav className="wr-t" role="tablist">{TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => (ui.select(), setNote(''), setTab(k))}>{l}</button>)}</nav>
+      <section className="wr-panel">
+        <nav className="wr-t wr-t-5" role="tablist">
+          {MAIN_TABS.map(([k, l, Icon]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={mainTab === k}
+              className={k === 'aura' ? 'wr-t-aura' : ''}
+              onClick={() => (ui.select(), setNote(''), setFilter('all'), setSubType('all'), setMainTab(k))}
+            >
+              <Icon size={13} strokeWidth={2} aria-hidden />
+              <span>{l}</span>
+            </button>
+          ))}
+        </nav>
+
+        {subTabs && (
+          <div className="wr-sub" role="tablist" aria-label="หมวดย่อย">
+            {subTabs.map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={activeKind === k}
+                onClick={() => {
+                  ui.step();
+                  setNote('');
+                  setFilter('all');
+                  setSubType('all');
+                  if (mainTab === 'clothes') setClothesKind(k);
+                  else setHeadKind(k);
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeKind && (
+          <div className="wr-bar-filters">
+            {typeChips && (
+              <div className="wr-f wr-f-type" role="group" aria-label="แยกประเภท">
+                {typeChips.map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={subType === k} onClick={() => (ui.step(), setSubType(k))}>
+                    <span>{l}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="wr-f" role="group" aria-label="กรองรายการ">
+              {FILTERS.map(([k, l]) => (
+                (k !== 'vip' || counts.vip > 0) && (
+                  <button key={k} type="button" className={k === 'vip' ? 'vip-pill' : ''} aria-pressed={filter === k} onClick={() => (ui.step(), setFilter(k))}>
+                    {k === 'vip' && <Gem size={11} />}
+                    <span>{l}</span>
+                    <em>{counts[k]}</em>
+                  </button>
+                )
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeKind === 'aura' && (
+          <div className="wr-aura-note">
+            <Sparkles size={14} />
+            <span>ออร่าปืนเป็นเอฟเฟค 3D ระดับพรีเมียม แยกสายฟาร์มราคาสูง (เหรียญ) และสายเติมเงิน VIP (เพชร VIP) แสดงผลทั้งมุมมอง 1 และ 3</span>
+          </div>
+        )}
+
         <div className="wr-l">
-          {tab === 'body' ? (
+          {mainTab === 'body' ? (
             <div className="wd-b">
               <h3>ชายหรือหญิง</h3>
               <div className="sw" role="group" aria-label="ชายหรือหญิง">
@@ -139,49 +384,122 @@ export function Wardrobe({ me, live }: { me: Locker; live: (look: number) => voi
               <h3>สีผม</h3>
               {dots(TINTS_HAIR, 'tint', 'สีผม')}
             </div>
+          ) : shown.length === 0 ? (
+            <div className="arm-empty">ยังไม่มีรายการในหมวดนี้</div>
           ) : (
-            <div className="wr-g">
-              {SHOP.filter((s) => s.kind === tab).sort((a, b) => Number(!!b.gift) - Number(!!a.gift)).map((it) => {
+            <div className={`wr-g arm-grid arm-grid-${activeKind}`}>
+              {shown.map((it) => {
                 const own = owns(me.bag, it.kind, it.i);
                 const lock = !own && level < it.level;
                 const worn = me.avatar[it.kind] === it.i;
+                const tier = itemTier(it);
+                const [cA, cB] = itemPalette(it);
                 return (
-                  <button key={it.id} type="button" data-nav className={lock ? 'lock' : it.tok ? 'tok' : it.gift ? 'gift' : ''} aria-pressed={v[it.kind] === it.i} onClick={() => pick(it)}>
-                    <Swatch it={it} />
-                    <b>{it.name}</b>
-                    <small>{worn ? <><Check size={14} />ใส่อยู่</> : it.gift ? <><Gift size={14} />ของขวัญ</> : own ? 'มีแล้ว' : lock ? <><Lock size={13} />เลเวล {it.level}</> : it.tok ? <><Biohazard size={14} />{money(it.tok)}</> : <><Coins size={14} />{money(it.price)}</>}</small>
+                  <button
+                    key={it.id}
+                    type="button"
+                    data-nav
+                    className={`arm-card arm-card-${it.kind}${lock ? ' lock' : ''}${it.tok ? ' tok' : ''}${it.gem ? ' vip' : ''}${it.price >= 15000 ? ' high' : ''}${it.gift ? ' gift' : ''}${worn ? ' worn' : ''}`}
+                    style={{ '--arm-a': cA, '--arm-b': cB, '--arm-tier': tier.color } as CSSProperties}
+                    aria-pressed={v[it.kind] === it.i}
+                    onClick={() => pick(it)}
+                  >
+                    <span className="arm-stage">
+                      <span className="arm-tier"><i />{tier.label}</span>
+                      {worn && <span className="arm-eq"><Check size={12} />ใส่อยู่</span>}
+                      {lock && <span className="arm-lk"><Lock size={11} /></span>}
+                      <Swatch it={it} shot={shots[it.id]} />
+                    </span>
+                    <span className="arm-meta">
+                      <b>{it.name}</b>
+                      <small>
+                        {worn ? 'สวมใส่อยู่'
+                          : it.gift ? <><Gift size={12} />ของขวัญ</>
+                            : own ? 'มีแล้ว'
+                              : lock ? <>เลเวล {it.level}</>
+                                : it.gem ? <><Gem size={12} />{money(it.gem)} VIP</>
+                                  : it.tok ? <><Biohazard size={12} />{money(it.tok)}</>
+                                    : <><Coins size={12} />{money(it.price)}</>}
+                      </small>
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
         </div>
-        {cur && (
-          <div className="wr-b">
-            <span><b>{cur.name}</b><small>{cur.tok && !have ? 'ของพิเศษ แลกด้วยเหรียญผู้รอดจากเมืองมรณะเท่านั้น' : cur.kind === 'outfit' ? describe(cur.i) : cur.kind === 'gun' ? 'ใช้กับปืนทุกกระบอกที่ถือ' : 'เห็นตอนไม่ได้ใส่หมวกเกราะ'}</small></span>
-            {!have && !cur.gift && <button type="button" className="go" data-nav disabled={busy || short > 0 || level < cur.level} onClick={() => void buy()}><b>{level < cur.level ? `เลเวล ${cur.level}` : short > 0 ? `ขาดอีก ${money(short)}` : busy ? 'กำลังซื้อ' : 'ซื้อ'}</b><em>{cur.tok ? `${money(cur.tok)} เหรียญผู้รอด` : `${money(cur.price)} เหรียญ`}</em></button>}
-          </div>
-        )}
-        <p className="mn-note bad" role="alert">{note}</p>
+
+        {cur && (() => {
+          const tier = itemTier(cur);
+          const [cA, cB] = itemPalette(cur);
+          return (
+            <div className={`wr-b arm-bar${cur.gem ? ' vip' : ''}`} style={{ '--arm-a': cA, '--arm-b': cB, '--arm-tier': tier.color } as CSSProperties}>
+              <div className={`arm-bar-pv arm-bar-pv-${cur.kind}`}>
+                <Swatch it={cur} shot={shots[cur.id]} />
+              </div>
+              <span className="arm-bar-info">
+                <b className="arm-bar-title">
+                  <span>{cur.name}</span>
+                  <em className="arm-bar-tier">{tier.label}</em>
+                </b>
+                <small>{describeItem(cur, have)}</small>
+              </span>
+              {have ? (
+                <span className="arm-bar-state">{me.avatar[cur.kind] === cur.i ? <><Check size={14} />กำลังใส่อยู่</> : 'เป็นเจ้าของแล้ว'}</span>
+              ) : cur.gift ? (
+                <span className="arm-bar-state gift"><Gift size={14} />ของขวัญ</span>
+              ) : (
+                <button
+                  type="button"
+                  className={`go arm-buy${cur.gem ? ' vip' : ''}`}
+                  data-nav
+                  disabled={busy || short > 0 || level < cur.level}
+                  onClick={() => void buy()}
+                >
+                  <b>{level < cur.level ? `เลเวล ${cur.level}` : short > 0 ? (cur.gem ? 'เติมเพชร VIP' : `ขาดอีก ${money(short)}`) : busy ? 'กำลังซื้อ' : 'ซื้อ'}</b>
+                  <em>{cur.gem ? `${money(cur.gem)} เพชร VIP` : cur.tok ? `${money(cur.tok)} เหรียญผู้รอด` : `${money(cur.price)} เหรียญ`}</em>
+                </button>
+              )}
+            </div>
+          );
+        })()}
+        {note && <p className="mn-note bad" role="alert">{note}</p>}
       </section>
       <div className="wr-v" onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={(e) => {
         if (!e.buttons) return;
         stageSpin(e.movementX * 0.012);
         dollSpin(e.movementX * 0.012);
       }}>
-        <Doll look={packLook(v)} close={tab === 'body' || tab === 'hat'} />
+        <Doll look={packLook(v)} close={mainTab === 'body' || mainTab === 'head'} />
         <p>ลากเพื่อหมุนดู</p>
       </div>
     </div>
   );
 }
+
 /** Changing between man and woman takes a haircut along, unless the player already chose one that suits both. */
 const swap = (v: Avatar, sex: 0 | 1): Avatar => ({ ...v, sex, hair: sex && v.hair < 3 ? 4 : !sex && v.hair > 2 && v.hair < 7 ? 1 : v.hair });
-const TOP_TH: Record<(typeof TOPS)[number], string> = { combat: 'เสื้อเชิ้ตแขนยาว', tee: 'เสื้อยืด', hoodie: 'เสื้อฮู้ด', jacket: 'แจ็กเก็ต', tank: 'เสื้อกล้าม' };
-const LEG_TH: Record<(typeof LEGS)[number], string> = { cargo: 'กางเกงทำงาน', jeans: 'กางเกงยีนส์', shorts: 'กางเกงขาสั้น' };
-const FEET_TH: Record<(typeof FEET)[number], string> = { boots: 'บูต', sneakers: 'ผ้าใบ' };
-function describe(i: number) {
-  const o = OUTFITS[i];
-  if (o.santa) return 'เสื้อโค้ตขอบขนฟู เข็มขัดหัวทอง ถุงมือเขียว บูต';
-  return `${TOP_TH[TOPS[o.top.k]]} ${LEG_TH[LEGS[o.legs.k]]} ${FEET_TH[FEET[o.feet.k]]}`;
+const TOP_TH: Record<(typeof TOPS)[number], string> = { combat: 'เสื้อเชิ้ตแขนยาว', tee: 'เสื้อยืด', hoodie: 'เสื้อฮู้ด', jacket: 'แจ็กเก็ต', tank: 'เสื้อกล้าม', open: 'เสื้อนอกเปิดอก' };
+const LEG_TH: Record<(typeof LEGS)[number], string> = { cargo: 'กางเกงคาร์โก้', jeans: 'กางเกงยีนส์', shorts: 'กางเกงขาสั้น' };
+const FEET_TH: Record<(typeof FEET)[number], string> = { boots: 'รองเท้าบูท', sneakers: 'ผ้าใบ', sandals: 'รองเท้าแตะหนีบ', slides: 'รองเท้าแตะสวม' };
+
+function describeItem(it: ShopItem, have: boolean): string {
+  if (it.kind === 'aura') return AURAS[it.i].note;
+  if (it.gem && !have) return 'ไอเทมพรีเมียมสำหรับเติมเงิน VIP (เพชร VIP)';
+  if (it.tok && !have) return 'แลกด้วยเหรียญผู้รอดจากเมืองมรณะ';
+  if (it.kind === 'outfit') {
+    const o = OUTFITS[it.i];
+    if (o.santa) return 'เสื้อโค้ตขอบขนฟู เข็มขัดหัวทอง ถุงมือเขียว บูต';
+    return `${TOP_TH[TOPS[o.top.k]]} • ${LEG_TH[LEGS[o.legs.k]]} • ${FEET_TH[FEET[o.feet.k]]}`;
+  }
+  if (it.kind === 'topIn') return it.i === 0 ? 'ใช้เสื้อในตามชุดเซ็ตหลัก' : 'ใส่เดี่ยวหรือซ้อนใต้เสื้อนอกเปิดอกได้';
+  if (it.kind === 'topOut') return it.i === 0 ? 'ไม่สวมเสื้อคลุมด้านนอก' : TOPS_OUT[it.i].cloth.k === 5 ? 'เสื้อนอกแบบเปิดอก เห็นเสื้อในและสร้อยคอชัดเจน' : 'เสื้อคลุมกันลมแบบสวมทับ';
+  if (it.kind === 'legs') return it.i === 0 ? 'ใช้กางเกงตามชุดเซ็ตหลัก' : it.sub === 'short' ? 'กางเกงขาสั้น ระบายอากาศคล่องตัว' : 'กางเกงขายาว ทรงพอดีตัว';
+  if (it.kind === 'feet') return it.i === 0 ? 'ใช้รองเท้าตามชุดเซ็ตหลัก' : FEET_TH[FEET[FOOTWEAR[it.i].cloth.k]];
+  if (it.kind === 'belt') return it.i === 0 ? 'ใช้เข็มขัดมาตรฐานตามชุด' : 'เข็มขัด 3D สวมทับรอบเอว';
+  if (it.kind === 'glasses') return it.i === 0 ? 'ไม่สวมแว่นตา' : 'แว่นตา 3D กระชับรับโครงหน้าทั้งชายและหญิง';
+  if (it.kind === 'mask') return it.i === 0 ? 'ไม่สวมที่ปิดปาก' : 'ที่ปิดปาก 3D เข้ารูปสันจมูกและคาง';
+  if (it.kind === 'neck') return it.i === 0 ? 'ไม่สวมสร้อยคอ' : 'สร้อยคอ 3D พาดลำคอ เด่นชัดเมื่อใส่เสื้อกล้ามหรือเสื้อนอกเปิดอก';
+  if (it.kind === 'gun') return 'ใช้กับปืนทุกกระบอกที่ถือ';
+  return 'แสดงเมื่อไม่ได้สวมหมวกเกราะ';
 }
