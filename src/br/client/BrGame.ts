@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ContactShadows } from './contact';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mixer } from './mixer';
 import { gustAt } from './wind';
@@ -297,6 +298,8 @@ export class BrGame {
     this.cam.add(this.vm.holder);
     this.scene.add(this.cam);
     this.fx = new Fx(Q.tier === 'high' || Q.tier === 'ultra');
+    this.contact = new ContactShadows(Q.ao ? 0.55 : 1);
+    this.scene.add(this.contact.mesh);
     this.scene.add(this.fx.group);
     this.fx.lits.forEach(adopt);
     if (o.game === 'zom') {
@@ -1581,6 +1584,7 @@ export class BrGame {
     if (rainAmt > 0.2 || flash > 0) this.view.flash(flash);
     this.lootView.animate(dt);
     this.lootView.update(this.cam.position, this.loot, dt, this.o.quality.tier === 'low' ? 35 : 70);
+    this.contacts();
     this.hurt *= Math.exp(-2.2 * dt);
     this.audio.update(dt, {
       cam: this.cam.position, yaw: this.yaw, height: this.cam.position.y - Math.max(0, this.world.heightAt(this.cam.position.x, this.cam.position.z)), mode: this.mode, fall: Math.hypot(this.M.vx, this.M.vy, this.M.vz),
@@ -2322,6 +2326,44 @@ export class BrGame {
       m.op.root.visible = m.seenNow;
       if (m.seenNow) m.op.setShadow(d2 < shSq, d2 < 400);
     }
+  }
+  private contact: ContactShadows;
+  private up = { x: 0, y: 1, z: 0 };
+  /** The dark patch under whatever touches the ground, so nobody floats in the shade or indoors. */
+  private contacts() {
+    const c = this.contact;
+    const cam = this.cam.position;
+    const at = (x: number, y: number, z: number, yaw: number, sx: number, sz: number, dark: number, box = 0) => {
+      const up = this.up;
+      if (Math.abs(this.world.heightAt(x, z) - y) < 0.3) this.world.normalAt(x, z, up);
+      else up.x = up.z = 0;
+      c.add(x, y, z, yaw, sx, sz, dark, box, up.x, up.z);
+    };
+    const body = (x: number, y: number, z: number, yaw: number, stance: number, mode: number, d: number) => {
+      const near = clamp((64 - d) / 20, 0, 1);
+      if (!near || y < -0.2) return;
+      if (mode === MODE.dead || stance === 2) at(x, y, z, yaw, 0.5, 1.15, 0.72 * near);
+      else {
+        at(x, y, z, yaw, stance === 1 ? 0.62 : 0.52, stance === 1 ? 0.7 : 0.56, 0.6 * near);
+        at(x, y + 0.004, z, yaw, 0.27, 0.25, 0.5 * near); // tighter and darker between the boots
+      }
+    };
+    c.begin();
+    const M = this.M;
+    if (this.selfOp.root.visible && !this.inCar() && (M.grounded || this.mode === MODE.dead) && (this.mode === MODE.ground || this.mode === MODE.dead)) body(M.x, M.y + this.stepY, M.z, this.yaw, M.stance, this.mode, 0);
+    for (const m of this.remotes.values()) {
+      const r = m.cur;
+      if (!r || !m.op?.root.visible || r.veh >= 0 || !(r.grounded || r.mode === MODE.dead) || (r.mode !== MODE.ground && r.mode !== MODE.dead)) continue;
+      body(r.x, r.y, r.z, r.yaw, r.stance, r.mode, Math.hypot(r.x - cam.x, r.z - cam.z));
+    }
+    for (const v of this.cars.cars) {
+      const s = VEHICLES[v.type];
+      const d = Math.hypot(v.x - cam.x, v.z - cam.z);
+      if (s.boat || d > 90) continue;
+      at(v.x, v.y, v.z, v.yaw, s.W * 1.22, s.L * 1.1, (s.open ? 0.62 : 0.86) * clamp((90 - d) / 25, 0, 1), s.open ? 0.3 : 1);
+    }
+    this.lootView.lying(cam, this.o.quality.tier === 'low' ? 10 : 20, c);
+    c.end();
   }
   private opState(r: NetRow, vx: number, vz: number, climb = -1): OperatorState {
     return { climb, cocked: r.cocked, tired: r.puff ? 1 : 0, limp: r.limp, x: r.x, y: r.y, z: r.z, yaw: r.yaw, pitch: r.pitch, vx, vz, stance: r.stance, mode: r.mode, ads: r.ads, reloading: r.reloading, using: r.using, swim: r.swim, grounded: r.grounded, gun: r.knock ? null : r.gun, mel: r.knock ? null : r.mel, att: r.att, vest: r.vest, helmet: r.helmet, bag: r.bag, lean: r.lean, plant: r.veh < 0, ride: this.rideOf(r.veh, r.seat), sit: this.sitOf(r.veh, r.seat), tiller: this.tillerOf(r.veh, r.seat) };
@@ -3197,6 +3239,7 @@ export class BrGame {
     this.selfOp.dispose();
     this.vm.dispose();
     this.fx.dispose();
+    this.contact.dispose();
     this.lootView.dispose();
     this.storm.dispose();
     this.town?.dispose();

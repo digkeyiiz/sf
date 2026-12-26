@@ -184,7 +184,7 @@ ${cheap ? 'o.c = a;' : 'vec3 b = textureGrad(uTC, vec3(r, l), vec2(dx.y,-dx.x) *
         } else {
           float sc = i == 3 ? 0.22 : i == 6 ? 0.30 : i == 2 ? 0.30 : 0.24;
           L = brLayer(fl, vWp.xz, sc, far, dx, dy);
-          if (i == 0) L.c *= macro * 1.02; else if (i == 1) L.c *= mix(vec3(1.0), macro, 0.7); else if (i == 2) L.c *= 0.75 + 0.5 * nl.r;
+          if (i == 0) L.c = mix(vec3(dot(L.c, vec3(0.3, 0.59, 0.11))), L.c, 0.86) * macro * 0.98; else if (i == 1) L.c *= mix(vec3(1.0), macro, 0.7); else if (i == 2) L.c *= 0.75 + 0.5 * nl.r;
           else if (i == 3) { float wet = 1.0 - smoothstep(0.15, 1.1, vWp.y + nz * 0.5); L.c *= mix(1.0, 0.45, wet); }
           else if (i == 6) { float gl6 = dot(L.c, vec3(0.33)); L.c = mix(vec3(gl6), L.c, 0.62) * (0.52 + 0.55 * ns.g) * mix(vec3(1.0), vec3(0.92, 0.97, 1.02), nl.b); }
           if (i < 2) { float rows = 0.5 + 0.5 * sin(vWp.x * 2.6 + sin(vWp.z * 0.05) * 2.0); L.c = mix(L.c, L.c * mix(vec3(1.42, 1.18, 0.62), vec3(0.95, 0.80, 0.50), rows * 0.6), field * 0.9); }
@@ -213,10 +213,10 @@ ${cheap ? '' : `      // rock: beds of different hardness lie on each other, joi
       }
       // seen from afar a meadow is not a carpet: tussocks and bare spots keep their grain
       float meadow = clamp(w[0] + w[1] * 0.75, 0.0, 1.0), gf = smoothstep(14.0, 60.0, vDist);
-      if (meadow > 0.02) { vec2 m1 = mat2(0.80, 0.60, -0.60, 0.80) * vWp.xz, m2 = mat2(0.34, -0.94, 0.94, 0.34) * vWp.xz; float t1 = 0.5 + (brNoiseL(m1 * 0.071, px * 0.071).r - 0.5) * 0.9 + (brNoiseL(m2 * 0.113, px * 0.113).a - 0.5) * 0.9, t2 = brNoiseL(m2 * 0.023, px * 0.023).g; col *= mix(1.0, 0.52 + 0.62 * t1 + 0.36 * t2, meadow * gf * (1.0 - field * 0.5)); }
+      if (meadow > 0.02) { vec2 m1 = mat2(0.80, 0.60, -0.60, 0.80) * vWp.xz, m2 = mat2(0.34, -0.94, 0.94, 0.34) * vWp.xz; float t1 = 0.5 + (brNoiseL(m1 * 0.071, px * 0.071).r - 0.5) * 0.9 + (brNoiseL(m2 * 0.113, px * 0.113).a - 0.5) * 0.9, t2 = brNoiseL(m2 * 0.023, px * 0.023).g; col *= mix(1.0, 0.52 + 0.62 * t1 + 0.36 * t2, meadow * gf * (1.0 - field * 0.5)); }`}
       // between the blades little light reaches the soil
       float gd = (1.0 - smoothstep(0.10, 0.42, mk.r)) * (1.0 - smoothstep(0.35, 0.8, mk.b + (ns.g - 0.5) * 0.6)) * smoothstep(2.4, 4.6, vWp.y + (ns.r - 0.5) * 2.4) * smoothstep(0.78, 0.88, gN.y) * (1.0 - smoothstep(66.0, 84.0, vWp.y)) * mix(0.45, 1.0, smoothstep(0.75, 0.35, nl.g * 0.55 + ns.a * 0.45));
-      col *= 1.0 - (0.44 + 0.12 * field) * gd * (1.0 - smoothstep(26.0, 70.0, vDist));`}
+      col *= 1.0 - (0.40 + 0.14 * field + 0.30 * (ns.g - 0.5)) * gd * (1.0 - smoothstep(26.0, 70.0, vDist));
       vec3 tN = normalize(vec3(gN.x + nrmA.x * dn * gN.y, gN.y + brTilt, gN.z + nrmA.y * dn * gN.y));
       ${cheap ? '' : `if (far < 0.5) {
         float loose = (w[6] * 0.85 + w[1] * 0.6 + w[3] * 0.18 + w[2] * 0.12) * smoothstep(0.25, 0.65, ns.a * 0.6 + nl.b * 0.4), tone;
@@ -343,7 +343,7 @@ export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THR
       precision highp sampler2DArray; uniform sampler2DArray uSC; uniform sampler2DArray uSN; uniform sampler2D uNoise; uniform float uWet;
       varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp; ${TBN}
 ${GOODS_GLSL}
-      const float SCL[8] = float[8](0.32, 0.26, 0.55, 0.42, 0.34, 0.36, 0.38, 0.45);
+      const float SCL[8] = float[8](0.32, 0.26, 0.55, 0.62, 0.40, 0.78, 0.38, 0.45);
       const float RGH[8] = float[8](0.93, 0.90, 0.92, 0.82, 0.80, 0.52, 0.55, 0.50);
       const float MET[8] = float[8](0.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 0.45);
       const float NRM[8] = float[8](0.55, 0.9, 1.0, 0.7, 1.0, 1.0, 0.5, 0.4);
@@ -352,7 +352,8 @@ ${GOODS_GLSL}
       bool goods = vLay > 7.5; int L = goods ? 7 : int(vLay + 0.5); vec2 su = vSuv * SCL[L]; vec3 c = texture(uSC, vec3(su, float(L))).rgb;
       if (L == 3) { float wl = dot(c, vec3(0.33)); c = mix(vec3(wl), c, 0.55); c = mix(vec3(0.128, 0.113, 0.094), c, 0.6) * 5.6; } float mean = L == 2 ? 1.0 : 1.12; c = c * vTint * mean; if (L == 3) { float wg = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(wg) * vec3(1.06, 1.0, 0.9), c, 0.62); c /= 0.86 + 0.9 * wg; }
       vec4 g1 = texture2D(uNoise, vec2(vWp.x + vWp.z, vWp.y) / 11.0), g2 = texture2D(uNoise, vec2(vWp.x + vWp.z, vWp.y * 0.25) / 5.0);
-      c *= 0.88 + 0.22 * g1.r; if (L < 3) c *= mix(1.0, 0.80 + 0.32 * g2.g, 0.7);
+      c *= 0.88 + 0.22 * g1.r; float cloud = L < 2 ? 0.42 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * dot(texture(uSC, vec3(su, float(L)), 6.0).rgb, vec3(0.333)), cloud); // less of the painted clouds, the plaster itself stays
+      if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.35, step(0.5, 1.0 - smoothstep(0.35, 0.75, vAo))));
       stN = texture(uSN, vec3(su, float(L))).rg * 2.0 - 1.0; stS = NRM[L];
       stR = clamp(RGH[L] + (g1.b - 0.5) * 0.22, 0.2, 1.0); stM = MET[L] * (0.6 + 0.4 * g1.g);
       if (goods) { c = brGoods(vSuv, vRaw, vWp); stN *= 0.15; stR = 0.42; stM = 0.0; }
@@ -361,7 +362,7 @@ ${GOODS_GLSL}
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = stR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <metalnessmap_fragment>', 'float metalnessFactor = stM;');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = brPerturb(normal, -vViewPosition, vSuv, stN, stS);');
-    s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `float iAo = 0.21 + 0.79 * pow(vAo, 0.72); reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * iAo + diffuseColor.rgb * vec3(0.225, 0.200, 0.168) * (1.0 - vAo); reflectedLight.indirectSpecular *= vAo * vAo;
+    s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `float iAo = 0.21 + 0.79 * pow(vAo, 0.72); reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * iAo + diffuseColor.rgb * vec3(0.225, 0.200, 0.168) * (1.0 - vAo) * (0.72 + 0.42 * smoothstep(0.02, 0.45, vAo)); reflectedLight.indirectSpecular *= vAo * vAo;
       float seen = smoothstep(0.10, 0.34, vAo); reflectedLight.directDiffuse *= seen; reflectedLight.directSpecular *= seen; // the thin line of sun that slips between wall and slab
       float under = smoothstep(-0.6, -0.95, inverseTransformDirection(normal, viewMatrix).y) * (1.0 - smoothstep(0.5, 0.8, vAo)); vec3 ind = reflectedLight.indirectDiffuse; reflectedLight.indirectDiffuse = mix(ind, diffuseColor.rgb * dot(ind, vec3(0.3, 0.59, 0.11)) / max(0.02, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.34, 1.32, 1.26), under); // a ceiling is lit by the whole room, not by the lawn below the sky`);
   });
@@ -401,11 +402,11 @@ export function vegMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): { mat:
     Object.assign(s.uniforms, U, { uVeg: { value: A.veg } });
     s.vertexShader = rep(s.vertexShader, '#include <common>', '#include <common>\n' + VEG_VERT);
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', VEG_WIND + `
-      float h1 = brHash(ip.xz), h2 = brHash(ip.zx + 7.7); vVt = mix(vec3(0.82, 0.92, 0.74), vec3(1.20, 1.10, 0.82), h1) * (0.82 + 0.36 * h2);`);
+      float h1 = brHash(ip.xz), h2 = brHash(ip.zx + 7.7); vVt = mix(vec3(0.86, 0.90, 0.80), vec3(1.24, 1.06, 0.86), h1) * (0.82 + 0.36 * h2);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
       precision highp sampler2DArray; uniform sampler2DArray uVeg; uniform vec3 uSunDir; uniform vec3 uSunCol; varying vec2 vVuv; flat varying float vVl; varying float vVao; varying vec3 vVt;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', VEG_ALPHA + `
-      bool leaf = vl > 2.5; diffuseColor.rgb = vc.rgb * (leaf ? vVt * 0.92 : vec3(0.85)) * (0.45 + 0.55 * vVao);`);
+      bool leaf = vl > 2.5; if (leaf) vc.rgb = mix(vec3(dot(vc.rgb, vec3(0.3, 0.59, 0.11))), vc.rgb, 0.74); diffuseColor.rgb = vc.rgb * (leaf ? vVt * 0.92 : vec3(0.85)) * (0.45 + 0.55 * vVao);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (leaf) { normal = normalize(vNormal); nonPerturbedNormal = normal; }');
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= vVao; reflectedLight.indirectSpecular *= vVao * 0.35;
       if (leaf) { reflectedLight.directSpecular *= 0.45; vec3 sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz; float bt = pow(max(dot(normalize(-vViewPosition) * -1.0, -sv), 0.0), 3.0);
@@ -461,7 +462,7 @@ export function impostorMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, ro
       float row = iDat.x; vec2 cell = vec2(1.0 / 8.0, 1.0 / ${rows.toFixed(1)}); vec2 q = vec2(position.x + 0.5, position.y) * 0.985 + 0.0075;
       float v = 1.0 - (row + 1.0 - q.y) * cell.y;
       vA = vec2((mod(k0, 8.0) + q.x) * cell.x, v); vB = vec2((mod(k0 + 1.0, 8.0) + q.x) * cell.x, v); vYaw = yaw; vHt = q.y;
-      float h1 = brHash(iPos.xz), h2 = brHash(iPos.zx + 7.7); vVt = mix(vec3(0.82, 0.92, 0.74), vec3(1.20, 1.10, 0.82), h1) * (0.82 + 0.36 * h2);`);
+      float h1 = brHash(iPos.xz), h2 = brHash(iPos.zx + 7.7); vVt = mix(vec3(0.86, 0.90, 0.80), vec3(1.24, 1.06, 0.86), h1) * (0.82 + 0.36 * h2);`);
     s.vertexShader = s.vertexShader.replace('v = 1.0 - (row + 1.0 - q.y) * cell.y', 'v = 1.0 - (row + 1.0 - q.y) * cell.y');
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
       uniform sampler2D uIC; uniform sampler2D uIN; uniform vec3 uSunCol; varying vec2 vA; varying vec2 vB; varying float vMx; varying float vYaw; varying vec3 vVt; varying float vHt; vec3 impN;`);
@@ -471,7 +472,7 @@ export function impostorMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, ro
       if (nb.b * (1.0 + lod * 0.22) < 0.40) discard;
       vec2 e = nb.rg * 2.0 - 1.0; vec3 ln = vec3(e.x, sqrt(max(0.05, 1.0 - dot(e, e))), e.y); float cs = cos(vYaw), sn = sin(vYaw);
       impN = normalize(vec3(ln.x * cs + ln.z * sn, ln.y, -ln.x * sn + ln.z * cs));
-      diffuseColor.rgb = mix(c0, c1, vMx) * vVt * 0.80;`);
+      vec3 ic = mix(c0, c1, vMx); ic = mix(ic, mix(vec3(dot(ic, vec3(0.3, 0.59, 0.11))), ic, 0.74), smoothstep(0.0, 0.06, ic.g - ic.r)); diffuseColor.rgb = ic * vVt * 0.80;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(impN, 0.0)).xyz);');
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'float ia = 0.55 + 0.45 * vHt; reflectedLight.indirectDiffuse *= ia; reflectedLight.indirectSpecular *= 0.15; reflectedLight.directDiffuse *= 0.78; reflectedLight.directSpecular *= 0.3;');
   });
@@ -492,12 +493,13 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', `
       vec4 gm = texture2D(uMask, gUt); float gh = brHash(floor(gw * 37.0)); vec2 g2 = brHash2(floor(gw * 53.0));
       float gy = brHeight(gw); vec4 gn = texture2D(uNoise, gw / 23.0); vec4 gl = texture2D(uNoise, gw / 190.0);
-      float field = smoothstep(0.35, 0.65, gm.a);
+      float field = smoothstep(0.35, 0.65, gm.a); float gt3 = texture2D(uNoise, gw / 3.7).b; // turf: tussocks beside short lawn, a few steps apart
       float dens = 1.0 - smoothstep(0.10, 0.42, gm.r) ; dens *= 1.0 - smoothstep(0.35, 0.8, gm.b + (gn.g - 0.5) * 0.6) * 0.93; dens *= mix(1.0, 0.35, smoothstep(0.45, 0.95, gm.g));
       dens *= smoothstep(2.4, 4.6, gy + (gn.r - 0.5) * 2.4) * smoothstep(0.78, 0.88, gN.y) * (1.0 - smoothstep(66.0, 84.0, gy)); float gk = smoothstep(0.45, 0.95, gm.g); float dens0 = dens / mix(1.0, 0.35, gk) * mix(1.0, 0.8, gk); dens *= mix(0.45, 1.0, smoothstep(0.75, 0.35, gl.g * 0.55 + gn.a * 0.45)); dens = max(dens, field * step(gm.r, 0.1));
       float dist = distance(gw, uCam.xz); float fade = 1.0 - smoothstep(uSize * 0.36, uSize * 0.495, dist); ${ring ? 'fade *= smoothstep(uNearR * 0.62, uNearR * 0.95, dist);' : ''}
       float tall = step(gh, dens * 0.98); float ok = step(gh, max(dens, dens0) * 0.98) * step(0.02, fade) * step(textureLod(uBlock, (gw + 1024.0) / 2048.0, 0.0).r, 0.25);
-      float hgt = mix(0.46, 1.0, tall) * mix(0.20, 0.50, g2.x * g2.x) * (0.60 + 0.9 * gl.r) * mix(1.0, 1.7, field) * smoothstep(0.0, 0.35, fade) ${ring ? '* 1.30' : '* 1.12'};
+      vec4 vq = viewMatrix * vec4(gw.x, gy, gw.y, 1.0); ok *= step(vq.z, 1.0) * step(abs(vq.x) * projectionMatrix[0][0], 1.6 - vq.z); // nothing beside or behind the eye
+      float hgt = mix(0.46, 1.0, tall) * mix(0.20, 0.50, g2.x * g2.x) * (0.60 + 0.9 * gl.r) * mix(0.58, 1.28, smoothstep(0.30, 0.72, gt3)) * mix(1.0, 1.7, field) * smoothstep(0.0, 0.35, fade) ${ring ? '* 1.30' : '* 1.12'};
       float ang = g2.y * 6.2831853 + aBlade.w; float ca = cos(ang), sa = sin(ang);
       float t = position.y; vec2 side = vec2(ca, sa); vec2 fwd = vec2(-sa, ca);
       // looked at from above an upright card is only a line: turn it to the eye and let it lie away
@@ -507,15 +509,15 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
       float gust = gustAt(gw, uTime) * uWind.z; vec2 wdr = vec2(${WIND_DIR[0]}, ${WIND_DIR[1]});
       float gs = 0.10 + gust * 1.05 + sin(uTime * (2.6 + gh) + dot(gw, vec2(0.9, -0.7)) + gh * 6.0) * (0.07 + 0.20 * gust) + sin(uTime * 7.0 + gh * 40.0) * 0.05 * gust;
       vec2 bend = (wdr * gs + vec2(-wdr.y, wdr.x) * sin(uTime * 1.9 + gh * 9.0) * (0.05 + 0.12 * gust)) * t * t * bh * 0.72;
-      float wd = position.x * ${ring ? '0.58 * (0.75 + 0.5 * g2.y)' : '0.34 * (0.7 + 0.6 * g2.y)'} * mix(1.0, 1.25, field);
-      vec3 transformed = vec3(gw.x, gy, gw.y) + vec3(root.x, 0.0, root.y) + vec3(side.x * wd, t * bh * 0.96, side.y * wd) + vec3(fwd.x * lean + bend.x, -t * t * bh * (0.10 + 0.20 * gs * gs), fwd.y * lean + bend.y); transformed.xz += hd * (t * bh * steep * 0.85) - bend * steep * 0.72; transformed.y -= t * bh * steep * 0.18;
+      float wd = position.x * ${ring ? '0.46 * (0.75 + 0.5 * g2.y)' : '0.225 * (0.7 + 0.6 * g2.y)'} * mix(1.0, 1.25, field);
+      vec3 transformed = vec3(gw.x, gy - 0.025, gw.y) + vec3(root.x, 0.0, root.y) + vec3(side.x * wd, t * bh * 0.96, side.y * wd) + vec3(fwd.x * lean + bend.x, -t * t * bh * (0.10 + 0.20 * gs * gs), fwd.y * lean + bend.y); transformed.xz += hd * (t * bh * steep * 0.85) - bend * steep * 0.72; transformed.y -= t * bh * steep * 0.18;
       for (int i = 0; i < 4; i++) { vec2 pd = transformed.xz - uPush[i].xy; float pl = length(pd); float pk = (1.0 - smoothstep(0.1, 0.1 + uPush[i].z, pl)) * t * step(0.01, uPush[i].z); transformed.xz += pd / max(pl, 0.05) * pk * 0.28; transformed.y -= pk * bh * 0.75; }
       if (ok < 0.02) transformed = vec3(gw.x, -500.0, gw.y);
-      vec3 macro = brMacro(gw); vec3 gA = vec3(0.215, 0.240, 0.062) * macro; vec3 dryC = vec3(0.46, 0.36, 0.15); vGu = vec2(position.x * 0.5 + 0.5, t);
+      vec3 macro = brMacro(gw); vec3 gA = vec3(0.208, 0.226, 0.066) * macro; vec3 dryC = vec3(0.46, 0.36, 0.15); vGu = vec2(position.x * 0.5 + 0.5, t);
       vec3 gc = mix(gA, dryC * (0.8 + 0.5 * gh), clamp(smoothstep(0.55, 1.0, fract(gh * 9.7 + aBlade.w)) * 0.55 + field * 0.8, 0.0, 1.0)); vGc = gc * (0.75 + 0.55 * g2.x) * (1.0 + (gust - 0.22) * 0.55 * t); vGt = t; // blades that lie over show their paler side, so gusts are seen running through a field`);
     s.vertexShader = s.vertexShader.replace('uniform float uSize;', 'uniform float uSize; uniform float uNearR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uVeg; varying vec3 vGc; varying float vGt; varying vec2 vGu; uniform vec3 uSunDir; uniform vec3 uSunCol;');
-    s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `vec4 gt = texture(uVeg, vec3(vGu.x, vGu.y * 0.97 + 0.02, 8.0)); vec2 gd = fwidth(vGu * vec2(512.0)); gt.a *= 1.0 + max(0.0, log2(max(gd.x, gd.y))) * 0.42; if (gt.a < 0.42) discard; diffuseColor.rgb = vGc * (0.35 + dot(gt.rgb, vec3(0.5, 1.6, 0.4))) * mix(0.62, 1.2, vGt);`);
+    s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `vec4 gt = texture(uVeg, vec3(vGu.x, vGu.y * 0.97 + 0.02, 8.0)); vec2 gd = fwidth(vGu * vec2(512.0)); gt.a *= 1.0 + max(0.0, log2(max(gd.x, gd.y))) * 0.42; if (gt.a < 0.42) discard; diffuseColor.rgb = vGc * (0.35 + dot(gt.rgb, vec3(0.5, 1.6, 0.4))) * mix(0.70, 1.2, smoothstep(0.0, 0.8, vGt));`);
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;');
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= mix(0.62, 1.0, vGt); reflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.35;
       vec3 sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz; float bt = pow(max(dot(normalize(vViewPosition), -sv), 0.0), 4.0); reflectedLight.directDiffuse += vGc * uSunCol * bt * vGt * 0.35;`);

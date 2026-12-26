@@ -154,6 +154,26 @@ export class LootView {
       }
     }
   }
+  private feet = new Map<ItemId, [number, number]>();
+  private live: Map<number, Loot> | null = null;
+  /** Contact patches of the things on the floor near the camera. */
+  lying(cam: THREE.Vector3, radius: number, to: { add(x: number, y: number, z: number, yaw: number, sx: number, sz: number, dark: number, box?: number): void }) {
+    if (!this.live) return;
+    for (const l of this.live.values()) {
+      const dx = l.x - cam.x;
+      const dz = l.z - cam.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > radius * radius || Math.abs(l.y - cam.y) > 5 || this.fly.has(l.id)) continue;
+      let f = this.feet.get(l.item);
+      if (!f) {
+        const g = this.meshes[ALL_ITEMS.indexOf(l.item) * 2].geometry;
+        g.computeBoundingBox();
+        const b = g.boundingBox!;
+        this.feet.set(l.item, (f = [Math.max(0.05, (b.max.x - b.min.x) / 2) + 0.05, Math.max(0.05, (b.max.z - b.min.z) / 2) + 0.05]));
+      }
+      to.add(l.x, l.y - 0.012, l.z, (l.id * 2.399) % 6.283, f[0], f[1], 0.6 * Math.min(1, (radius - Math.sqrt(d2)) / 5), 0.6);
+    }
+  }
   gone(id: number) {
     const f = this.fly.get(id);
     if (!f) return;
@@ -162,6 +182,7 @@ export class LootView {
   }
   update(cam: THREE.Vector3, loot: Map<number, Loot>, dt: number, radius: number) {
     this.timer -= dt;
+    this.live = loot;
     if (!this.dirty && this.last.distanceToSquared(cam) < 9) return;
     if (this.timer > 0) return;
     this.timer = 0.12;
