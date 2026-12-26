@@ -480,6 +480,7 @@ export class WorldView {
 
   private buildStructures() {
     const mat = structMaterial(this.A, this.U, this.csm);
+    const stock = structMaterial(this.A, this.U, this.csm, true);
     const mk = (b: QuadBuffer, cx: number, cz: number) => {
       const q = b.quads;
       if (!q) return null;
@@ -496,16 +497,26 @@ export class WorldView {
       }
       g.setAttribute('aAo', new THREE.BufferAttribute(af, 2, true));
       const I = new Uint32Array(q * 6);
-      for (let i = 0; i < q; i++) {
+      // stocked shelves go to the end of the list, for the material of their own
+      const order = Array.from({ length: q }, (_, i) => i);
+      const isStock = (i: number) => b.data[i * 16 + 3] > 7;
+      const walls = order.filter((i) => !isStock(i));
+      const all = walls.concat(order.filter(isStock));
+      for (let n = 0; n < q; n++) {
+        const i = all[n];
         const v = i * 4;
         // flip the diagonal where occlusion differs, avoids visible seams
         const a = b.ao;
         const f = a[v] + a[v + 2] < a[v + 1] + a[v + 3];
-        I.set(f ? [v + 1, v + 2, v + 3, v + 1, v + 3, v] : [v, v + 1, v + 2, v, v + 2, v + 3], i * 6);
+        I.set(f ? [v + 1, v + 2, v + 3, v + 1, v + 3, v] : [v, v + 1, v + 2, v, v + 2, v + 3], n * 6);
       }
       g.setIndex(new THREE.BufferAttribute(I, 1));
       g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat);
+      if (walls.length < q) {
+        g.addGroup(0, walls.length * 6, 0);
+        g.addGroup(walls.length * 6, (q - walls.length) * 6, 1);
+      }
+      const m = new THREE.Mesh(g, walls.length < q ? [mat, stock] : mat);
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       void cx;

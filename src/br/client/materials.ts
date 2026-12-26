@@ -353,9 +353,10 @@ export function trackMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
   });
   return m;
 }
-export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE.MeshStandardMaterial {
+/** `goods`: the variant for stocked shelves. Kept apart because the graphics card would otherwise work out a row of bottles for every wall. */
+export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, goods = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
-  patch(m, csm, 'br-struct', (s) => {
+  patch(m, csm, goods ? 'br-goods' : 'br-struct', (s) => {
     Object.assign(s.uniforms, U, { uSC: { value: A.structColor }, uSN: { value: A.structNormal } });
     s.vertexShader = rep(s.vertexShader, '#include <common>', `#include <common>\nattribute vec4 aData; attribute vec2 aAo; varying float vFoot; varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp;`);
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
@@ -363,16 +364,16 @@ export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THR
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
       varying float vFoot; precision highp sampler2DArray; uniform sampler2DArray uSC; uniform sampler2DArray uSN; uniform sampler2D uNoise; uniform float uWet;
       varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp; ${TBN}
-${GOODS_GLSL}
+${goods ? GOODS_GLSL : ''}
       const float SCL[8] = float[8](0.32, 0.26, 0.55, 0.62, 0.40, 0.78, 0.38, 0.45);
       const float RGH[8] = float[8](0.93, 0.90, 0.92, 0.82, 0.80, 0.52, 0.55, 0.50);
       const float MET[8] = float[8](0.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 0.45);
       const float NRM[8] = float[8](0.55, 0.9, 1.0, 0.7, 1.0, 1.0, 0.5, 0.4);
       vec2 stN; float stR; float stM; float stS;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
-      bool goods = vLay > 7.5; int L = goods ? 7 : int(vLay + 0.5); vec2 su = vSuv * SCL[L]; vec3 c = texture(uSC, vec3(su, float(L))).rgb;
+      const bool goods = ${goods}; int L = goods ? 7 : int(vLay + 0.5); vec2 su = vSuv * SCL[L]; vec3 c = texture(uSC, vec3(su, float(L))).rgb;
       if (L == 3) { float wl = dot(c, vec3(0.33)); c = mix(vec3(wl), c, 0.55); c = mix(vec3(0.128, 0.113, 0.094), c, 0.6) * 5.6; } float mean = L == 2 ? 1.0 : 1.12; c = c * vTint * mean; if (L == 3) { float wg = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(wg) * vec3(1.06, 1.0, 0.9), c, 0.62); c /= 0.86 + 0.9 * wg; }
-      float flatY = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y), gfw = fwidth(vSuv.x); bool level = flatY > 0.6; vec2 gq = level ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
+      float flatY = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y); bool level = flatY > 0.6; vec2 gq = level ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
       vec4 g1 = texture2D(uNoise, gq / 11.0), g2 = texture2D(uNoise, level ? gq / 5.0 : vec2(gq.x, gq.y * 0.25) / 5.0);
       float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.68 : L == 1 ? 0.5 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * (L == 0 ? 0.53 : 0.29), cloud); // less of the painted clouds, the plaster itself stays
       if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.25, inside));
@@ -380,8 +381,7 @@ ${GOODS_GLSL}
       if (!level && !goods) { float gr = (1.0 - smoothstep(0.0, 0.95, vFoot + (g1.g - 0.62) * 0.9 + (g2.r - 0.62) * 0.6)) * mix(0.84, 0.42, inside); c = mix(c, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * g2.b), gr); }
       stN = texture(uSN, vec3(su, float(L))).rg * 2.0 - 1.0; stS = NRM[L];
       stR = clamp(RGH[L] + (g1.b - 0.5) * 0.22, 0.2, 1.0); stM = MET[L] * (0.6 + 0.4 * g1.g);
-      if (goods) { c = brGoods(vSuv, vRaw, flatY, gfw); stN *= 0.15; stR = 0.42; stM = 0.0; }
-      float sw = uWet * smoothstep(0.42, 0.8, vAo); c *= 1.0 - 0.32 * sw; stR = mix(stR, max(0.12, stR * 0.42), sw);
+${goods ? '      c = brGoods(vSuv, vRaw, flatY, fwidth(vSuv.x)); stN *= 0.15; stR = 0.42; stM = 0.0;\n' : ''}      float sw = uWet * smoothstep(0.42, 0.8, vAo); c *= 1.0 - 0.32 * sw; stR = mix(stR, max(0.12, stR * 0.42), sw);
       diffuseColor.rgb = c * mix(0.72, 1.0, smoothstep(0.0, 0.55, vAo));`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = stR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <metalnessmap_fragment>', 'float metalnessFactor = stM;');
