@@ -20,7 +20,7 @@ export interface Weather {
   dim?: number;
 }
 export const WEATHERS: Record<WeatherId, Weather> = {
-  clear: { id: 'clear', name: 'แดดบ่าย', sun: 0xffeed9, power: 5.4, haze: 0, density: 0.00034, tint: [1, 1, 1], over: 0, wet: 0, env: 0.85, sat: 1.04 },
+  clear: { id: 'clear', name: 'แดดบ่าย', sun: 0xffeed9, power: 6.0, haze: 0, density: 0.00034, tint: [1, 1, 1], over: 0, wet: 0, env: 0.74, sat: 1.04 },
   golden: { id: 'golden', name: 'แดดเย็น', sun: 0xffc489, power: 5.0, haze: 0xd3b394, density: 0.00046, tint: [1.12, 0.93, 0.8], over: 0, wet: 0, env: 0.8, sat: 1.06 },
   mist: { id: 'mist', name: 'หมอกเช้า', sun: 0xfff0de, power: 3.1, haze: 0xc6cfd3, density: 0.0052, tint: [0.98, 1.0, 1.02], over: 0.5, wet: 0.25, env: 1.05, sat: 0.94 },
   rain: { id: 'rain', name: 'ฝนตก', sun: 0xd4dde6, power: 0.95, haze: 0x8d9aa3, density: 0.0015, tint: [0.92, 0.97, 1.04], over: 0.9, wet: 1, env: 1.55, sat: 0.9 },

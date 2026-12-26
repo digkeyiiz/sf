@@ -135,6 +135,25 @@ const w = getWorld();
   const px = new Uint8Array(4);
   (window as unknown as { lab: unknown }).lab = {
     V, fx, renderer, scene, cam, THREE,
+    /** milliseconds on the graphics card alone, median of n */
+    gpu: async (v: number[], n = 8) => {
+      const g2 = gl as WebGL2RenderingContext;
+      const X = g2.getExtension('EXT_disjoint_timer_query_webgl2');
+      (window as unknown as { shot: (...a: number[]) => unknown }).shot(...v);
+      const out: number[] = [];
+      for (let i = 0; i < n + 3; i++) {
+        const q = g2.createQuery();
+        g2.beginQuery(X.TIME_ELAPSED_EXT, q);
+        V.update(3 + i * 0.016, false);
+        fx.render(0.016);
+        g2.endQuery(X.TIME_ELAPSED_EXT);
+        g2.flush();
+        while (!g2.getQueryParameter(q, g2.QUERY_RESULT_AVAILABLE)) await new Promise((r) => setTimeout(r, 2));
+        if (i > 2) out.push(g2.getQueryParameter(q, g2.QUERY_RESULT) / 1e6);
+        g2.deleteQuery(q);
+      }
+      return Math.round(out.sort((a, b) => a - b)[n >> 1] * 10) / 10;
+    },
     bench: (v: number[], n = 14) => {
       const sh = (window as unknown as { shot: (...a: number[]) => unknown }).shot;
       const out: number[] = [];

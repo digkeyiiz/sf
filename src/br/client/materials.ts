@@ -355,9 +355,9 @@ export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THR
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   patch(m, csm, 'br-struct', (s) => {
     Object.assign(s.uniforms, U, { uSC: { value: A.structColor }, uSN: { value: A.structNormal } });
-    s.vertexShader = rep(s.vertexShader, '#include <common>', `#include <common>\nattribute vec4 aData; attribute float aAo; ${HEIGHT_GLSL} varying float vFoot; varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp;`);
+    s.vertexShader = rep(s.vertexShader, '#include <common>', `#include <common>\nattribute vec4 aData; attribute vec2 aAo; varying float vFoot; varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp;`);
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
-      vTint = pow(aData.rgb / 255.0, vec3(2.2)); vLay = aData.a; vRaw = aData.rgb; vAo = aAo; vSuv = uv; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vFoot = vWp.y - brHeight(vWp.xz);`);
+      vTint = pow(aData.rgb / 255.0, vec3(2.2)); vLay = aData.a; vRaw = aData.rgb; vAo = aAo.x; vSuv = uv; vWp = (modelMatrix * vec4(position, 1.0)).xyz; vFoot = aAo.y * 12.0 - 1.0;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <common>', `#include <common>
       varying float vFoot; precision highp sampler2DArray; uniform sampler2DArray uSC; uniform sampler2DArray uSN; uniform sampler2D uNoise; uniform float uWet;
       varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp; ${TBN}
@@ -375,7 +375,7 @@ ${GOODS_GLSL}
       float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.68 : L == 1 ? 0.5 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * dot(texture(uSC, vec3(su, float(L)), 6.0).rgb, vec3(0.333)), cloud); // less of the painted clouds, the plaster itself stays
       if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.25, inside));
       // splashed soil and damp climb the first half metre of anything standing on the ground
-      if (!level && !goods) { float gr = smoothstep(0.75, 0.0, vFoot + (g1.g - 0.5) * 0.9 + (g2.r - 0.5) * 0.5) * mix(0.62, 0.30, inside); c = mix(c, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * g2.b), gr); }
+      if (!level && !goods) { float gr = (1.0 - smoothstep(0.0, 0.95, vFoot + (g1.g - 0.62) * 0.9 + (g2.r - 0.62) * 0.6)) * mix(0.84, 0.42, inside); c = mix(c, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * g2.b), gr); }
       stN = texture(uSN, vec3(su, float(L))).rg * 2.0 - 1.0; stS = NRM[L];
       stR = clamp(RGH[L] + (g1.b - 0.5) * 0.22, 0.2, 1.0); stM = MET[L] * (0.6 + 0.4 * g1.g);
       if (goods) { c = brGoods(vSuv, vRaw, vWp); stN *= 0.15; stR = 0.42; stM = 0.0; }
@@ -521,12 +521,12 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
       vec4 gm = texture2D(uMask, gUt); float gh = brHash(floor(gw * 37.0)); vec2 g2 = brHash2(floor(gw * 53.0));
       float gy = brHeight(gw); vec4 gn = texture2D(uNoise, gw / 23.0); vec4 gl = texture2D(uNoise, gw / 190.0);
       float field = smoothstep(0.35, 0.65, gm.a); float gt3 = texture2D(uNoise, gw / 3.7).b; // turf: tussocks beside short lawn, a few steps apart
-      float dens = 1.0 - smoothstep(0.10, 0.42, gm.r) ; dens *= 1.0 - smoothstep(0.35, 0.8, gm.b + (gn.g - 0.5) * 0.6) * 0.93; dens *= mix(1.0, 0.35, smoothstep(0.45, 0.95, gm.g));
+      float dens = 1.0 - smoothstep(0.10, 0.42, gm.r) ; float yard = smoothstep(0.35, 0.8, gm.b + (gn.g - 0.5) * 0.6); dens *= 1.0 - yard * mix(0.80, 0.25, smoothstep(0.35, 0.65, gt3)); // yards are trodden and kept short, not bald dens *= mix(1.0, 0.35, smoothstep(0.45, 0.95, gm.g));
       dens *= smoothstep(2.4, 4.6, gy + (gn.r - 0.5) * 2.4) * smoothstep(0.78, 0.88, gN.y) * (1.0 - smoothstep(66.0, 84.0, gy)); float gk = smoothstep(0.45, 0.95, gm.g); float dens0 = dens / mix(1.0, 0.35, gk) * mix(1.0, 0.8, gk); dens *= mix(0.45, 1.0, smoothstep(0.75, 0.35, gl.g * 0.55 + gn.a * 0.45)); dens = max(dens, field * step(gm.r, 0.1));
       float dist = distance(gw, uCam.xz); float fade = 1.0 - smoothstep(uSize * 0.36, uSize * 0.495, dist); ${ring ? 'fade *= smoothstep(uNearR * 0.62, uNearR * 0.95, dist);' : ''}
       float tall = step(gh, dens * 0.98); float ok = step(gh, max(dens, dens0) * 0.98) * step(0.02, fade) * step(textureLod(uBlock, (gw + 1024.0) / 2048.0, 0.0).r, 0.25);
       vec4 vq = viewMatrix * vec4(gw.x, gy, gw.y, 1.0); ok *= step(vq.z, 1.0) * step(abs(vq.x) * projectionMatrix[0][0], 1.6 - vq.z); // nothing beside or behind the eye
-      float hgt = mix(0.46, 1.0, tall) * mix(0.20, 0.50, g2.x * g2.x) * (0.60 + 0.9 * gl.r) * mix(0.58, 1.28, smoothstep(0.30, 0.72, gt3)) * mix(1.0, 1.7, field) * smoothstep(0.0, 0.35, fade) ${ring ? '* 1.30' : '* 1.12'};
+      float hgt = mix(0.46, 1.0, tall) * mix(0.20, 0.50, g2.x * g2.x) * (0.60 + 0.9 * gl.r) * mix(0.58, 1.28, smoothstep(0.30, 0.72, gt3)) * mix(1.0, 1.7, field) * mix(1.0, 0.52, yard) * smoothstep(0.0, 0.35, fade) ${ring ? '* 1.30' : '* 1.12'};
       float ang = g2.y * 6.2831853 + aBlade.w; float ca = cos(ang), sa = sin(ang);
       float t = position.y; vec2 side = vec2(ca, sa); vec2 fwd = vec2(-sa, ca);
       // looked at from above an upright card is only a line: turn it to the eye and let it lie away

@@ -122,9 +122,9 @@ export class WorldView {
     };
     this.env = this.bakeSky();
     scene.environment = this.env;
-    scene.environmentIntensity = 0.85;
+    scene.environmentIntensity = 0.74;
 
-    this.csm = new CSM({ maxFar: Q.shadowFar, cascades: Q.cascades, mode: 'practical', parent: scene, shadowMapSize: Q.shadowMap, lightDirection: this.sunDir.clone().negate(), camera, lightIntensity: 5.4, lightNear: 1, lightFar: 900, lightMargin: 180, shadowBias: -0.00012 } as ConstructorParameters<typeof CSM>[0]);
+    this.csm = new CSM({ maxFar: Q.shadowFar, cascades: Q.cascades, mode: 'practical', parent: scene, shadowMapSize: Q.shadowMap, lightDirection: this.sunDir.clone().negate(), camera, lightIntensity: 6.0, lightNear: 1, lightFar: 900, lightMargin: 180, shadowBias: -0.00012 } as ConstructorParameters<typeof CSM>[0]);
     this.csm.fade = true;
     for (const l of this.csm.lights) {
       l.color.copy(this.sunColor);
@@ -382,12 +382,20 @@ export class WorldView {
           nrm.push(v.x, v.y, v.z);
           const w = paint(ri, x, z, an);
           dat.push(o, along, (r.width + extra) / 2, w);
-          if (k === X >> 1 && (i === 0 || i === n - 1)) free[i ? 1 : 0] = w > 0.5;
         }
         if (i < n - 1) for (let k = 0; k < X; k++) {
           const q = base + i * (X + 1) + k;
           idx.push(q, q + 1, q + X + 1, q + 1, q + X + 2, q + X + 1);
         }
+      }
+      for (const e of [0, n - 1]) {
+        const x = r.pts[e * 2];
+        const z = r.pts[e * 2 + 1];
+        free[e ? 1 : 0] = !this.world.roads.some((o, j) => {
+          if (o.paved !== paved) return false;
+          for (let i = 0; i < o.pts.length / 2; i++) if ((j !== ri || Math.abs(i - e) > 6) && Math.hypot(o.pts[i * 2] - x, o.pts[i * 2 + 1] - z) < o.width / 2 + 3) return true;
+          return false;
+        });
       }
       for (const s of run) for (let k = 0; k <= X; k++) end.push(Math.min(free[0] ? s : 99, free[1] ? along - s : 99));
     });
@@ -454,7 +462,13 @@ export class WorldView {
       g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b.nrm), 4, true));
       g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.uv), 2));
       g.setAttribute('aData', new THREE.BufferAttribute(new Uint8Array(b.data), 4, false));
-      g.setAttribute('aAo', new THREE.BufferAttribute(new Uint8Array(b.ao), 1, true));
+      // occlusion, and how high the corner stands over the ground (-1 to 11 m): looked up once here instead of for every vertex of every frame
+      const af = new Uint8Array(q * 8);
+      for (let i = 0; i < q * 4; i++) {
+        af[i * 2] = b.ao[i];
+        af[i * 2 + 1] = Math.round(Math.max(0, Math.min(1, (b.pos[i * 3 + 1] - this.world.heightAt(b.pos[i * 3], b.pos[i * 3 + 2]) + 1) / 12)) * 255);
+      }
+      g.setAttribute('aAo', new THREE.BufferAttribute(af, 2, true));
       const I = new Uint32Array(q * 6);
       for (let i = 0; i < q; i++) {
         const v = i * 4;
