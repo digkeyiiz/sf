@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { FS, festive, type Body, type Extra } from './festive';
 import { AS, accessories } from './accessories';
-import { drape } from './drape';
 import type { Torso } from './worn';
 import {
   AURAS, BELTS, FINISHES, GLASSES, HATS, MASKS, NECKS, SKINS, TINTS_HAIR,
@@ -43,7 +42,6 @@ export async function loadAvatar(url: (f: string) => string, aniso: number): Pro
       i.src = url('avatar.jpg');
     }),
   ]);
-  drape(meta, bin);
   const map = new THREE.Texture(img);
   map.flipY = false;
   map.colorSpace = THREE.NoColorSpace;

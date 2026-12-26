@@ -1,9 +1,14 @@
+import fs from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 
 /**
- * Lets the clothes hang. The garments were baked as a skin a finger's width off the body, so a shirt followed every
- * muscle down to a wasp waist. Here, once per load and in the shared file itself, cloth falls from the chest, bags over
- * the belt and the knees and gathers at the cuffs; everything measured from it later (waistcoats, straps, coats) fits.
+ * Lets the clothes hang. The garments come out of bake_avatar.py as a skin a finger's width off the body, so a shirt
+ * followed every muscle down to a wasp waist. Here cloth falls from the chest, bags over the belt and the knees and
+ * gathers at the cuffs; everything the game measures from it later (waistcoats, straps, coats) fits by itself.
+ *
+ *   node tools/br-bake/bake_drape.ts    reads raw/avatar.bin.gz and raw/avatar.json (what bake_avatar.py made),
+ *                                       writes public/assets/br/. Never run it on its own output.
  */
 interface Meta {
   bones: string[];
@@ -100,7 +105,7 @@ function frame(meta: Meta, bin: ArrayBuffer) {
   }
 }
 
-export function drape(meta: Meta, bin: ArrayBuffer) {
+function drape(meta: Meta, bin: ArrayBuffer) {
   frame(meta, bin);
   for (const sex of ['m', 'f'] as const) {
     const at = (b: string) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(meta.sex[sex].inv[meta.bones.indexOf(b)]).invert());
@@ -238,12 +243,68 @@ export function drape(meta: Meta, bin: ArrayBuffer) {
         }
       }
     };
+    /** gives a vertex these shares of the bones, the four largest */
+    const carry = (P: Piece, i: number, W: Map<number, number>) => {
+      const top = [...W].sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const sum = top.reduce((a, [, w]) => a + w, 0) || 1;
+      let left = 255;
+      for (let c = 3; c >= 0; c--) {
+        const w = c ? Math.round(((top[c]?.[1] ?? 0) / sum) * 255) : left;
+        P.b[i * REC + 20 + c] = top[c]?.[0] ?? top[0][0];
+        P.b[i * REC + 24 + c] = w;
+        left -= w;
+      }
+    };
+    const carried = (P: Piece, i: number) => {
+      const W = new Map<number, number>();
+      for (let c = 0; c < 4; c++) {
+        const [k, w] = [P.b[i * REC + 20 + c], P.b[i * REC + 24 + c]];
+        if (w) W.set(k, (W.get(k) ?? 0) + w);
+      }
+      return W;
+    };
+    /** a shirt that hangs loose goes with the pelvis, not with one buttock each */
+    const loose = (P: Piece) => {
+      const thigh = id(/UpLeg/);
+      const hips = meta.bones.indexOf('Hips');
+      for (let i = 0; i < P.n; i++) {
+        const W = carried(P, i);
+        let off = 0;
+        for (const [k, w] of W) if (thigh[k]) {
+          W.set(k, w * 0.35);
+          off += w * 0.65;
+        }
+        if (!off) continue;
+        W.set(hips, (W.get(hips) ?? 0) + off);
+        carry(P, i, W);
+      }
+    };
+    /** a belt bends exactly like the waistband it goes round, a hair outside it */
+    const strap = (name: string, base: Piece) => {
+      const P = open(name);
+      if (!P) return;
+      for (let i = 0; i < P.n; i++) {
+        let d = 1e9;
+        let k = 0;
+        for (let j = 0; j < base.n; j++) {
+          const e = (base.was[j * 3] - P.was[i * 3]) ** 2 + (base.was[j * 3 + 1] - P.was[i * 3 + 1]) ** 2 + (base.was[j * 3 + 2] - P.was[i * 3 + 2]) ** 2;
+          if (e < d) (d = e), (k = j);
+        }
+        carry(P, i, carried(base, k));
+        const [x, z] = [P.was[i * 3], P.was[i * 3 + 2]];
+        const l = Math.hypot(x, z) || 1;
+        P.pos[i * 3] += (x / l) * 0.005;
+        P.pos[i * 3 + 2] += (z / l) * 0.005;
+      }
+      save(P);
+    };
     /** pockets, zips and patches go wherever the cloth under them went */
-    const follow = (name: string, base: Piece) => {
+    const follow = (name: string, base: Piece, hang = false) => {
       const P = open(name);
       if (!P) return;
       const all = Array.from({ length: base.n }, (_, k) => k);
       for (let i = 0; i < P.n; i++) shift(P, i, base, all);
+      if (hang) loose(P);
       save(P);
     };
 
@@ -313,8 +374,9 @@ export function drape(meta: Meta, bin: ArrayBuffer) {
         }
       }
       lining(P, inside(P));
+      if (!h.tuck) loose(P);
       save(P);
-      follow(`top-${name}+`, P);
+      follow(`top-${name}+`, P, !h.tuck);
     }
     for (const [name, R] of Object.entries(LEG)) {
       const P = open(`legs-${name}`);
@@ -326,6 +388,16 @@ export function drape(meta: Meta, bin: ArrayBuffer) {
       lining(P, inside(P));
       save(P);
       follow(`legs-${name}+`, P);
+      strap(`belt-${name}`, P);
     }
   }
 }
+
+const here = new URL('.', import.meta.url);
+const meta = JSON.parse(fs.readFileSync(new URL('raw/avatar.json', here), 'utf8')) as Meta;
+const raw = gunzipSync(fs.readFileSync(new URL('raw/avatar.bin.gz', here)));
+const bin = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer;
+drape(meta, bin);
+const to = new URL('../../public/assets/br/', here);
+fs.writeFileSync(new URL('avatar.bin', to), Buffer.from(bin));
+fs.writeFileSync(new URL('avatar.json', to), JSON.stringify(meta));
