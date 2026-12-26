@@ -9,15 +9,31 @@ export interface BrUniforms {
 }
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 
-/** Chain a shader patch after CSM's own onBeforeCompile hook. */
-export function patch(mat: THREE.Material, csm: CSM | null, key: string, fn: (s: Shader) => void) {
+/**
+ * Dry earth, grass, bark, plaster: their mirror image of the sky is too faint to see, yet working it out took a fifth of the
+ * time in a wood. Such pixels get plain diffuse light with the sheen added as a flat share; anything smoother (wet ground,
+ * metal, glazed tile) still takes the full road. `gloss`: keep the glint of the sun itself, for leaves.
+ */
+function matte(s: Shader, gloss: boolean) {
+  const C = THREE.ShaderChunk as Record<string, string>;
+  const swap = (chunk: string, a: string, b: string) => rep(C[chunk], a, b);
+  let f = s.fragmentShader;
+  const G = 'vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );';
+  if (!gloss) f = rep(f, '#include <lights_physical_pars_fragment>', swap('lights_physical_pars_fragment', G, `vec3 specularBRDF = vec3(0.0); if (material.roughness < 0.7) specularBRDF = ${G.slice(20)}`));
+  f = rep(f, '#include <lights_fragment_maps>', swap('lights_fragment_maps', 'vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'vec3 iblRadiance = vec3(0.0); if (material.roughness < 0.7) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );'));
+  s.fragmentShader = rep(f, '#include <lights_fragment_end>', `if (material.roughness < 0.7) {\n#include <lights_fragment_end>\n} else reflectedLight.indirectDiffuse += (irradiance + iblIrradiance) * RECIPROCAL_PI * (material.diffuseColor + 0.012);`);
+}
+
+/** Chain a shader patch after CSM's own onBeforeCompile hook. `rough`: most of its surface is matt, see above; 2 keeps the sun's glint. */
+export function patch(mat: THREE.Material, csm: CSM | null, key: string, fn: (s: Shader) => void, rough = 0) {
   if (csm) csm.setupMaterial(mat);
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     if (csm) prev.call(mat, s, r);
     fn(s);
+    if (rough) matte(s, rough > 1);
   };
-  mat.customProgramCacheKey = () => key + (csm ? csm.cascades : 0);
+  mat.customProgramCacheKey = () => key + (rough ? 'm' : '') + (csm ? csm.cascades : 0);
 }
 
 /**
@@ -252,7 +268,7 @@ ${cheap ? '' : `      // rock: beds of different hardness lie on each other, joi
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = brR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(brN, 0.0)).xyz);');
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= brA; reflectedLight.indirectSpecular *= brA * 0.6;');
-  });
+  }, 1);
   return m;
 }
 
@@ -350,7 +366,7 @@ export function trackMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
       diffuseColor = vec4(c, a * 0.94);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <roughnessmap_fragment>', 'float roughnessFactor = rdR;');
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = brPerturb(normal, -vViewPosition, vWp.xz, rdN, 0.7); normal = brPerturb(normal, -vViewPosition, vRoad.xy, vec2(rdH, 0.0), 0.6);');
-  });
+  }, 1);
   return m;
 }
 /** `goods`: the variant for stocked shelves. Kept apart because the graphics card would otherwise work out a row of bottles for every wall. */
@@ -397,7 +413,7 @@ ${goods ? '      c = brGoods(vSuv, vRaw, flatY, fwidth(vSuv.x)); stN *= 0.15; st
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `float iAo = 0.21 + 0.79 * pow(vAo, 0.72); reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * iAo + diffuseColor.rgb * vec3(0.225, 0.200, 0.168) * (1.0 - vAo) * (0.72 + 0.42 * smoothstep(0.02, 0.45, vAo)); reflectedLight.indirectSpecular *= vAo * vAo;
       float seen = smoothstep(0.10, 0.34, vAo); reflectedLight.directDiffuse *= seen; reflectedLight.directSpecular *= seen; // the thin line of sun that slips between wall and slab
       float under = smoothstep(-0.6, -0.95, inverseTransformDirection(normal, viewMatrix).y) * (1.0 - smoothstep(0.5, 0.8, vAo)); vec3 ind = reflectedLight.indirectDiffuse; reflectedLight.indirectDiffuse = mix(ind, diffuseColor.rgb * dot(ind, vec3(0.3, 0.59, 0.11)) / max(0.02, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.34, 1.32, 1.26), under); // a ceiling is lit by the whole room, not by the lawn below the sky`);
-  });
+  }, goods ? 0 : 1);
   return m;
 }
 
@@ -443,7 +459,7 @@ export function vegMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): { mat:
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= vVao; reflectedLight.indirectSpecular *= vVao * 0.35;
       if (leaf) { reflectedLight.directSpecular *= 0.45; vec3 sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz; float bt = pow(max(dot(normalize(-vViewPosition) * -1.0, -sv), 0.0), 3.0);
         reflectedLight.directDiffuse += vc.rgb * vc.rgb * vec3(1.25, 1.35, 0.5) * uSunCol * vVao * (0.035 + 0.16 * bt); }`);
-  });
+  }, 2);
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   d.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uVeg: { value: A.veg } });
@@ -478,7 +494,7 @@ export function rockMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THREE
       vec3 tw = an.x > an.y && an.x > an.z ? vec3(0.0, rn.y, rn.x) : an.y > an.z ? vec3(rn.x, 0.0, rn.y) : vec3(rn.x, rn.y, 0.0);
       normal = normalize((viewMatrix * vec4(normalize(wn + tw * 0.9), 0.0)).xyz);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vVao; reflectedLight.indirectSpecular *= vVao;');
-  });
+  }, 1);
   return m;
 }
 
@@ -510,7 +526,7 @@ export function impostorMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, ro
       vec3 ic = mix(c0, c1, vMx); ic = mix(ic, mix(vec3(dot(ic, vec3(0.3, 0.59, 0.11))), ic, 0.74), smoothstep(0.0, 0.06, ic.g - ic.r)); diffuseColor.rgb = ic * vVt * 0.80;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(impN, 0.0)).xyz);');
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'float ia = 0.55 + 0.45 * vHt; reflectedLight.indirectDiffuse *= ia; reflectedLight.indirectSpecular *= 0.15; reflectedLight.directDiffuse *= 0.78; reflectedLight.directSpecular *= 0.3;');
-  });
+  }, 1);
   return m;
 }
 
@@ -560,7 +576,7 @@ export function grassMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, size:
       vec3 sv = (viewMatrix * vec4(uSunDir, 0.0)).xyz; float bt = pow(max(dot(normalize(vViewPosition), -sv), 0.0), 4.0); reflectedLight.directDiffuse += vGc * uSunCol * bt * vGt * 0.35;`);
     if (pre) s.fragmentShader = `precision highp float; precision highp sampler2DArray; uniform sampler2DArray uVeg; varying vec2 vGu;
       void main(){ ${GRASS_ALPHA} gl_FragColor = vec4(1.0); }`;
-  });
+  }, pre ? 0 : 1);
   return m;
 }
 

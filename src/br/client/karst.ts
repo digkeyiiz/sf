@@ -129,6 +129,6 @@ export function karstMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
       vec3 tw = an.x > an.y && an.x > an.z ? vec3(0.0, rn.y, rn.x) : an.y > an.z ? vec3(rn.x, 0.0, rn.y) : vec3(rn.x, rn.y, 0.0);
       normal = normalize((viewMatrix * vec4(normalize(wn + tw * 1.5), 0.0)).xyz);`);
     s.fragmentShader = rep(s.fragmentShader, '#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= brAo; reflectedLight.indirectSpecular *= brAo * 0.5;');
-  });
+  }, 1);
   return m;
 }
