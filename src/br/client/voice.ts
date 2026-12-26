@@ -73,6 +73,7 @@ export class Voice {
   private out: GainNode | null = null;
   private stream: MediaStream | null = null;
   private src: MediaStreamAudioSourceNode | null = null;
+  private gain: GainNode | null = null;
   private tap: AudioWorkletNode | null = null;
   private held = false;
   private linger = 0;
@@ -80,7 +81,7 @@ export class Voice {
   private st: State = { p: 0, i: 0 };
   private seq = 0;
   private from = new Map<number, { at: number; heard: number }>();
-  constructor(private send: (b: ArrayBuffer) => void, private vol: () => number, private changed: () => void) {}
+  constructor(private send: (b: ArrayBuffer) => void, private vol: () => number, private changed: () => void, private micGain: () => number = () => 1) {}
 
   private context() {
     if (!this.ctx) {
@@ -138,6 +139,7 @@ export class Voice {
         this.tap = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0 });
         this.tap.port.onmessage = (e: MessageEvent<Float32Array>) => {
           if (!this.held) return;
+          if (this.gain) this.gain.gain.value = Math.max(0, Math.min(2.5, this.micGain()));
           // Gentle RMS noise gate so open-mic stays quiet when not speaking
           const x = e.data;
           let sum = 0;
@@ -150,7 +152,9 @@ export class Voice {
       }
       this.stream = s;
       this.src = ctx.createMediaStreamSource(s);
-      this.src.connect(this.tap);
+      this.gain = ctx.createGain();
+      this.gain.gain.value = Math.max(0, Math.min(2.5, this.micGain()));
+      this.src.connect(this.gain).connect(this.tap);
       this.set('live');
       if (!this.held) void this.talk(false);
     } catch (e) {
@@ -161,6 +165,8 @@ export class Voice {
   private release() {
     this.src?.disconnect();
     this.src = null;
+    this.gain?.disconnect();
+    this.gain = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.mic === 'live') this.set('idle');

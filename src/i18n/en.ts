@@ -467,6 +467,11 @@ Alt ขวา|Right Alt
 ไมค์เปิด|Mic on
 ไมค์ปิด|Mic off
 กำลังขอสิทธิ์ไมค์...|Requesting mic...
+ไมค์และเสียงคุยทีม|Squad mic & voice
+เสียงเพื่อนในทีม|Teammate voice volume
+ระดับเสียงของเพื่อนร่วมทีมที่พูดผ่านไมค์ในแมตช์ออนไลน์|Volume of teammates speaking over squad voice chat
+ระดับเสียงไมค์|Microphone level
+ความดังของไมโครโฟนคุณที่ส่งไปหาเพื่อนในทีม (ปรับเพิ่มได้ถึง 200% ถ้าไมค์เบา)|Your outgoing microphone gain sent to teammates (boost up to 200% for quiet mics)
 พูดกับทีม|Talk to the squad
 กำลังพูดกับทีม|Talking to the squad
 กำลังพูด|Talking

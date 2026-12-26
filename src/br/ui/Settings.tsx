@@ -37,7 +37,7 @@ export function Settings({ s, onS, inMatch = false }: { s: ControlSettings; onS:
     }
   });
   const set = (q: Partial<BrPrefs>) => prefs.set(q);
-  const mix = (k: 'master' | 'sfx' | 'ambience' | 'ui' | 'voice', v: number) => {
+  const mix = (k: 'master' | 'sfx' | 'ambience' | 'ui' | 'voice' | 'mic', v: number) => {
     const audioMix = { ...s.audioMix, [k]: v };
     onS({ ...s, volume: audioMix.master, audioMix });
     uiVolume(audioMix.master, audioMix.ui);
@@ -129,6 +129,9 @@ export function Settings({ s, onS, inMatch = false }: { s: ControlSettings; onS:
           {([['master', 'เสียงรวม', 'ความดังของทุกอย่าง'], ['sfx', 'ปืนและระเบิด', 'เสียงยิง กระสุนกระทบ ระเบิด และฝีเท้า'], ['ambience', 'บรรยากาศ', 'ลม ทะเล นก ฝน และเครื่องยนต์'], ['ui', 'เมนูและปุ่ม', 'เสียงกดปุ่มและเสียงแจ้งเตือน']] as const).map(([k, n, d]) => Row(n, d, <Slider name={n} value={s.audioMix[k]} min={0} max={100} step={1} onChange={(v) => mix(k, v)} />))}
           {Row('ดนตรีในเมนู', 'ดนตรีประกอบในหน้าหลักและห้องเพื่อน ไม่เล่นระหว่างแมตช์', <Slider name="ดนตรีในเมนู" value={pf.music} min={0} max={100} step={1} onChange={(music) => set({ music })} />)}
           {Row('เสียงยิงโดน', 'เสียงสั้นๆ เมื่อกระสุนโดนตัวศัตรู', <Switch name="เสียงยิงโดน" value={pf.hitSound} onChange={(hitSound) => set({ hitSound })} />)}
+          <h3>ไมค์และเสียงคุยทีม</h3>
+          {Row('เสียงเพื่อนในทีม', 'ระดับเสียงของเพื่อนร่วมทีมที่พูดผ่านไมค์ในแมตช์ออนไลน์', <Slider name="เสียงเพื่อนในทีม" value={s.audioMix.voice} min={0} max={100} step={1} show={(v) => `${v}%`} onChange={(v) => mix('voice', v)} />)}
+          {Row('ระดับเสียงไมค์', 'ความดังของไมโครโฟนคุณที่ส่งไปหาเพื่อนในทีม (ปรับเพิ่มได้ถึง 200% ถ้าไมค์เบา)', <Slider name="ระดับเสียงไมค์" value={s.audioMix.mic ?? 100} min={0} max={200} step={5} show={(v) => `${v}%`} onChange={(v) => mix('mic', v)} />)}
         </>}
         {tab === 'hud' && <>
           <h3>เป้าเล็ง</h3>

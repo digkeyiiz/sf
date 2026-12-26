@@ -27,7 +27,8 @@ export interface AudioMixSettings {
   sfx: number; // 0 - 100
   ambience: number; // 0 - 100
   ui: number; // 0 - 100
-  voice: number; // 0 - 100
+  voice: number; // 0 - 100 (incoming squad voice volume)
+  mic?: number; // 0 - 200 (outgoing microphone gain %)
 }
 
 export interface ControlSettings {
@@ -124,6 +125,7 @@ export const DEFAULT_AUDIO_MIX: AudioMixSettings = {
   ambience: 65,
   ui: 80,
   voice: 90,
+  mic: 100,
 };
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
@@ -180,6 +182,10 @@ export function loadControlSettings(): ControlSettings {
       voice: Math.max(
         0,
         Math.min(100, Math.round(Number(rawMix?.voice ?? DEFAULT_AUDIO_MIX.voice)))
+      ),
+      mic: Math.max(
+        0,
+        Math.min(200, Math.round(Number(rawMix?.mic ?? DEFAULT_AUDIO_MIX.mic ?? 100)))
       ),
     };
     const quality =

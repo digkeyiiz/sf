@@ -349,7 +349,7 @@ export class BrGame {
     this.fpp = o.view === 'fpp';
     this.bind();
     mixer.apply(o.settings.audioMix);
-    if (o.link.voice) this.voice = new Voice((b) => o.link.voice!(b), () => (this.o.settings.audioMix.master / 100) * (this.o.settings.audioMix.voice / 100), () => this.onMic());
+    if (o.link.voice) this.voice = new Voice((b) => o.link.voice!(b), () => (this.o.settings.audioMix.master / 100) * (this.o.settings.audioMix.voice / 100), () => this.onMic(), () => (this.o.settings.audioMix.mic ?? 100) / 100);
     o.link.start({ init: (i) => this.onInit(i), snap: (s) => this.onSnap(s), events: (e) => this.onEvents(e), closed: (m) => o.cb.closed(m), lost: (on) => this.onLost(on), voice: (from, b) => this.voice?.hear(from, b) });
   }
 
