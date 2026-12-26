@@ -397,7 +397,7 @@ ${goods ? GOODS_GLSL : ''}
         // years of rain: black runs down walls from the eaves and sills, soot and lichen on roofs, sun-bleached tops
         vec2 rq = level || L == 4 ? vSuv * vec2(1.0 / 2.3, 1.0 / 13.0) : vec2(gq.x / 2.6, gq.y / 17.0); vec4 g3 = texture2D(uNoise, rq);
         float run = smoothstep(0.50, 0.78, g3.r * 0.62 + g1.g * 0.38) * (1.0 - inside);
-        if (L == 4) { float gl = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(gl) * vec3(1.05, 1.0, 0.92), c, 0.66) * (0.84 + 0.30 * g1.b); c = mix(c, vec3(0.055, 0.054, 0.045), run * 0.50); c = mix(c, vec3(0.105, 0.120, 0.050), smoothstep(0.55, 0.80, g2.g * 0.5 + g1.r * 0.5) * 0.42); }
+        if (L == 4) { float gl = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(gl) * vec3(1.06, 1.0, 0.92), c, 0.56) * (0.90 + 0.34 * g1.b) + 0.012; c = mix(c, vec3(0.055, 0.054, 0.045), run * 0.50); c = mix(c, vec3(0.105, 0.120, 0.050), smoothstep(0.55, 0.80, g2.g * 0.5 + g1.r * 0.5) * 0.42); }
         else if (!level && L < 2) c = mix(c, c * vec3(0.40, 0.42, 0.38), run * 0.62);
         else if (L == 5) c *= 1.0 - 0.28 * run;
       }

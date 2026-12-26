@@ -241,15 +241,15 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
     return [lerp(c[0], e[0], r), e[1] + 0.05 * (1 - r * r * r), lerp(c[2], e[2], r)];
   }, PAINT, 0.24, 0.12, false));
   if (D >= 1) {
-    const LINE: C3 = [0.004, 0.004, 0.004];
+    const LINE: C3 = [0.02, 0.02, 0.02]; // wider and paler than the gap really is, or it breaks into dots a few steps away
     const hoodY = (u: number, z: number) => shoulder(z) + 0.06 * (1 - u * u) + 0.014 * sm(0.62, 0.5, Math.abs(u)) + 0.0025;
     for (const s of [-1, 1]) {
-      P.push(sheet([-0.007, 0.007], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z) + 0.009, z], LINE, 0.9, 0, true));
+      P.push(sheet([-0.011, 0.011], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z) + 0.009, z], LINE, 0.9, 0, true));
       // wipers parked at the foot of the windscreen
       const [x0, x1] = s < 0 ? [-0.62, -0.06] : [0.05, 0.6];
       P.push(tube([[x0, 1.155, -1.075], [(x0 + x1) / 2, 1.175, -1.085], [x1, 1.165, -1.07]], 0.007, BLACK, 0.7, 0, 6));
     }
-    P.push(sheet(range(-0.88, 0.88, 14), [-0.007, 0.007], (u, o) => [u * topX(-2.38), hoodY(u, zF(u) + 0.14) + 0.009, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
+    P.push(sheet(range(-0.88, 0.88, 14), [-0.016, 0.016], (u, o) => [u * topX(-2.38), hoodY(u, zF(u) + 0.14) + 0.009, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
     P.push(sheet(range(-0.9, 0.9, 14), [-1.105, -1.075], (u, z) => [u * topX(z), hoodY(u, z), z], [0.012, 0.012, 0.013], 0.85, 0, true));
   }
   // door shut lines, handles, mirrors, side steps, arch trims

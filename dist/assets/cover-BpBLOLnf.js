@@ -1,1 +1,0 @@
-var e=()=>window.__brCover??`/assets/br/cover.jpg?v=2a6476e2`;export{e as t};
