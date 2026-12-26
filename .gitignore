@@ -7,3 +7,5 @@ coverage/
 !.env.example
 dist-preview
 __pycache__/
+# players' own data lives only on the server
+data/

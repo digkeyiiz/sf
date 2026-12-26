@@ -19,15 +19,19 @@ const PORT = Number(process.env.PORT) || 3000;
 
 // Persistent JSON profile store + per-account session tokens & sliding-window rate limiter
 const DATA_DIR = path.resolve(__dirname, 'data');
-const PROFILES_FILE = path.join(DATA_DIR, 'profiles.json');
+// The live store is never part of the repository: a deploy from Git used to put the old committed profiles.json over it.
+const PROFILES_FILE = path.join(DATA_DIR, 'players.json');
+const LEGACY_FILE = path.join(DATA_DIR, 'profiles.json');
 const profiles = new Map<string, PlayerProfile>();
 const rateLimiter = new SlidingWindowRateLimiter();
 let saveProfilesTimer: ReturnType<typeof setTimeout> | null = null;
 
 function loadProfilesFromDisk() {
+  // the first start after the move reads the old file once; the next save writes the new one
+  const from = fs.existsSync(PROFILES_FILE) ? PROFILES_FILE : LEGACY_FILE;
   try {
-    if (!fs.existsSync(PROFILES_FILE)) return;
-    const raw = fs.readFileSync(PROFILES_FILE, 'utf8');
+    if (!fs.existsSync(from)) return;
+    const raw = fs.readFileSync(from, 'utf8');
     const parsed = JSON.parse(raw) as Record<string, PlayerProfile>;
     if (parsed && typeof parsed === 'object') {
       for (const [id, prof] of Object.entries(parsed)) {
@@ -55,8 +59,15 @@ function loadProfilesFromDisk() {
         }
       }
     }
-  } catch {
-    // Start fresh if file is missing or malformed
+    if (from === LEGACY_FILE && profiles.size) scheduleSaveProfiles();
+  } catch (e) {
+    // a damaged file must never be mistaken for an empty one and overwritten: keep it aside for repair
+    console.error('player file could not be read, starting without it', e);
+    try {
+      fs.copyFileSync(from, `${from}.broken-${Date.now()}`);
+    } catch {
+      /* read-only disk */
+    }
   }
 }
 
@@ -333,9 +344,12 @@ async function startServer() {
         );
       });
     });
-    app.use(express.static(distDir));
+    // The page names the hashed scripts, so it has to be asked for every time: a kept copy would start the previous version.
+    const fresh = (res: express.Response) => void res.set('Cache-Control', 'no-cache');
+    app.use(express.static(distDir, { setHeaders: (res, file) => void (file.endsWith('.html') && fresh(res)) }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      fresh(res);
+      res.sendFile(path.join(distDir, 'index.html'), { cacheControl: false });
     });
   }
 
