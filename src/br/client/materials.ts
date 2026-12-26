@@ -356,7 +356,7 @@ export function trackMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null): THRE
 /** `goods`: the variant for stocked shelves. Kept apart because the graphics card would otherwise work out a row of bottles for every wall. */
 export function structMaterial(A: BrAssets, U: BrUniforms, csm: CSM | null, goods = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
-  patch(m, csm, goods ? 'br-goods' : 'br-struct', (s) => {
+  patch(m, csm, goods ? 'br-goods2' : 'br-struct2', (s) => {
     Object.assign(s.uniforms, U, { uSC: { value: A.structColor }, uSN: { value: A.structNormal } });
     s.vertexShader = rep(s.vertexShader, '#include <common>', `#include <common>\nattribute vec4 aData; attribute vec2 aAo; varying float vFoot; varying vec3 vTint; flat varying float vLay; flat varying vec3 vRaw; varying float vAo; varying vec2 vSuv; varying vec3 vWp;`);
     s.vertexShader = rep(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
@@ -372,11 +372,19 @@ ${goods ? GOODS_GLSL : ''}
       vec2 stN; float stR; float stM; float stS;`);
     s.fragmentShader = rep(s.fragmentShader, '#include <map_fragment>', `
       const bool goods = ${goods}; int L = goods ? 7 : int(vLay + 0.5); vec2 su = vSuv * SCL[L]; vec3 c = texture(uSC, vec3(su, float(L))).rgb;
-      if (L == 3) { float wl = dot(c, vec3(0.33)); c = mix(vec3(wl), c, 0.55); c = mix(vec3(0.128, 0.113, 0.094), c, 0.6) * 5.6; } float mean = L == 2 ? 1.0 : 1.12; c = c * vTint * mean; if (L == 3) { float wg = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(wg) * vec3(1.06, 1.0, 0.9), c, 0.62); c /= 0.86 + 0.9 * wg; }
+      if (L == 3) { float wl = dot(c, vec3(0.33)); c = mix(vec3(wl), c, 0.62); c = mix(vec3(0.128, 0.113, 0.094), c, 0.78) * 5.6; } float mean = L == 2 ? 1.0 : 1.12; c = c * vTint * mean; if (L == 3) { float wg = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(wg) * vec3(1.06, 1.0, 0.9), c, 0.62); c /= 0.86 + 0.9 * wg; }
       float flatY = abs(inverseTransformDirection(normalize(vNormal), viewMatrix).y); bool level = flatY > 0.6; vec2 gq = level ? vWp.xz : vec2(vWp.x + vWp.z, vWp.y);
       vec4 g1 = texture2D(uNoise, gq / 11.0), g2 = texture2D(uNoise, level ? gq / 5.0 : vec2(gq.x, gq.y * 0.25) / 5.0);
-      float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.68 : L == 1 ? 0.5 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * (L == 0 ? 0.53 : 0.29), cloud); // less of the painted clouds, the plaster itself stays
+      float inside = 1.0 - smoothstep(0.35, 0.75, vAo); c *= mix(0.88 + 0.22 * g1.r, 0.96 + 0.08 * g1.r, inside); float cloud = L == 0 ? 0.30 : L == 1 ? 0.22 : 0.0; if (cloud > 0.0) c = mix(c, vTint * mean * (L == 0 ? 0.53 : 0.29), cloud); // less of the painted clouds, the plaster itself stays
       if (L < 3) c *= mix(1.0, 0.86 + 0.24 * g2.g, mix(0.7, 0.25, inside));
+      if (!goods && L != 3) {
+        // years of rain: black runs down walls from the eaves and sills, soot and lichen on roofs, sun-bleached tops
+        vec2 rq = level || L == 4 ? vSuv * vec2(1.0 / 2.3, 1.0 / 13.0) : vec2(gq.x / 2.6, gq.y / 17.0); vec4 g3 = texture2D(uNoise, rq);
+        float run = smoothstep(0.50, 0.78, g3.r * 0.62 + g1.g * 0.38) * (1.0 - inside);
+        if (L == 4) { float gl = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(gl) * vec3(1.05, 1.0, 0.92), c, 0.66) * (0.84 + 0.30 * g1.b); c = mix(c, vec3(0.055, 0.054, 0.045), run * 0.50); c = mix(c, vec3(0.105, 0.120, 0.050), smoothstep(0.55, 0.80, g2.g * 0.5 + g1.r * 0.5) * 0.42); }
+        else if (!level && L < 2) c = mix(c, c * vec3(0.40, 0.42, 0.38), run * 0.62);
+        else if (L == 5) c *= 1.0 - 0.28 * run;
+      }
       // splashed soil and damp climb the first half metre of anything standing on the ground
       if (!level && !goods) { float gr = (1.0 - smoothstep(0.0, 0.95, vFoot + (g1.g - 0.62) * 0.9 + (g2.r - 0.62) * 0.6)) * mix(0.84, 0.42, inside); c = mix(c, vec3(0.105, 0.082, 0.058) * (0.7 + 0.6 * g2.b), gr); }
       stN = texture(uSN, vec3(su, float(L))).rg * 2.0 - 1.0; stS = NRM[L];

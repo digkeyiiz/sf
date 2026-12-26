@@ -14,6 +14,8 @@ export interface Part {
   x2?: number; y2?: number; z2?: number;
   /** kind 5: four corners, their normals and their texture places, counter-clockwise seen from outside */
   at?: number[]; nr?: number[]; uv?: number[];
+  /** box: only these faces are drawn (bits +x -x +y -y +z -z); left out: all */
+  f?: number;
 }
 
 /** Something printed or drawn on a wall. n: which way it faces (0 +z, 1 +x, 2 -z, 3 -x); k: which sheet of the atlas. */
@@ -95,6 +97,60 @@ class B {
       const dd = d * (1 - (i + 0.5) / n);
       this.parts.push({ k: 0, x, y: y + (i * h) / n, z, w, h: h / n, d: dd, m: -1, t: 0, c: 1 });
     }
+    if (w < 3 || (m !== MAT.tile && m !== MAT.steel)) return;
+    // what a roof is finished with: a row of cap tiles, boards up the gable, a gutter under each eave
+    const hd = d / 2;
+    const tl = m === MAT.tile;
+    const dark = (t >> 1) & 0x7f7f7f;
+    this.bar(x - w / 2 - 0.02, y + h + 0.015, z, x + w / 2 + 0.02, y + h + 0.015, z, 0.3, 0.075, m === MAT.tile ? MAT.concrete : MAT.metal, tl ? dark : 0x9aa2a5);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.bar(x + sx * (w / 2 + 0.01), y - 0.03, z + sz * (hd + 0.01), x + sx * (w / 2 + 0.01), y + h - 0.03, z, 0.035, 0.2, tl ? MAT.wood : MAT.metal, tl ? 0x8d7a62 : 0x8b9296);
+    for (const sz of [-1, 1]) {
+      this.box(x, y - 0.17, z + sz * (hd - 0.03), w, 0.15, 0.025, tl ? MAT.wood : MAT.metal, tl ? 0x8d7a62 : 0x8b9296, 0);
+      this.box(x, y - 0.13, z + sz * (hd + 0.05), w - 0.04, 0.1, 0.11, MAT.metal, 0xa9b0b2, 0);
+    }
+  }
+  /** Something stuffed and soft: pillow, cushion, rolled quilt. */
+  soft(x: number, y: number, z: number, w: number, h: number, d: number, t: number) {
+    this.parts.push({ k: 4, x, y, z, w, h, d, m: MAT.plaster, t, c: 0 });
+  }
+  /**
+   * Wooden shutters folded back against the outside wall and a pair of thin curtains inside, for the windows of a wall.
+   * `out`: which way the street lies. The opening itself stays clear.
+   */
+  windows(axis: 'x' | 'z', at: number, y: number, th: number, out: 1 | -1, openings: Array<[number, number, number, number, number?]>, wood: number, cloth: number) {
+    // which faces of a piece anyone can see: 1 to the street, 2 into the room, 4 along the wall, 8 top and bottom
+    const put = (u: number, yy: number, v: number, a: number, hh: number, b: number, m: number, t: number, see: number) => {
+      const n = axis === 'x' ? 4 : 0; // bits of the axis across the wall
+      const l = axis === 'x' ? 0 : 4;
+      const o = out > 0 ? n : n + 1;
+      const f = (see & 1 ? 1 << o : 0) | (see & 2 ? 1 << (o ^ 1) : 0) | (see & 4 ? 3 << l : 0) | (see & 8 ? 3 << 2 : 0);
+      if (axis === 'x') this.parts.push({ k: 0, x: u, y: yy, z: v, w: a, h: hh, d: b, m, t, c: 0, f });
+      else this.parts.push({ k: 0, x: v, y: yy, z: u, w: b, h: hh, d: a, m, t, c: 0, f });
+    };
+    for (const [c, w, s0, s1] of openings) {
+      if (s0 < 0.3) continue;
+      const L = w / 2 - 0.02;
+      const H = s1 - s0;
+      const o = at + out * (th / 2 + 0.05);
+      const i = at - out * (th / 2 + 0.05);
+      for (const s of [-1, 1]) {
+        const u = c + s * (w / 2 + 0.09 + L / 2);
+        // frame with slats let into it
+        for (const q of [-1, 1]) put(u + q * (L / 2 - 0.03), y + s0, o, 0.06, H, 0.035, MAT.wood, wood, 5);
+        for (const q of [0, 0.5, 1]) put(u, y + s0 + q * (H - 0.07), o, L - 0.12, 0.07, 0.034, MAT.wood, wood, 1);
+        put(u, y + s0 + 0.05, o - out * 0.004, L - 0.12, H - 0.1, 0.014, MAT.wood, (wood >> 2) & 0x3f3f3f, 1);
+        for (let k = 1; k < 10; k++) if (k !== 5) put(u, y + s0 + (k / 10) * H, o + out * 0.004, L - 0.13, 0.07, 0.016, MAT.wood, wood, 1);
+        // curtain drawn to the side, in folds
+        for (let k = 0; k < 4; k++) put(c + s * (w / 2 + 0.06 - k * 0.055), y + s0 - 0.12, i - out * (k % 2) * 0.022, 0.055, H + 0.2, 0.02, MAT.plaster, k % 2 ? cloth : (cloth & 0xfefefe) - ((cloth >> 3) & 0x1f1f1f), k > 1 ? 7 : 2);
+      }
+      put(c, y + s1 + 0.08, i, w + 0.4, 0.022, 0.022, MAT.metal, 0x8a7a5c, 2);
+    }
+  }
+  /** Rainwater pipe down a corner of the house. */
+  pipe(x: number, z: number, y0: number, y1: number, ex: number, ez: number) {
+    this.bar(ex, y1, ez, x, y1 - 0.35, z, 0.07, 0.07, MAT.metal, 0xa9b0b2);
+    this.box(x, y0, z, 0.07, y1 - 0.35 - y0, 0.07, MAT.metal, 0xa9b0b2, 0);
+    for (const f of [0.25, 0.7]) this.box(x, y0 + (y1 - y0) * f, z, 0.1, 0.03, 0.1, MAT.metal, 0x6f7679, 0);
   }
   /**
    * Straight wall with rectangular openings. axis 'x' runs along x at fixed z.
@@ -270,15 +326,40 @@ function furniture(b: B, r: Rng, x: number, y: number, z: number, kind: number) 
     for (const sx of [-0.66, 0.66]) for (const sz of [-0.34, 0.34]) b.box(x + sx, y, z + sz, 0.07, 0.72, 0.07, MAT.wood, wood, 0);
   } else if (kind === 1) {
     b.box(x, y + 0.14, z, 1.35, 0.3, 2.0, MAT.wood, 0x8b6b47);
-    b.box(x, y + 0.44, z + 0.05, 1.28, 0.16, 1.85, MAT.plaster, pick(r, [0xbfc9d6, 0xd8c3b3, 0x8fa38c]), 0);
+    const t = pick(r, [0xbfc9d6, 0xd8c3b3, 0x8fa38c]);
+    const s = z < 0 ? -1 : 1; // the head goes to the wall
+    b.box(x, y + 0.44, z, 1.28, 0.15, 1.9, MAT.plaster, 0xe6e1d4, 0);
+    for (const q of [-1, 1]) b.box(x + q * 0.64, y, z + s * 0.98, 0.07, 1.02, 0.07, MAT.wood, 0x6f5334, 0);
+    b.box(x, y + 0.5, z + s * 0.985, 1.24, 0.42, 0.035, MAT.wood, 0x8b6b47, 0);
+    b.box(x, y + 0.92, z + s * 0.985, 1.3, 0.06, 0.06, MAT.wood, 0x6f5334, 0);
+    for (const q of [-1, 1]) b.soft(x + q * 0.31, y + 0.57, z + s * 0.72, 0.56, 0.15, 0.36, 0xefeae0);
+    // blanket: turned down at the top, hanging over both sides, a fold along the foot
+    b.box(x, y + 0.585, z - s * 0.22, 1.32, 0.022, 1.36, MAT.plaster, t, 0);
+    for (const q of [-1, 1]) b.box(x + q * 0.665, y + 0.3, z - s * 0.22, 0.02, 0.3, 1.36, MAT.plaster, t, 0);
+    b.box(x, y + 0.6, z + s * 0.4, 1.33, 0.024, 0.2, MAT.plaster, 0xefeae0, 0);
+    b.soft(x + 0.06, y + 0.6, z - s * 0.72, 1.18, 0.11, 0.34, (t >> 1) & 0x7f7f7f);
   } else if (kind === 2) {
     b.box(x, y, z, 1.0, 1.95, 0.42, MAT.wood, 0x8a6a45);
-    b.box(x, y + 0.95, z + 0.215, 0.92, 0.03, 0.02, MAT.wood, 0x4f3c26, 0);
+    // plinth, cornice, two framed doors, one of them with a mirror
+    b.box(x, y + 1.93, z + 0.02, 1.08, 0.05, 0.5, MAT.wood, 0x6f5334, 0);
+    b.box(x, y, z + 0.212, 1.0, 0.09, 0.02, MAT.wood, 0x4f3c26, 0);
+    for (const q of [-1, 1]) {
+      const c = x + q * 0.245;
+      for (const e of [-1, 1]) b.box(c + e * 0.205, y + 0.11, z + 0.222, 0.06, 1.78, 0.022, MAT.wood, 0x9a7950, 0);
+      for (const e of [0.11, 0.62, 1.83]) b.box(c, y + e, z + 0.222, 0.36, 0.06, 0.022, MAT.wood, 0x9a7950, 0);
+      if (q > 0) b.box(c, y + 0.68, z + 0.216, 0.35, 1.15, 0.012, MAT.metal, 0xb9c6ca, 0);
+      b.box(x + q * 0.035, y + 0.98, z + 0.245, 0.018, 0.12, 0.022, MAT.metal, 0xb9a45a, 0);
+    }
+    b.box(x - 0.2, y + 1.98, z, 0.5, 0.2, 0.34, MAT.plaster, 0xa98a5e, 0);
   } else if (kind === 4) {
     // fridge
     const t = pick(r, [0xe4e6e6, 0xc9d6d2, 0x9fb1b8]);
     b.box(x, y + 0.04, z, 0.64, 1.62, 0.6, MAT.metal, t);
     b.box(x, y + 1.12, z + 0.305, 0.62, 0.015, 0.012, MAT.metal, 0x3a4045, 0);
+    b.box(x, y, z, 0.6, 0.05, 0.54, MAT.metal, 0x2b2f32, 0);
+    b.box(x + 0.12, y + 1.3, z + 0.306, 0.16, 0.12, 0.008, MAT.plaster, 0xd8a020, 0);
+    b.box(x + 0.05, y + 0.86, z + 0.306, 0.12, 0.17, 0.008, MAT.plaster, 0xe9e5da, 0);
+    b.soft(x + 0.05, y + 1.66, z, 0.42, 0.18, 0.3, 0xc9b48a);
     for (const h of [0.62, 1.22]) b.box(x - 0.25, y + h, z + 0.32, 0.03, 0.34, 0.035, MAT.metal, 0x50575c, 0);
   } else if (kind === 5) {
     // kitchen counter with a two-burner stove and a basin
@@ -322,8 +403,23 @@ function furniture(b: B, r: Rng, x: number, y: number, z: number, kind: number) 
     b.box(x, y + 0.012, z, 1.9, 0.012, 1.25, MAT.plaster, 0xc9b48a, 0);
     for (let i = 0; i < 5; i++) b.box(x - 0.76 + i * 0.38, y + 0.016, z, 0.12, 0.012, 1.25, MAT.plaster, t, 0);
   } else {
-    b.box(x, y, z, 1.7, 0.42, 0.8, MAT.plaster, 0x59636b);
-    b.box(x, y + 0.42, z - 0.3, 1.7, 0.42, 0.2, MAT.plaster, 0x59636b);
+    // settee: wooden frame on legs, arms with a rest on top, loose cushions
+    const t = [0x59636b, 0x7a4a3a, 0x5d6a4c, 0x8a7350][Math.abs(Math.round(x * 7 + z * 13)) % 4];
+    const lit = t + 0x0c0c0c;
+    b.box(x, y, z, 1.7, 0.42, 0.8, -1, 0);
+    b.box(x, y + 0.42, z - 0.3, 1.7, 0.42, 0.2, -1, 0);
+    for (const q of [-1, 1]) for (const e of [-0.34, 0.34]) b.box(x + q * 0.8, y, z + e, 0.07, 0.6, 0.07, MAT.wood, 0x6f5334, 0);
+    b.box(x, y + 0.18, z + 0.36, 1.62, 0.1, 0.04, MAT.wood, 0x7d5f3e, 0);
+    b.box(x, y + 0.24, z, 1.6, 0.05, 0.72, MAT.wood, 0x7d5f3e, 0);
+    b.box(x, y + 0.24, z - 0.37, 1.6, 0.62, 0.04, MAT.wood, 0x7d5f3e, 0);
+    for (const q of [-1, 1]) {
+      b.box(x + q * 0.8, y + 0.6, z, 0.1, 0.045, 0.82, MAT.wood, 0x8b6b47, 0);
+      b.soft(x + q * 0.385, y + 0.27, z + 0.03, 0.8, 0.19, 0.74, lit);
+      b.box(x + q * 0.385, y + 0.3, z + 0.03, 0.74, 0.11, 0.7, MAT.plaster, t, 0);
+      b.box(x + q * 0.385, y + 0.45, z - 0.27, 0.72, 0.37, 0.13, MAT.plaster, t, 0);
+      b.soft(x + q * 0.385, y + 0.74, z - 0.27, 0.76, 0.14, 0.17, lit);
+    }
+    b.soft(x - 0.58, y + 0.47, z - 0.1, 0.36, 0.3, 0.16, 0xb8863a);
   }
 }
 
@@ -346,7 +442,19 @@ function house(r: Rng, two: boolean): Prefab {
   const mat = brickBase ? MAT.brick : MAT.plaster;
   const tint = brickBase ? 0xffffff : wall;
   b.wall('x', hd - th / 2, -hw, hw, P, H, th, mat, tint, front);
-  b.wall('x', -hd + th / 2, -hw, hw, P, H, th, mat, tint, [[-hw * 0.4, 1.5, 0.95, 2.2], [hw * 0.62, 1.1, 0, 2.2]]);
+  const rear: typeof front = [[-hw * 0.4, 1.5, 0.95, 2.2], [hw * 0.62, 1.1, 0, 2.2]];
+  b.wall('x', -hd + th / 2, -hw, hw, P, H, th, mat, tint, rear);
+  const shut = [0x6f8a7c, 0x8a5f3c, 0x5f7f96, 0x7a4a34, 0x9a8a62][Math.floor(W * 7 + roof) % 5];
+  const cloth = [0xc9a58a, 0x9fb1b8, 0xb9b58c, 0xc7b7a0][(wall >> 3) % 4];
+  b.windows('x', hd - th / 2, P, th, 1, front, shut, cloth);
+  b.windows('x', -hd + th / 2, P, th, -1, rear, shut, cloth);
+  b.windows('z', -hw + th / 2, P, th, -1, [[0, 1.4, 0.95, 2.2]], shut, cloth);
+  b.windows('z', hw - th / 2, P, th, 1, [[hd * 0.35, 1.4, 0.95, 2.2]], shut, cloth);
+  // skirting along the inner faces
+  b.dado('x', hd - th, -hw + th, hw - th, P, -1, 0x7d6a52, front, 0.11);
+  b.dado('x', -hd + th, -hw + th, hw - th, P, 1, 0x7d6a52, rear, 0.11);
+  b.dado('z', -hw + th, -hd + th, hd - th, P, 1, 0x7d6a52, [], 0.11);
+  b.dado('z', hw - th, -hd + th, hd - th, P, -1, 0x7d6a52, [], 0.11);
   b.wall('z', -hw + th / 2, -hd + th, hd - th, P, H, th, mat, tint, [[0, 1.4, 0.95, 2.2]]);
   b.wall('z', hw - th / 2, -hd + th, hd - th, P, H, th, mat, tint, [[hd * 0.35, 1.4, 0.95, 2.2]]);
   b.nav.push({ out: [0, hd + 2.0], in: [0, hd - 1.4] }, { out: [hw * 0.62, -hd - 1.8], in: [hw * 0.62, -hd + 1.4] });
@@ -389,6 +497,9 @@ function house(r: Rng, two: boolean): Prefab {
     b.wall('x', -hd + th / 2, -hw, hw, top, H2, th, MAT.plaster, wall, [[-hw * 0.4, 1.5, 0.9, 2.15], [hw * 0.45, 1.5, 0.9, 2.15]]);
     b.wall('z', -hw + th / 2, -hd + th, hd - th, top, H2, th, MAT.plaster, wall, [[0, 1.4, 0.9, 2.15]]);
     b.wall('z', hw - th / 2, -hd + th, hd - th, top, H2, th, MAT.plaster, wall, [[hd * 0.6, 1.2, 0.9, 2.15]]);
+    b.windows('x', hd - th / 2, top, th, 1, [[-hw * 0.52, 1.5, 0.9, 2.15], [hw * 0.6, 1.5, 0.9, 2.15]], shut, cloth);
+    b.windows('x', -hd + th / 2, top, th, -1, [[-hw * 0.4, 1.5, 0.9, 2.15], [hw * 0.45, 1.5, 0.9, 2.15]], shut, cloth);
+    b.windows('z', -hw + th / 2, top, th, -1, [[0, 1.4, 0.9, 2.15]], shut, cloth);
     // balcony
     b.box(hw * 0.1, top - 0.2, hd + 0.7, 4.2, 0.18, 1.4, MAT.concrete, 0xc4c0b6);
     b.box(hw * 0.1, top + 0.0, hd + 1.36, 4.2, 0.9, 0.07, MAT.wood, 0x9a7a50);
@@ -416,8 +527,15 @@ function house(r: Rng, two: boolean): Prefab {
   }
   b.box(0, top, 0, W, 0.12, D, MAT.wood, 0xc9b896);
   b.gable(0, top + 0.12, 0, W + 1.1, D * 0.27, D + 1.3, MAT.tile, roof);
-  // wall-mounted AC unit + water jar
+  for (const s of [-1, 1]) b.pipe(s * (hw + 0.05), -s * (hd - 0.3), 0.05, top + 0.05, s * (hw + 0.2), -s * (hd + 0.66));
+  // wall-mounted AC unit with its grille, bracket and pipe, the power meter, water jar
   b.box(-hw - 0.2, P + 2.2, -hd * 0.5, 0.36, 0.55, 0.85, MAT.metal, 0xe4e6e6, 0);
+  b.box(-hw - 0.386, P + 2.26, -hd * 0.5 + 0.1, 0.012, 0.43, 0.46, MAT.metal, 0x3a4045, 0);
+  for (let i = 0; i < 6; i++) b.box(-hw - 0.395, P + 2.29 + i * 0.07, -hd * 0.5 + 0.1, 0.01, 0.018, 0.46, MAT.metal, 0xc9cdcd, 0);
+  for (const q of [-0.3, 0.3]) b.box(-hw - 0.2, P + 2.14, -hd * 0.5 + q, 0.42, 0.05, 0.04, MAT.metal, 0x6f7679, 0);
+  b.box(-hw - 0.03, 0.2, -hd * 0.5 + 0.36, 0.05, P + 2.0, 0.06, MAT.plaster, 0xd9d6cc, 0);
+  b.box(hw * 0.27, P + 1.5, hd + 0.06, 0.2, 0.28, 0.1, MAT.metal, 0x9aa2a5, 0);
+  b.box(hw * 0.27, P + 1.78, hd + 0.03, 0.03, 1.1, 0.03, MAT.metal, 0x55595a, 0);
   b.cyl(hw + 0.85, -0.3, -hd * 0.4, 0.42, 1.15, MAT.concrete, 0x9a7358);
   return b.done(W, D);
 }
@@ -440,6 +558,11 @@ function stilt(r: Rng): Prefab {
   b.wall('x', -hd + th / 2, -hw, hw, y, 2.6, th, MAT.wood, wood, [[-hw * 0.45, 1.2, 0.85, 2.0], [hw * 0.45, 1.2, 0.85, 2.0]], 0x6d4f31);
   b.wall('z', -hw + th / 2, -hd + th, hd - th, y, 2.6, th, MAT.wood, wood, [[0, 1.2, 0.85, 2.0]], 0x6d4f31);
   b.wall('z', hw - th / 2, -hd + th, hd - th, y, 2.6, th, MAT.wood, wood, [[0, 1.2, 0.85, 2.0]], 0x6d4f31);
+  const shut = [0x5f7f96, 0x6f8a7c, 0x7a5a3a][Math.floor(roof / 7) % 3];
+  b.windows('x', hd - th / 2, y, th, 1, [[-hw * 0.5, 1.2, 0.85, 2.0]], shut, 0xb9a58a);
+  b.windows('x', -hd + th / 2, y, th, -1, [[-hw * 0.45, 1.2, 0.85, 2.0], [hw * 0.45, 1.2, 0.85, 2.0]], shut, 0xb9a58a);
+  b.windows('z', -hw + th / 2, y, th, -1, [[0, 1.2, 0.85, 2.0]], shut, 0xb9a58a);
+  b.windows('z', hw - th / 2, y, th, 1, [[0, 1.2, 0.85, 2.0]], shut, 0xb9a58a);
   for (const s of [-1, 1]) b.box(s * hw, y, hd + 1.1, 0.07, 0.85, 2.2, MAT.wood, 0x85633f);
   b.box(-hw * 0.32, y, hd + 2.16, W * 0.68, 0.85, 0.07, MAT.wood, 0x85633f);
   b.stairs(hw * 0.68, hd + 2.2 + 3.1, 3, -0.15, F + 0.31, 3.1, 1.5, MAT.wood, 0x8f6c45, 3, 6);

@@ -74,6 +74,32 @@ function tube(pts: C3[], r: number, col: C3, rough: number, metal: number, seg =
   return finish(g, col, rough, metal);
 }
 
+/** Letters on a number plate, seven strokes each: top, upper right, lower right, bottom, lower left, upper left, middle. The game's own initials and a made-up number. */
+const GLYPH: Record<string, string> = { S: '1011011', I: '0110000', 4: '0110011', 0: '1111110', 7: '1110000', 1: '0110000' };
+function plate(P: THREE.BufferGeometry[], m: THREE.Matrix4, w: number, h: number, D: number) {
+  const put = (bw: number, bh: number, d: number, x: number, y: number, z: number, c: C3, r = 0.45) => P.push(box(bw, bh, d, m.clone().multiply(T(x, y, z)), c, r, 0.1));
+  put(w, h, 0.01, 0, 0, 0, [0.60, 0.60, 0.57]);
+  if (D < 1) return;
+  const INK: C3 = [0.02, 0.02, 0.022];
+  const e = h * 0.035;
+  for (const q of [-1, 1]) {
+    put(w * 0.96, e, 0.002, 0, q * h * 0.45, 0.006, INK);
+    put(e, h * 0.9, 0.002, q * w * 0.48, 0, 0.006, INK);
+  }
+  const txt = 'SI 4071';
+  const [cw, ch, k] = [w * 0.088, h * 0.46, h * 0.075];
+  [...txt].forEach((t, i) => {
+    const on = GLYPH[t];
+    if (!on) return;
+    const x = (i - 3) * w * 0.127;
+    const y = h * 0.11;
+    const at: Array<[number, number, number, number]> = [[0, ch / 2, cw, k], [cw / 2, ch / 4, k, ch / 2 + k], [cw / 2, -ch / 4, k, ch / 2 + k], [0, -ch / 2, cw, k], [-cw / 2, -ch / 4, k, ch / 2 + k], [-cw / 2, ch / 4, k, ch / 2 + k], [0, 0, cw, k]];
+    const mid = t === 'I' || t === '1' ? -cw / 2 : 0;
+    at.forEach(([gx, gy, gw, gh], j) => on[j] === '1' && put(gw, gh, 0.002, x + gx + mid, y + gy, 0.006, INK));
+  });
+  put(w * 0.46, h * 0.075, 0.002, 0, -h * 0.31, 0.006, INK); // the province, too small to read
+}
+
 const SILL = 0.44;
 const shoulder = (z: number) => lerp(0.98, 1.1, sm(-2.5, -1.15, z)) + 0.03 * sm(-1.15, -0.6, z) + 0.035 * sm(0.96, 1.06, z);
 
@@ -131,7 +157,33 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
   for (const s of [-1, 1]) {
     const a = s < 0 ? -0.97 : 0.64;
     P.push(face(a, a + 0.33, 0.765, 0.93, 0.018, [0.02, 0.022, 0.025], 0.12, 0.3, 6));
-    P.push(face(a + 0.03, a + 0.3, 0.79, 0.905, 0.026, [0.78, 0.82, 0.88], 0.06, 0.55, 6));
+    // the lamp: a bright bowl, a second one for the high beam, an amber corner, bars pressed into the glass
+    P.push(face(a + 0.03, a + 0.3, 0.785, 0.91, 0.022, [0.30, 0.31, 0.33], 0.16, 0.85, 6));
+    const am = s < 0 ? a + 0.03 : a + 0.255;
+    P.push(face(am, am + 0.045, 0.785, 0.91, 0.03, [0.62, 0.24, 0.03], 0.1, 0.1, 2));
+    if (D >= 1) for (const [q, rr] of [[0.115, 0.054], [0.215, 0.045]] as const) {
+      const u = s < 0 ? a + 0.33 - q : a + q;
+      const X = u * topX(-2.41);
+      const tilt = Math.atan2(zF(u + 0.02) - zF(u - 0.02), 0.04 * topX(-2.41));
+      const M = T(X, 0.848, zF(u) - 0.03, 0, -tilt, 0);
+      const ring = (r0: number, r1: number, z0: number, z1: number, c: C3, ro: number, me: number) => {
+        const g = new THREE.LatheGeometry([new THREE.Vector2(r0, z0), new THREE.Vector2(r1, z1)], 18);
+        g.rotateX(-Math.PI / 2);
+        g.applyMatrix4(M);
+        for (const flip of [false, true]) {
+          const h = g.clone();
+          if (flip) {
+            const ix = h.index!.array as Uint16Array;
+            for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
+            h.computeVertexNormals();
+          }
+          P.push(finish(h, c, ro, me));
+        }
+      };
+      ring(rr, rr * 0.86, 0.012, 0.010, [0.55, 0.56, 0.58], 0.12, 0.95);
+      ring(rr * 0.86, rr * 0.30, 0.010, -0.012, [0.82, 0.84, 0.88], 0.08, 0.9);
+      ring(rr * 0.30, 0.0005, -0.004, 0.006, [0.92, 0.93, 0.90], 0.2, 0.0);
+    }
     P.push(finish(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).applyMatrix4(T(s * 0.62, 0.55, -2.69, Math.PI / 2)), [0.75, 0.78, 0.8], 0.1, 0.4));
   }
   // bumpers wrap around the corners
@@ -149,8 +201,11 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
   P.push(face(-0.5, 0.5, 0.46, 0.6, 0.158, [0.012, 0.013, 0.014], 0.7, 0.1));
   // tailgate, lamps; the shared taxi is open at the back
   if (type !== 1) P.push(sheet(U, range(0, 1, 4), (u, v) => [u * 0.86, lerp(0.64, shoulder(2.5), v), 2.5 + 0.012 * Math.sin(v * Math.PI)], PAINT, 0.26, 0.12));
-  if (type !== 1) P.push(box(1.3, 0.24, 0.012, T(0, 0.93, 2.512), PAINT, 0.3, 0.12, 0.004), box(0.24, 0.05, 0.03, T(0, 1.02, 2.525), BLACK, 0.5, 0.2, 0.008), box(0.36, 0.13, 0.012, T(0, 0.8, 2.52), [0.62, 0.62, 0.6], 0.5, 0.1, 0.004));
-  for (const s of [-1, 1]) P.push(box(0.1, 0.32, 0.07, T(s * 0.845, 0.94, 2.485), [0.42, 0.012, 0.01], 0.12, 0.1, 0.02), box(0.085, 0.07, 0.075, T(s * 0.845, 0.86, 2.488), [0.75, 0.74, 0.7], 0.12, 0.1, 0.02));
+  if (type !== 1) P.push(box(1.3, 0.24, 0.012, T(0, 0.93, 2.512), PAINT, 0.3, 0.12, 0.004), box(0.24, 0.05, 0.03, T(0, 1.02, 2.525), BLACK, 0.5, 0.2, 0.008), box(0.42, 0.018, 0.03, T(0, 0.885, 2.53), BLACK, 0.5, 0.2, 0.006));
+  if (type !== 1) plate(P, T(0, 0.8, 2.52), 0.36, 0.135, D);
+  plate(P, T(0, 0.55, -2.752, 0, Math.PI, 0), 0.34, 0.125, D);
+  for (const s of [-1, 1]) P.push(box(0.1, 0.32, 0.07, T(s * 0.845, 0.94, 2.485), [0.36, 0.008, 0.007], 0.1, 0.05, 0.02), box(0.085, 0.06, 0.075, T(s * 0.845, 0.835, 2.488), [0.62, 0.62, 0.60], 0.1, 0.1, 0.02), box(0.085, 0.06, 0.075, T(s * 0.845, 1.05, 2.488), [0.60, 0.20, 0.02], 0.1, 0.05, 0.02));
+  if (D >= 1) for (const s of [-1, 1]) for (let i = 0; i < 9; i++) P.push(box(0.088, 0.004, 0.004, T(s * 0.845, 0.80 + i * 0.034, 2.527), [0.10, 0.006, 0.005], 0.3, 0));
   // bed interior
   const bz0 = 1.02;
   const bz1 = 2.45;
@@ -185,6 +240,18 @@ function truckBody(type: number, D: number): THREE.BufferGeometry {
     const c: C3 = [0, 1.77, 0.23];
     return [lerp(c[0], e[0], r), e[1] + 0.05 * (1 - r * r * r), lerp(c[2], e[2], r)];
   }, PAINT, 0.24, 0.12, false));
+  if (D >= 1) {
+    const LINE: C3 = [0.004, 0.004, 0.004];
+    const hoodY = (u: number, z: number) => shoulder(z) + 0.06 * (1 - u * u) + 0.014 * sm(0.62, 0.5, Math.abs(u)) + 0.0025;
+    for (const s of [-1, 1]) {
+      P.push(sheet([-0.0035, 0.0035], range(-2.36, -1.09, 12), (o, z) => [s * 0.88 * topX(z) + o, hoodY(0.88, z), z], LINE, 0.9, 0, true));
+      // wipers parked at the foot of the windscreen
+      const [x0, x1] = s < 0 ? [-0.62, -0.06] : [0.05, 0.6];
+      P.push(tube([[x0, 1.155, -1.075], [(x0 + x1) / 2, 1.175, -1.085], [x1, 1.165, -1.07]], 0.007, BLACK, 0.7, 0, 6));
+    }
+    P.push(sheet(range(-0.88, 0.88, 14), [-0.0035, 0.0035], (u, o) => [u * topX(-2.38), hoodY(u, -2.38) - 0.004, zF(u) + 0.14 + o], LINE, 0.9, 0, true));
+    P.push(sheet(range(-0.9, 0.9, 14), [-1.105, -1.075], (u, z) => [u * topX(z), hoodY(u, z), z], [0.012, 0.012, 0.013], 0.85, 0, true));
+  }
   // door shut lines, handles, mirrors, side steps, arch trims
   for (const s of [-1, 1]) {
     for (const z of [-1.02, -0.05, 0.93]) P.push(sheet([z - 0.005, z + 0.005], range(Math.max(0.47, bottom(z) + 0.01), shoulder(z) - 0.004, 8), (q, y) => [s * (sideX(y, q) + 0.0025), y, q], [0.004, 0.004, 0.004], 0.9, 0, s > 0));
@@ -340,7 +407,8 @@ function tukBody(type: number, D: number): THREE.BufferGeometry {
     P.push(tube([[s * 0.5, 0.96, -0.98], [s * 0.66, 1.06, -0.96]], 0.007, BLACK, 0.5, 0.3, 2), box(0.12, 0.09, 0.02, T(s * 0.7, 1.1, -0.95, 0, s * -0.2), BLACK, 0.4, 0.2, 0.01), box(0.1, 0.07, 0.004, T(s * 0.7, 1.1, -0.938, 0, s * -0.2), [0.5, 0.53, 0.56], 0.04, 0.9));
   }
   both(range(-1, 1, n(12)), range(0, 1, n(6)), (u, v) => [u * 0.63, lerp(0.34, 0.86, v), 1.4 + 0.02 * Math.sin(v * Math.PI) - 0.03 * Math.pow(Math.abs(u), 6)], PAINT, [0.05, 0.05, 0.05]);
-  P.push(box(0.34, 0.13, 0.012, T(0, 0.52, 1.425), [0.62, 0.62, 0.6], 0.5, 0.1), tube([[-0.6, 0.33, 1.42], [-0.5, 0.33, 1.52], [0.5, 0.33, 1.52], [0.6, 0.33, 1.42]], 0.022, CHROME, 0.2, 0.9, n(12)));
+  plate(P, T(0, 0.52, 1.428), 0.34, 0.13, D);
+  P.push(tube([[-0.6, 0.33, 1.42], [-0.5, 0.33, 1.52], [0.5, 0.33, 1.52], [0.6, 0.33, 1.42]], 0.022, CHROME, 0.2, 0.9, n(12)));
   // driver's stool over the engine box, bench with a pleated back
   P.push(box(0.46, 0.2, 0.42, T(0, 0.41, -0.1), [0.035, 0.035, 0.035], 0.7, 0.2, 0.02), box(0.44, 0.08, 0.4, T(0, 0.55, -0.1), VINYL, 0.4, 0, 0.03));
   P.push(box(1.16, 0.26, 0.44, T(0, 0.43, 0.92), [0.035, 0.035, 0.035], 0.7, 0.2), box(1.14, 0.1, 0.5, T(0, 0.61, 0.9), [0.34, 0.03, 0.03], 0.42, 0, 0.035));
@@ -398,7 +466,8 @@ function salengBody(type: number, D: number): THREE.BufferGeometry {
   }, PAINT, 0.24, 0.12, s > 0 !== f));
   P.push(sheet(range(-1, 1, n(10)), range(0, 1, n(16)), (u, v) => [X + u * lerp(0.095, 0.125, sm(0, 0.5, v)) * (1 - 0.25 * sm(0.85, 1, v)), 0.76 + 0.045 * sm(0, 0.12, v) * (1 - Math.pow(Math.abs(u), 3)) + 0.045 * sm(0.45, 0.6, v) - 0.03 * sm(0.9, 1, v), lerp(-0.04, 0.82, v)], [0.018, 0.018, 0.02], 0.72, 0, true));
   for (const s of [-1, 1]) P.push(sheet(range(0, 1, n(16)), [0, 1], (v, y) => [X + s * lerp(0.095, 0.125, sm(0, 0.5, v)) * (1 - 0.25 * sm(0.85, 1, v)), lerp(0.7, 0.76 + 0.045 * sm(0.45, 0.6, v) - 0.03 * sm(0.9, 1, v), y), lerp(-0.04, 0.82, v)], [0.018, 0.018, 0.02], 0.72, 0, s > 0));
-  P.push(box(0.13, 0.07, 0.04, T(X, 0.76, 0.875, -0.25), [0.42, 0.012, 0.01], 0.12, 0.1, 0.015), box(0.16, 0.11, 0.008, T(X, 0.58, 0.95, -0.2), [0.62, 0.62, 0.6], 0.5, 0.1));
+  P.push(box(0.13, 0.07, 0.04, T(X, 0.76, 0.875, -0.25), [0.42, 0.012, 0.01], 0.12, 0.1, 0.015));
+  plate(P, T(X, 0.58, 0.95, -0.2), 0.17, 0.115, D);
   P.push(tube([[X - 0.1, 0.8, 0.55], [X - 0.11, 0.87, 0.75], [X - 0.08, 0.87, 0.93], [X + 0.08, 0.87, 0.93], [X + 0.11, 0.87, 0.75], [X + 0.1, 0.8, 0.55]], 0.011, CHROME, 0.2, 0.9, n(18)));
   // --- engine and running gear
   P.push(box(0.2, 0.17, 0.27, T(X, 0.35, 0.02), ALU, 0.45, 0.6, 0.03));
@@ -677,21 +746,52 @@ function carMaterial(color: number, noise: THREE.Texture, adopt: (m: THREE.Mater
     s.uniforms.uPaint = uP;
     s.uniforms.uBurn = uB;
     s.uniforms.uNoise = { value: noise };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aPbr; varying vec3 vPbr; varying vec3 vOp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr; vOp = position;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aPbr; varying vec3 vPbr; varying vec3 vOp; varying vec3 vOc; varying vec3 vOn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr; vOp = position; vOn = normal; vOc = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vPbr; varying vec3 vOp; uniform vec3 uPaint; uniform float uBurn; uniform sampler2D uNoise; float brDirt;
-        float cn3(vec3 p){ return mix(texture2D(uNoise, p.zy * vec2(0.21, 0.33)).r, texture2D(uNoise, p.xz * 0.27 + 0.4).g, 0.5); }`)
+        varying vec3 vPbr; varying vec3 vOp; varying vec3 vOc; varying vec3 vOn; uniform vec3 uPaint; uniform float uBurn; uniform sampler2D uNoise; float brDirt; bool brPane;
+        float cn3(vec3 p){ return mix(texture2D(uNoise, p.zy * vec2(0.21, 0.33)).r, texture2D(uNoise, p.xz * 0.27 + 0.4).g, 0.5); }
+        // what shows through a cab: the far windows, or seats and dashboard in the dark
+        vec3 brCab(vec3 o, vec3 d) {
+          vec3 lo = vec3(-0.74, 0.5, -0.98), hi = vec3(0.74, 1.76, 0.92), e = max((lo - o) / d, (hi - o) / d);
+          float t = min(e.x, min(e.y, e.z)); vec3 q = o + d * t;
+          float open = step(1.17, q.y) * step(q.y, 1.68) * (t == e.y ? 0.0 : 1.0) * (t == e.x ? step(-0.86, q.z) * smoothstep(0.05, 0.08, abs(q.z + 0.03)) * step(q.z, 0.80) : step(abs(q.x), 0.62));
+          vec3 far = mix(vec3(0.13, 0.15, 0.10), vec3(0.42, 0.50, 0.56), smoothstep(-0.10, 0.22, d.y + (q.y - 1.42) * 0.35)) * open;
+          vec3 dim = vec3(0.020, 0.019, 0.018) * (0.6 + 1.2 * smoothstep(0.7, 1.4, q.y));
+          float tz = (0.34 - o.z) / d.z; vec3 s = o + d * tz; // seat backs and head rests
+          if (tz > 0.0 && tz < t) { float sx = abs(abs(s.x) - 0.36); if ((sx < 0.23 && s.y < 1.30) || (sx < 0.12 && s.y < 1.50 && s.y > 1.32)) { far = vec3(0.0); dim = vec3(0.034, 0.032, 0.030); } }
+          return far * 0.42 + dim;
+        }`)
       .replace('#include <color_fragment>', `
-        diffuseColor.rgb = vPbr.z > 0.5 ? uPaint * vColor.r : vColor.rgb;
+        bool paint = vPbr.z > 0.5; brPane = vPbr.x < 0.052 && vPbr.y < 0.01; vec3 on = normalize(vOn);
+        diffuseColor.rgb = paint ? uPaint * vColor.r : vColor.rgb;
         float dn = cn3(vOp) * 0.6 + cn3(vOp * 4.3 + 3.0) * 0.4;
-        brDirt = clamp(smoothstep(1.02, 0.34, vOp.y + (dn - 0.5) * 0.5) * 0.8 + 0.09 * dn, 0.0, 0.85) * (1.0 - uBurn);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.125, 0.07), brDirt * (0.45 + 0.55 * dn));
+        float splash = smoothstep(1.02, 0.34, vOp.y + (dn - 0.5) * 0.5), film = smoothstep(0.35, 0.95, on.y) * (0.10 + 0.22 * smoothstep(0.42, 0.62, dn)) + 0.20 * smoothstep(0.5, 0.95, on.z) * smoothstep(1.5, 0.6, vOp.y);
+        brDirt = clamp(splash * 0.8 + 0.09 * dn + film, 0.0, 0.85) * (1.0 - uBurn);
+        if (paint) { float sun = smoothstep(0.6, 0.98, on.y) * smoothstep(0.40, 0.66, cn3(vOp * 1.7 + 9.0)); vec3 fade = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.80) * 1.08 + 0.012; diffuseColor.rgb = mix(diffuseColor.rgb, fade, sun * 0.8); }
+        vec3 soil = mix(vec3(0.19, 0.125, 0.07), vec3(0.30, 0.255, 0.20), clamp(film * 2.0 - splash, 0.0, 1.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, soil, brDirt * (0.45 + 0.55 * dn));
+        if (brPane) {
+          float wipe = on.z < -0.35 ? 1.0 - smoothstep(0.50, 0.53, min(length(vOp.xy - vec2(-0.40, 1.13)), length(vOp.xy - vec2(0.24, 1.13)))) : 0.0;
+          brDirt = (0.10 + 0.20 * smoothstep(0.45, 0.7, dn) + 0.16 * smoothstep(1.30, 1.12, vOp.y)) * (1.0 - 0.85 * wipe) * (1.0 - uBurn);
+          diffuseColor.rgb = mix(vec3(0.004), vec3(0.24, 0.215, 0.175), brDirt);
+        }
         if (uBurn > 0.5) diffuseColor.rgb = mix(vec3(0.018, 0.017, 0.016), vec3(0.16, 0.065, 0.028), smoothstep(0.52, 0.8, dn) * 0.8);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(vPbr.x, 0.95, max(brDirt, uBurn)), 0.045, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y * (1.0 - brDirt) * (1.0 - uBurn);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(brPane ? mix(0.05, 0.4, brDirt) : mix(paint ? max(vPbr.x, 0.42) : vPbr.x, 0.95, max(brDirt, uBurn)), 0.045, 1.0); if (uBurn > 0.5) roughnessFactor = 0.95;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y * (1.0 - brDirt) * (1.0 - uBurn);')
+      .replace('#include <opaque_fragment>', `
+        if (uBurn < 0.5 && (paint || brPane)) {
+          // clear lacquer over the colour, and glass: both mirror the sky, more so at a glancing angle
+          vec3 vN = normal, vV = normalize(vViewPosition); float nv = saturate(dot(vN, vV)), fr = 0.045 + 0.955 * pow(1.0 - nv, 5.0); if (brPane) fr = 0.075 + 0.925 * pow(1.0 - nv, 5.0);
+          #ifdef USE_ENVMAP
+          vec3 sky = getIBLRadiance(vV, vN, brPane ? 0.03 : 0.07) * (brPane ? 1.0 : 1.15); outgoingLight = outgoingLight * (1.0 - fr * 0.6) + sky * fr * (1.0 - brDirt) * (brPane ? 1.25 : 1.0);
+          #endif
+          if (brPane) { vec3 vd = normalize(vOp - vOc); outgoingLight += (abs(vOp.x) < 0.9 && vOp.y > 1.05 && vOp.y < 1.85 && abs(vOp.z) < 1.2 ? brCab(vOp + vd * 0.02, vd) : vec3(0.10, 0.12, 0.11)) * (1.0 - fr) * (1.0 - brDirt) * clamp(dot(getIBLIrradiance((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), vec3(0.33)) * 0.55, 0.02, 1.4); }
+        }
+        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'br-car';
+  m.customProgramCacheKey = () => 'br-car2';
   return m;
 }
 

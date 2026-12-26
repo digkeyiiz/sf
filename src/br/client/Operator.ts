@@ -1131,6 +1131,31 @@ export class Operator {
           tgt.y = this.root.position.y + 0.05 + Math.max(0, r) * 0.05;
           this.ik(sd + 'Arm', sd + 'ForeArm', sd + 'Hand', tgt, V().copy(bodyR).multiplyScalar(sg).addScaledVector(UP, -0.6));
         }
+      } else if (close && trot > 0.05 && !s.swim && !s.sit && !s.using && !this.gesture && lp < 0.3 && this.air < 0.5) {
+        // running empty-handed: the clip carries its arms wide like a wrestler. Here elbows stay bent and brush the ribs,
+        // each hand travels from the hip to the breastbone, opposite to the leg on its side
+        const wv = Math.cos(this.gait * Math.PI * 2 - 0.35);
+        const amp = 0.46 + 0.34 * spr;
+        for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) {
+          const sh = B[sd + 'Arm'].getWorldPosition(V());
+          const el = B[sd + 'ForeArm'].getWorldPosition(V());
+          const cur = B[sd + 'Hand'].getWorldPosition(V());
+          const [l1, l2] = [sh.distanceTo(el), el.distanceTo(cur)];
+          const sw2 = wv * sg;
+          const th = -0.24 + amp * sw2 + (sw2 < 0 ? 0.12 * sw2 : 0);
+          const fl2 = th + 1.52 + 0.30 * sw2; // closes as it comes up, opens behind the hip
+          el.copy(sh).addScaledVector(UP, -Math.cos(th) * l1).addScaledVector(fwdV, Math.sin(th) * l1).addScaledVector(right, sg * (0.15 + 0.03 * Math.abs(sw2)) * l1);
+          const fd = V().copy(UP).multiplyScalar(-Math.cos(fl2)).addScaledVector(fwdV, Math.sin(fl2)).addScaledVector(right, -sg * (0.16 + 0.20 * Math.max(0, sw2))).normalize();
+          const tgt = V().copy(el).addScaledVector(fd, l2);
+          const wt = clamp(trot * 1.15, 0, 1) * (1 - cr);
+          cur.lerp(tgt, wt);
+          this.ik(sd + 'Arm', sd + 'ForeArm', sd + 'Hand', cur, V().copy(el).sub(sh.add(tgt).multiplyScalar(0.5)));
+          if (wt > 0.5) {
+            const ax = this.K.axes;
+            this.hand(sd + 'Hand', sd === 'Left' ? ax.lf : ax.rf, sd === 'Left' ? ax.lp : ax.rp, fd, V().copy(right).multiplyScalar(-sg).addScaledVector(UP, -0.25));
+            for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 1; i <= 3; i++) B[`${sd}Hand${f}${i}`]?.quaternion.setFromAxisAngle(t1.set(0, 0, 1), 0.62 + i * 0.1);
+          }
+        }
       } else if (!s.swim && !s.sit && !s.using && !this.gesture && lp < 0.3 && cr > 0.08 && !moving) {
         // poised unarmed crouch balance: elbows naturally bent near thighs/ribs instead of dangling straight to the ground
         const poise = cr * (1 - lp) * clamp(1 - speed / 0.6, 0, 1);
@@ -1415,8 +1440,9 @@ export class Operator {
     this.muzzle.copy(muzzleOf(id, this.att, t1)).applyQuaternion(qa).add(G);
     const wrist = (p: [number, number, number], ox: number, oy: number, oz: number) => V().set(p[0] + ox, p[1] + oy, p[2] + oz).applyQuaternion(qa).add(G);
     const dn = V().set(0, -1, 0);
-    const pr = V().copy(right).multiplyScalar(0.76 + flat * 0.32).addScaledVector(dn, 0.85);
-    const pl = V().copy(right).multiplyScalar(-0.42 - flat * 0.35).addScaledVector(dn, 0.95);
+    const tuck = low * run * (1 - flat); // elbows come in to the ribs once the feet hurry
+    const pr = V().copy(right).multiplyScalar(0.76 + flat * 0.32 - 0.46 * tuck).addScaledVector(dn, 0.85);
+    const pl = V().copy(right).multiplyScalar(-0.42 - flat * 0.35 + 0.26 * tuck).addScaledVector(dn, 0.95);
     const fr = V().set(-0.08, 0.24, -0.96).applyQuaternion(qa);
     this.ik('RightArm', 'RightForeArm', 'RightHand', wrist(an.r, 0.024, -0.032, 0.068).addScaledVector(fr, this.reach[0]), pr);
     this.hand('RightHand', K.axes.rf, K.axes.rp, fr, V().set(-1, -0.08, 0.10).applyQuaternion(qa));
