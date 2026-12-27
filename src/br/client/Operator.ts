@@ -1085,7 +1085,7 @@ export class Operator {
           const w = g.u * g.u * (3 - 2 * g.u);
           let y = lerp(S2.from, S2.y, S2.y > S2.from ? Math.min(1, w * 1.6) : w);
           // a leg that climbs is folded less than one that swings through on the flat
-          y -= 0.55 * Math.max(0, S2.y - S2.from) * Math.sin(Math.PI * g.u);
+          y -= 1.9 * Math.max(0, S2.y - S2.from) * g.u * g.u * (1 - g.u);
           // over the edge of a step, not through it
           if (Math.abs(S2.y - S2.from) > 0.09) y = Math.max(y, this.K.ground!(f.x + this.wayX * 0.14, f.z + this.wayZ * 0.14, s.y) + 0.03 - g.y + this.frame.ankle);
           return y - s.y;
