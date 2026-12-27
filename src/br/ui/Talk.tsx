@@ -90,7 +90,8 @@ export function TalkBox({ ch, to, id, hint, tools }: { ch: 'room' | 'dm'; to?: s
     return () => chat.read('');
   }, [ch, to, id]);
   const last = list.at(-1)?.id;
-  useEffect(() => end.current?.scrollTo({ top: 1e6 }), [last]);
+  // newer browsers answer a scroll with a promise, which an effect must not hand back
+  useEffect(() => void end.current?.scrollTo({ top: 1e6 }), [last]);
   return (
     <div className="say-box">
       <div className="say-bl" ref={end} aria-live="polite">{list.length ? list.map((l) => <Row key={l.id} l={l} />) : <i>{hint}</i>}</div>
