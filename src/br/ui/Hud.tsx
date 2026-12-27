@@ -5,6 +5,7 @@ import { Bomb, ChevronsUp, Cloud, CloudRainWind, Crosshair, Flag, Flame, House, 
 import { GUNS, THROWN, itemName, type ItemId } from '../shared/items';
 import { MODE } from '../shared/sim';
 import type { BrHud, BrResult, FeedItem } from '../client/BrGame';
+import { chat } from '../client/chat';
 import { label, usePrefs, type BrKey } from '../client/prefs';
 import { ui } from '../client/uiSound';
 import { ItemIcon } from './ItemIcon';
@@ -238,7 +239,7 @@ export function Hints({ h }: { h: BrHud }) {
   const old = performance.now() - t0 > 150_000;
   const rows: Array<[BrKey[], string]> = [[['bag'], 'กระเป๋า'], [['map'], 'แผนที่'], ...(h.fpp ? [] : [[['view'], 'สลับไหล่กล้อง'] as [BrKey[], string]]), [['leanL', 'leanR'], 'เอียงตัว'], [['crouch'], 'ย่อ'], [['prone'], 'หมอบ']];
   if (h.team.length) rows.push([['ping'], 'ชี้เป้าให้ทีม']);
-  if (h.mic) rows.push([['talk'], 'เปิด-ปิดไมค์ทีม'], [['chat'], 'พิมพ์คุยกับทีม']);
+  if (h.mic) rows.push([['talk'], 'เปิด-ปิดไมค์ทีม'], ...(chat.on() ? [[['chat'], 'พิมพ์คุยกับทีม'] as [BrKey[], string]] : []));
   return <div className="hint" style={{ opacity: old || h.near.length || h.ads ? 0 : 0.92 }}>{rows.map(([k, t]) => <div key={t}><span>{k.map((x) => <K key={x} k={x} />)}</span><span>{t}</span></div>)}</div>;
 }
 export function Down({ k, touch, onGiveUp }: { k: NonNullable<BrHud['knocked']>; touch: boolean; onGiveUp: () => void }) {

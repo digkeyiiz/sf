@@ -21,7 +21,7 @@ import { takeStage } from './Backdrop';
 import { coverUrl } from './cover';
 import { BrTouch } from './BrTouch';
 import { MicCard, People, TeamTalk } from './Talk';
-import { chat } from '../client/chat';
+import { chat, useChat } from '../client/chat';
 import { InviteSheet } from './Invite';
 import { Cross } from './Cross';
 import { Coach, COACH_ALL } from './Coach';
@@ -109,6 +109,7 @@ export function BrMatch(p: BrMatchProps) {
   const [showResult, setShowResult] = useState(false);
   const [ui, setUi] = useState<null | 'inv' | 'map' | 'menu' | 'invite' | 'mic' | 'people'>(null);
   const [typing, setTyping] = useState(false);
+  const talk = useChat();
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const touch = resolveTouchControls(p.settings.inputMode) || (p.settings.inputMode === 'auto' && detectTouchDevice());
@@ -202,7 +203,7 @@ export function BrMatch(p: BrMatchProps) {
           closed: (m) => (setLost(false), setErr(m)),
           lost: setLost,
           ui: openUi,
-          chat: () => setTyping(true),
+          chat: () => chat.on() && setTyping(true),
         },
       });
       if (dead) {
@@ -370,7 +371,7 @@ export function BrMatch(p: BrMatchProps) {
           {killMsg && <KillLine key={killMsg.t} n={killMsg.n} head={killMsg.head} d={killMsg.d} kills={h.kills} />}
           <div className={`ts ${Zm ? 'low' : ''}`}>{toasts.map((t) => <div key={t.id}>{t.m}</div>)}</div>
           {p.kind === 'online' && !ui && <TeamTalk open={typing} touch={touch} onClose={() => setTyping(false)} onPeople={() => openUi('people')} />}
-          {touch && calm && game.current && <div style={{ inset: 0, pointerEvents: 'auto', textShadow: 'none' }}><BrTouch game={game.current} h={h} onUi={openUi} onChat={() => setTyping(true)} scale={p.settings.touchButtonScale} /></div>}
+          {touch && calm && game.current && <div style={{ inset: 0, pointerEvents: 'auto', textShadow: 'none' }}><BrTouch game={game.current} h={h} onUi={openUi} onChat={talk.on ? () => setTyping(true) : undefined} scale={p.settings.touchButtonScale} /></div>}
         </div>
       )}
       {live && result && F && !showResult && <div className="vc"><div className="hd" style={result.win ? { color: 'var(--signal)' } : undefined}>{F.red === F.blue ? 'เสมอ' : result.win ? 'ฝั่งคุณชนะ' : 'ฝั่งคุณแพ้'}</div><p>{F.red} ต่อ {F.blue}</p></div>}
@@ -400,7 +401,7 @@ export function BrMatch(p: BrMatchProps) {
             <h1>{opts ? 'ตั้งค่า' : 'หยุดพัก'}</h1>
             {opts ? <button type="button" className="sub" onClick={() => (snd.back(), closeOpts())}>กลับ</button> : <span style={{ fontSize: 18, color: 'var(--mist)' }}>แมตช์ยังเดินต่อ หาที่กำบังก่อนเปิดหน้านี้</span>}
           </header>
-          {opts ? <Settings s={p.settings} onS={p.onSettings} inMatch /> : <Pause field={!!F} onClose={close} onInvite={p.friends ? () => { close(); openUi('invite'); } : undefined} onPeople={h?.mic ? () => { close(); openUi('people'); } : undefined} onSettings={() => setOpts(true)} onLeave={leave} />}
+          {opts ? <Settings s={p.settings} onS={p.onSettings} inMatch /> : <Pause field={!!F} onClose={close} onInvite={p.friends ? () => { close(); openUi('invite'); } : undefined} onPeople={h?.mic && talk.on ? () => { close(); openUi('people'); } : undefined} onSettings={() => setOpts(true)} onLeave={leave} />}
         </div>
       )}
       {ui === 'mic' && !err && <MicCard onNo={() => close()} onYes={() => { close(); game.current?.toggleTalk(); }} />}

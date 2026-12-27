@@ -56,7 +56,7 @@ const best = (h: BrHud) => {
   const order: ItemId[] = h.hp < 45 ? ['firstaid', 'gauze', 'skewer', 'coconut'] : h.hp < 78 ? ['gauze', 'skewer', 'firstaid', 'coconut'] : ['skewer', 'coconut', 'gauze', 'firstaid'];
   return order.find(has) ?? 'gauze';
 };
-export function BrTouch({ game, h, onUi, onChat, scale }: { onChat: () => void; game: BrGame; h: BrHud; onUi: (w: 'inv' | 'map' | 'menu') => void; scale: number }) {
+export function BrTouch({ game, h, onUi, onChat, scale }: { onChat?: () => void; game: BrGame; h: BrHud; onUi: (w: 'inv' | 'map' | 'menu') => void; scale: number }) {
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const [vh, setVh] = useState(() => (typeof window === 'undefined' ? 400 : window.innerHeight));
   const mv = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -153,7 +153,7 @@ export function BrTouch({ game, h, onUi, onChat, scale }: { onChat: () => void; 
           {h.team.length > 0 && <Btn label="ชี้เป้า" k={0.72} onDown={() => game.pingDown()} onMove={(x, y) => game.pingMove(x, y)} onUp={() => game.pingUp()} style={{ right: `calc(${safeR} + ${S * 0.84}px)`, top: 50 }}><MapPin className="w-4 h-4" /></Btn>}
           {h.team.length > 0 && <Btn label="ตามมา" k={0.72} onDown={() => game.say(0)} style={{ right: `calc(${safeR} + ${S * 1.68}px)`, top: 50 }}><Megaphone className="w-4 h-4" /></Btn>}
           {h.mic && <Btn label="เปิด-ปิดไมค์ทีม" k={0.72} on={h.mic.on} onDown={() => game.toggleTalk()} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 2.52 : 0.84)}px)`, top: 50 }}>{h.mic.on ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4 opacity-75" />}</Btn>}
-          {h.mic && <Btn label="พิมพ์คุยกับทีม" k={0.72} onDown={() => {}} onUp={onChat} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 3.36 : 1.68)}px)`, top: 50 }}><MessageSquare className="w-4 h-4" /></Btn>}
+          {h.mic && onChat && <Btn label="พิมพ์คุยกับทีม" k={0.72} onDown={() => {}} onUp={onChat} style={{ right: `calc(${safeR} + ${S * (h.team.length ? 3.36 : 1.68)}px)`, top: 50 }}><MessageSquare className="w-4 h-4" /></Btn>}
           <div className="tb-r">
             {h.guns.map((g, i) => g && (
               <button key={i} type="button" onPointerDown={() => game.slot(i)} className={`tb-g ${h.cur === i ? 'on' : ''}`}>

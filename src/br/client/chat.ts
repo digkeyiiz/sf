@@ -4,13 +4,15 @@ import { softSay, type Channel, type ChatAck, type ChatLine, type Talkmate } fro
 
 export interface Line extends ChatLine { /** when it arrived here, for fading */ seen: number }
 interface State {
+  /** the server knows typed talk; an older one stays silent, and then nothing about it is on screen */
+  on: boolean;
   lines: Record<Channel, Line[]>;
   /** lines of a friend not looked at yet, by conversation */
   fresh: Record<string, number>;
   people: Talkmate[];
   blocked: Array<{ key: string; name: string }>;
 }
-let st: State = { lines: { team: [], room: [], dm: [] }, fresh: {}, people: [], blocked: [] };
+let st: State = { on: false, lines: { team: [], room: [], dm: [] }, fresh: {}, people: [], blocked: [] };
 const subs = new Set<() => void>();
 const ears = new Set<(l: Line) => void>();
 const put = (p: Partial<State>) => {
@@ -24,7 +26,11 @@ let wired = false;
 function wire() {
   if (wired) return;
   wired = true;
-  getSocket().on('chat:line', (l: ChatLine) => {
+  const s = getSocket();
+  const knock = () => s.timeout(8000).emit('chat:who', { ch: 'room' }, (err: unknown) => st.on === !err || put({ on: !err }));
+  s.on('connect', knock);
+  if (s.connected) knock();
+  s.on('chat:line', (l: ChatLine) => {
     if (!l || !st.lines[l.ch]) return;
     const line: Line = { ...l, text: softSay(l.text), seen: Date.now() };
     const fresh = l.ch === 'dm' && !l.me && l.with && l.with !== open ? { ...st.fresh, [l.with]: (st.fresh[l.with] ?? 0) + 1 } : st.fresh;
@@ -40,6 +46,7 @@ const ask = (e: string, q: object) =>
   });
 
 export const chat = {
+  on: () => st.on,
   say: (ch: Channel, text: string, to?: string) => ask('chat:say', { ch, text, to }),
   /** who is here, who is blocked, and what was said before */
   async look(ch: Channel, to?: string) {

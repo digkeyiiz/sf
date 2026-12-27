@@ -15,12 +15,14 @@ import { SIDE } from '../shared/arena';
 import { hoverSound, Hull, menuKeys, Option, Stepper } from './parts';
 import { Logo } from './Logo';
 import { People, RoomNote, TalkBox } from './Talk';
+import { useChat } from '../client/chat';
 
 const TEAMS = ['A', 'B', 'C', 'D'];
 
 /** Waiting room for friends: everyone stands on the quay together, everyone can invite, the leader deploys the room. */
 export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: PartyApi; friends?: FriendsApi; gift?: GiftBox; onEnter: () => void; onLeave: () => void }) {
   const p = party.state!;
+  const talk = useChat();
   const [sentTo, setSentTo] = useState<Record<string, boolean>>({});
   const onlineFriends = (friends?.friends ?? []).filter((f) => f.status === 'online' && !p.members.some((m) => m.name === f.name));
   const tdm = p.game === 'tdm';
@@ -102,7 +104,7 @@ export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: 
                 </div>
               );
             })}
-            <div className="rm-t"><TalkBox ch="room" hint="พิมพ์คุยกันได้ทั้งห้อง คนนอกห้องไม่เห็น" tools={<button type="button" className="mn-icon" aria-label="ปิดเสียงหรือบล็อก" title="ปิดเสียงหรือบล็อก" onClick={() => setWho(true)}><Users size={18} /></button>} /></div>
+            {talk.on && <div className="rm-t"><TalkBox ch="room" hint="พิมพ์คุยกันได้ทั้งห้อง คนนอกห้องไม่เห็น" tools={<button type="button" className="mn-icon" aria-label="ปิดเสียงหรือบล็อก" title="ปิดเสียงหรือบล็อก" onClick={() => setWho(true)}><Users size={18} /></button>} /></div>}
           </section>
           <span className="gap" />
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
