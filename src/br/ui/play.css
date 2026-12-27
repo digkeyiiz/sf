@@ -204,3 +204,6 @@
 @media (max-height: 480px) { .bg-o .gc { grid-template-columns: 30px 1fr auto; min-height: 29px; padding: 2px 0 4px; } .gc small, .bg-o li:last-child:not(.gc) { display: none; } .gc > .ii, .gc-0 { grid-row: 1; width: 30px; height: 24px; } .gc > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gc > i { left: 42px; bottom: 1px; height: 2px; } }
 @media (max-height: 480px) { .sb { padding: 3px 24px 7px; left: 18px; clip-path: none; } .zs { padding: 0 20px 4px; } .zs b { font-size: 22px; } }
 @media (prefers-reduced-motion: reduce) { .life.low, .kick, .fe { animation: none; } }
+/* from the beach into the boat: out of the dark, so the cut is not seen */
+.hu-dip { inset: 0; background: #04100f; animation: hu-dip 1.5s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
+@keyframes hu-dip { 0%, 22% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }

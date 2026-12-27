@@ -796,6 +796,8 @@ function carMaterial(color: number, noise: THREE.Texture, adopt: (m: THREE.Mater
 }
 
 export interface Car {
+  /** the engine turns over with nobody at the wheel */
+  idle?: boolean;
   id: number;
   type: number;
   paint: number;
@@ -858,6 +860,13 @@ export class VehicleView {
       this.skins[t] = { near, wheel, far: coarse(mid, 0.075) };
       this.skins[t].far.computeBoundingSphere();
     });
+  }
+  /** The foremost point of a body, in its own frame. */
+  tip(type: number) {
+    const p = this.skins[type].near.attributes.position;
+    let i = 0;
+    for (let k = 1; k < p.count; k++) if (p.getZ(k) < p.getZ(i)) i = k;
+    return { y: p.getY(i), z: p.getZ(i) };
   }
   init(list: Vehicle[]) {
     for (const c of this.cars) c.g?.removeFromParent();

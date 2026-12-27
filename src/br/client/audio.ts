@@ -315,7 +315,7 @@ export class BrAudio {
 
   private motors(dt: number, s: AudioScene) {
     const near = s.cars
-      .filter((c) => !c.dead && (c.driver >= 0 || Math.abs(c.v) > 0.6))
+      .filter((c) => !c.dead && (c.driver >= 0 || c.idle || Math.abs(c.v) > 0.6))
       .map((c) => ({ c, d: c.id === s.own ? 0 : Math.hypot(c.x - s.cam.x, c.y - s.cam.y, c.z - s.cam.z) }))
       .filter((q) => q.d < 230)
       .sort((a, b) => a.d - b.d)
@@ -669,11 +669,13 @@ export class BrAudio {
     this.burst(t, 0.16, 'lowpass', 900, 160, 0.8, 0.9, pan);
     this.burst(t + 0.02, 0.05, 'bandpass', 2600, 1800, 2, 0.4, pan);
   }
-  starter(type = 0) {
+  /** `at`: somebody else's engine, somewhere else. */
+  starter(type = 0, at?: { x: number; y: number; z: number }) {
     if (!this.boot()) return;
     const c = clip('car.start');
     // a small engine spins up faster and higher
-    if (c) return this.ears()?.play(c, 0.5, null, 0, 0, { wet: 0.05, delay: 0.25, rate: { truck: 1, bus: 0.92, cub: 1.55, bike: 1.6, tuk: 1.4, tail: 0.86 }[MAKE_OF[type] ?? 'truck'] });
+    if (c) return this.ears()?.play(c, at ? 0.42 / (1 + (Math.hypot(at.x - this.cam.x, at.z - this.cam.z) / 16) ** 1.4) : 0.5, at ? at.x : null, at?.y ?? 0, at?.z ?? 0, { wet: at ? 0.14 : 0.05, delay: 0.25, rate: { truck: 1, bus: 0.92, cub: 1.55, bike: 1.6, tuk: 1.4, tail: 0.86 }[MAKE_OF[type] ?? 'truck'] });
+    if (at) return;
     const t = this.ctx!.currentTime + 0.18;
     for (let i = 0; i < 4; i++) this.tone(t + i * 0.09, 0.08, 'sawtooth', 95, 120, 0.12);
     this.burst(t + 0.36, 0.4, 'lowpass', 700, 200, 1, 0.5);

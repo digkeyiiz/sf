@@ -354,6 +354,7 @@ export function BrMatch(p: BrMatchProps) {
           {(h.reload > 0 || h.use > 0) && <Progress v={h.use > 0 ? h.use : h.reload} text={h.use > 0 ? (h.useName === 'ช่วยเพื่อน' ? 'กำลังช่วยเพื่อน อย่าขยับ' : `กำลังใช้${h.useName}`) : 'บรรจุกระสุน'} />}
           {!touch && p.settings.showKeyHints && !learning && onFoot && !h.car && calm && !sailing && <Hints h={h} />}
           {h.knocked && <Down k={h.knocked} touch={touch} onGiveUp={() => game.current?.act({ t: 'giveup' })} />}
+          {sailing && <i className="hu-dip" aria-hidden />}
           {sailing && <><TitleCard lines={title} />{h.car && <Landfall h={h} touch={touch} total={total.current} />}</>}
           {wait && gone && !(ui === 'map') && (
             <Countdown h={h} online={p.kind === 'online'}>

@@ -29,9 +29,10 @@ import { StormView } from './stormView';
 import { DISTRICTS, districtAt } from '../shared/island';
 import { stormOver, type Zone } from '../shared/storm';
 import { gameCode, prefs } from './prefs';
+import { Harbour } from './harbour';
 import { Wakes } from './wake';
 import { VehicleView, type Car } from './vehicles';
-import { wheelSpots, VEHICLES, cannotShoot, hiddenSeat, makeVehicle, pushFromVehicles, rayVehicle, rollVehicles, seatOf, stepVehicle, vehicleDistance, vehicleToWorld, type Vehicle } from '../shared/vehicle';
+import { BOATS, VANS, musterOf, wheelSpots, VEHICLES, cannotShoot, hiddenSeat, makeVehicle, pushFromVehicles, rayVehicle, rollVehicles, seatOf, stepVehicle, vehicleDistance, vehicleToWorld, type Vehicle } from '../shared/vehicle';
 import { BrAudio } from './audio';
 import { tr } from '../../i18n';
 import { queueIcons } from './icons';
@@ -340,6 +341,10 @@ export class BrGame {
       return m > 0.5 ? clamp((m - 0.62) / 0.3, 0, 0.7) : 1 - m;
     });
     this.scene.add(this.cars.group);
+    if (!o.game || o.game === 'br') {
+      this.harbour = new Harbour(this.world, adopt, this.cars.tip(3));
+      this.scene.add(this.harbour.group);
+    }
     this.wakes = new Wakes(this.view.U);
     this.scene.add(this.wakes.mesh);
     adopt(this.nadeMat);
@@ -364,8 +369,8 @@ export class BrGame {
   /** Compile shaders behind the loading screen so the drop does not stutter. */
   async warmup() {
     const heard = this.audio.prepare(8, this.o.game === 'zom');
-    const quay = this.world.pois.find((q) => q.id === 'port')!;
-    this.cam.position.set(quay.x + 60, quay.h + 2, quay.z + 20);
+    const muster = musterOf(this.world);
+    this.cam.position.set(muster.x + muster.lx * 6, this.world.heightAt(muster.x, muster.z) + 3, muster.z + muster.lz * 6);
     this.vm.preload(GUN_IDS);
     this.vm.set('ac5');
     // things that only turn up later in the match have to be in the scene once, or their first appearance costs a hitch
@@ -438,11 +443,9 @@ export class BrGame {
     this.view.rain.onThunder = (s, near) => this.later(s, () => this.audio.thunder(near));
     this.setRoster(i.roster);
     this.lootView.dirty = true;
-    const quay = this.world.pois.find((p) => p.id === 'port')!;
-    this.M.x = quay.x + 104;
-    this.M.z = quay.z + 26;
-    this.M.y = this.world.groundAt(this.M.x, this.M.z, quay.h + 2);
-    this.yaw = -Math.PI / 2;
+    const m = musterOf(this.world);
+    Object.assign(this.M, { x: m.x, z: m.z, y: this.world.heightAt(m.x, m.z) });
+    this.yaw = m.yaw;
     if (this.zom) {
       Object.assign(this.M, { x: DEAD.x, z: DEAD.z, y: this.world.heightAt(DEAD.x, DEAD.z) });
       this.yaw = 0.6;
@@ -1637,6 +1640,14 @@ export class BrGame {
     this.cars.update(this.past, this.time, dt, this.cam.position, 1 / Math.max(0.12, Math.tan((this.cam.fov * Math.PI) / 360) * 1.6), this.drive);
     // a passenger sits where the vehicle is now, not where it was a frame ago: at speed that is half a metre
     if (this.inCar()) this.cars.seat(this.me!.veh, this.me!.seat, this.M);
+    if (this.harbour && this.snap) {
+      const boats = this.cars.cars.slice(-BOATS - VANS);
+      if (this.snap.ph === 'lobby') this.harbour.update(dt, this.time, this.snap.cd ?? 99, boats, (c) => this.audio.starter(c.type, { x: c.x, y: 0.8, z: c.z }));
+      else {
+        this.harbour.leave(boats);
+        this.harbour = null;
+      }
+    }
     this.carFx(dt);
     this.updateRemotes(dt);
     this.updateArc();
@@ -2002,6 +2013,7 @@ export class BrGame {
     M.swim = false;
     M.stance = 1;
   }
+  private harbour: Harbour | null = null;
   private wakes!: Wakes;
   private carFx(dt: number) {
     const cam = this.cam.position;
@@ -2053,7 +2065,7 @@ export class BrGame {
             if (Math.random() < 0.35) this.fx.emit({ x: q.x, y: 0.12, z: q.z, vx: Math.cos(c.yaw) * s * 0.8, vy: 0.5, vz: -Math.sin(c.yaw) * s * 0.8, max: 0.3, s0: 0.22, s1: 0.55, r: 0.86 * day, g: 0.92 * day, b: 0.95 * day, a: 0.42, kind: FX.spray, rot: s * -0.5, grav: 3 });
           }
         }
-        if (!c.dead && d < 60 && (c.driver >= 0 || sp > 0.6) && (c.smoke += dt * (3 + load * 5)) > 1) {
+        if (!c.dead && d < 60 && (c.driver >= 0 || c.idle || sp > 0.6) && (c.smoke += dt * (3 + load * 5)) > 1) {
           c.smoke = 0;
           const e = vehicleToWorld(c, 0.25, 1.56, 3.85, { x: 0, y: 0, z: 0 });
           this.fx.emit({ ...e, vx: Math.sin(c.yaw) * (0.6 + sp * 0.2), vy: 0.9 + load, vz: Math.cos(c.yaw) * (0.6 + sp * 0.2), max: 0.7 + Math.random() * 0.5, s0: 0.07, s1: 0.5 + load * 0.3, r: 0.12, g: 0.12, b: 0.13, a: 0.1 + load * 0.14, drag: 1.2, spin: 0.6 });

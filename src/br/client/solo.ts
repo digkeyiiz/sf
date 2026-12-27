@@ -13,9 +13,11 @@ export class Solo {
   private acc = 0;
   constructor(world: World, private o: SoloOpt, private out: { events(e: BrEvent[]): void; snap(s: Snapshot): void }) {
     const tdm = o.game === 'tdm';
-    this.sim = new BrSim(world, { seed: o.seed, size: tdm ? TDM.side * 2 : o.size, bots: true, level: o.level, lobby: 6, squad: tdm ? 1 : o.squad, game: o.game });
+    this.sim = new BrSim(world, { seed: o.seed, size: tdm ? TDM.side * 2 : o.size, bots: true, level: o.level, lobby: o.game === 'br' ? 11 : 6, squad: tdm ? 1 : o.squad, game: o.game });
     this.me = this.sim.addPlayer('me', o.name, false, undefined, o.look);
     this.me.rtt = 0;
+    // somebody to wait with
+    this.sim.fill(12);
   }
   init(): BrInit {
     return { seed: this.sim.opt.seed, you: this.me.idx, taken: [], dropped: [], roster: this.sim.roster(), level: this.sim.opt.level, game: this.o.game, view: this.o.view };

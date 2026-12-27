@@ -82,6 +82,44 @@ export const VEHICLES: VehicleSpec[] = [
 /** Vehicles set aside at the end of the list until a match needs them: landing boats, then grocery trucks. */
 export const BOATS = 64;
 export const VANS = 4;
+export interface Muster { x: number; z: number; /** facing the sea */ yaw: number; /** toward the land */ lx: number; lz: number; boats: Array<{ x: number; z: number; yaw: number }> }
+const musters = new WeakMap<World, Muster>();
+/** Where everybody waits for the start: the beach beside the ferry quay, with the first boats drawn up in a row. */
+export function musterOf(w: World): Muster {
+  const had = musters.get(w);
+  if (had) return had;
+  const q = w.pois.find((p) => p.id === 'port')!;
+  // the outward slope of the beach, taken over a wide stretch so that the row does not follow every dent
+  let lx = 0;
+  let lz = 0;
+  const cx = q.x + 146;
+  const cz = q.z + 78;
+  for (const d of [8, 16, 24]) {
+    lx += w.heightAt(cx + d, cz) - w.heightAt(cx - d, cz);
+    lz += w.heightAt(cx, cz + d) - w.heightAt(cx, cz - d);
+  }
+  const L = Math.hypot(lx, lz) || 1;
+  lx /= L;
+  lz /= L;
+  const boats: Muster['boats'] = [];
+  for (let i = 0; i < 12; i++) {
+    const s = (i - 5.5) * 4.3;
+    const a = Math.sin(i * 2.3) * 0.09;
+    const [bx, bz] = [cx - lz * s, cz + lx * s];
+    // out from the land until the bow only just rests on the sand
+    for (let d = -30; d < 60; d += 0.25) {
+      const x = bx - lx * d;
+      const z = bz - lz * d;
+      if (w.heightAt(x + lx * 3.4, z + lz * 3.4) > -0.24) continue;
+      boats.push({ x, z, yaw: Math.atan2(-lx, -lz) + a });
+      break;
+    }
+  }
+  const mid = boats[Math.floor(boats.length / 2)] ?? { x: cx, z: cz };
+  const m: Muster = { x: mid.x + lx * 13.5, z: mid.z + lz * 13.5, yaw: Math.atan2(lx, lz), lx, lz, boats };
+  musters.set(w, m);
+  return m;
+}
 export const wheelSpots = (s: VehicleSpec): Array<[number, number]> => s.wheels ?? [[-s.track, s.axF], [s.track, s.axF], [-s.track, s.axR], [s.track, s.axR]];
 /** Seats where the hands are full or the cab is in the way. */
 export const cannotShoot = (type: number, seat: number) => VEHICLES[type].seats[seat]?.[3] ?? true;
@@ -233,7 +271,9 @@ export function rollVehicles(w: World, seed: number): Vehicle[] {
     const n = rd.pts.length / 2;
     for (let i = 40 + Math.floor(r() * 40); i < n - 30; i += 75 + Math.floor(r() * 60)) roadSpot(rd, i, r() < 0.4 ? 5 : 0);
   }
-  for (let i = 0; i < BOATS + VANS; i++) out.push(makeVehicle(out.length, i < BOATS ? 3 : VEHICLES.length - 1, i % 5, 1010, -90, -1010 + i, 0));
+  const line = musterOf(w).boats;
+  for (let i = 0; i < BOATS + VANS; i++) if (line[i]) out.push(makeVehicle(out.length, 3, i % 5, line[i].x, 0, line[i].z, line[i].yaw));
+  else out.push(makeVehicle(out.length, i < BOATS ? 3 : VEHICLES.length - 1, i % 5, 1010, -90, -1010 + i, 0));
   return out;
 }
 

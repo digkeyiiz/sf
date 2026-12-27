@@ -16,7 +16,7 @@ import { PART, WALLS, WOUND, pierce, type Part } from './ballistics.ts';
 import { coverAt, easeOff, findCover, fright, shaky, veil, type Cover } from './tactics.ts';
 import { trail } from './trail.ts';
 import { wayOut, type WayOut } from './wayout.ts';
-import { BOATS, VANS, VEHICLES, cannotShoot, settle, packVehicle, pushFromVehicles, rayTyre, rayVehicle, rollVehicles, stepVehicle, vehicleDistance, vehicleToWorld, type DriveInput, type Vehicle } from './vehicle.ts';
+import { BOATS, VANS, VEHICLES, cannotShoot, musterOf, settle, packVehicle, pushFromVehicles, rayTyre, rayVehicle, rollVehicles, stepVehicle, vehicleDistance, vehicleToWorld, type DriveInput, type Vehicle } from './vehicle.ts';
 
 /**
  * Survival match simulation. Pure TypeScript with no DOM and no Node APIs, so the
@@ -441,12 +441,17 @@ export class BrSim {
       kills: 0, dmgDone: 0, headshots: 0, reloadAt: 0, useAt: 0, useItem: null, lastShot: -9, lastLoud: -9, shotSeq: 0, airY: 0, rtt: 80, hist: new Float64Array(HIST * 6), hp0: 0, histN: 0,
       veil: 1, veilAt: 0, lastHitBy: -1, diedAt: 0, place: 0, connected: true, radioAt: -9, landAt: 0, away: false, ai: null, lastIn: 0, bud: 6, at: 0, co: NaN, bleed: 0, clotAt: 0, legAt: 0, armAt: 0, wet: 0, mt: 0, mx: 0, mz: 0, fixAt: -9, veh: -1, seat: 0, snaps: 0, hitCar: -9, climb: false, cocked: false, puff: false, zed, kit: 0, backAt: 0, safe: 0, hurtAt: -99, deaths: 0, knockHow: 'zone', knock: false, knocks: 0, knockBy: -1, reviving: -1, reviveAt: 0,
     };
-    // waiting area: the head of the ferry quay
-    const quay = this.world.pois.find((q) => q.id === 'port')!;
-    p.x = quay.x + 104 + (this.rng() - 0.5) * 11;
-    p.z = quay.z + 26 + (this.rng() - 0.5) * 15;
-    p.y = this.world.groundAt(p.x, p.z, quay.h + 2);
-    p.yaw = this.rng() * 6.28;
+    // waiting area: on the sand behind the boats, looking out to sea; crews stand together
+    const m = musterOf(this.world);
+    const crew = this.players.filter((q) => q.team === p.team && q.mode === MODE.wait);
+    const k = this.players.length ? ((p.team * 5) % 11) - 5 : 0;
+    const along = crew.length ? 0 : k * 3.9 + (this.rng() - 0.5) * 2;
+    const back = crew.length ? 0 : (this.rng() - 0.6) * 6;
+    const turn = crew.length * 1.9 + p.team;
+    p.x = (crew[0]?.x ?? m.x - m.lz * along + m.lx * back) + (crew.length ? Math.cos(turn) * 1.9 : 0);
+    p.z = (crew[0]?.z ?? m.z + m.lx * along + m.lz * back) + (crew.length ? Math.sin(turn) * 1.9 : 0);
+    p.y = this.world.groundAt(p.x, p.z, this.world.heightAt(p.x, p.z) + 2);
+    p.yaw = m.yaw + (bot ? (this.rng() - 0.5) * 2.6 : 0);
     if (this.field) this.stand(p);
     if (this.horde) {
       const k = idx * 1.6;
@@ -690,6 +695,15 @@ export class BrSim {
     if (this.phase !== 'lobby') return;
     if (this.field) return this.startField();
     if (this.horde) return this.startTown();
+    this.fill(this.opt.size);
+    this.launch();
+    this.phase = 'sail';
+    this.startAt = this.t;
+    this.nextVan = this.t + 135;
+  }
+  /** Bots for the empty places: a first few to stand on the beach while waiting, everybody at the start. */
+  fill(upTo: number) {
+    if (this.phase !== 'lobby' || this.field || this.horde) return;
     const used = new Set(this.players.map((p) => p.name));
     if (this.opt.bots) {
       const sq = this.opt.squad ?? 1;
@@ -697,7 +711,7 @@ export class BrSim {
       for (const p of this.players) if (p.mode !== MODE.dead) room.set(p.team, (room.get(p.team) ?? 0) + 1);
       let next = Math.max(-1, ...this.players.map((p) => p.team)) + 1;
       // whoever left while waiting gives the place back
-      const size = Math.min(255, this.opt.size + this.players.filter((p) => p.mode === MODE.dead).length);
+      const size = Math.min(255, upTo + this.players.filter((p) => p.mode === MODE.dead).length);
       const seatFor = () => {
         for (const [k, n] of room) if (n < sq && !this.closed.has(k)) {
           room.set(k, n + 1);
@@ -714,10 +728,6 @@ export class BrSim {
         this.addPlayer('bot' + this.players.length, n, true, tm, botLook(this.rng));
       }
     }
-    this.launch();
-    this.phase = 'sail';
-    this.startAt = this.t;
-    this.nextVan = this.t + 135;
   }
 
   /** One long-tail boat for every team, each bound for its own beach. */
@@ -743,7 +753,7 @@ export class BrSim {
       load[i]++;
     }
     const at = new Array(L.length).fill(0);
-    const base = this.vehicles.findIndex((v) => VEHICLES[v.type].boat && v.y < -50);
+    const base = this.vehicles.length - BOATS - VANS;
     let n = 0;
     for (const [team, crew] of teams) {
       const l = L[used.get(team)!];
