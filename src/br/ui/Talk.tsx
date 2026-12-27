@@ -53,12 +53,12 @@ export function TeamTalk({ open, touch, onClose, onPeople }: { open: boolean; to
   };
   if (!open && !list.length) return null;
   return (
-    <div className={`tk ${open ? 'open' : ''}`}>
-      {list.length > 0 && <div className="tk-l" aria-live="polite">{list.map((l) => <Row key={l.id} l={l} tag />)}</div>}
+    <div className={`say-hud ${open ? 'open' : ''}`}>
+      {list.length > 0 && <div className="say-l" aria-live="polite">{list.map((l) => <Row key={l.id} l={l} tag />)}</div>}
       {open && (
         <>
-          {err && <p className="tk-e">{err}</p>}
-          <div className="tk-q">{QUICK.map((q) => <button key={q} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => void go(q)}>{q}</button>)}</div>
+          {err && <p className="say-e">{err}</p>}
+          <div className="say-q">{QUICK.map((q) => <button key={q} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => void go(q)}>{q}</button>)}</div>
           <form onSubmit={(e) => (e.preventDefault(), void go(text))}>
             <input
               ref={box} value={text} maxLength={SAY_MAX} placeholder="พิมพ์คุยกับทีม" aria-label="พิมพ์คุยกับทีม" enterKeyHint="send" autoComplete="off"
@@ -92,9 +92,9 @@ export function TalkBox({ ch, to, id, hint, tools }: { ch: 'room' | 'dm'; to?: s
   const last = list.at(-1)?.id;
   useEffect(() => end.current?.scrollTo({ top: 1e6 }), [last]);
   return (
-    <div className="tb">
-      <div className="tb-l" ref={end} aria-live="polite">{list.length ? list.map((l) => <Row key={l.id} l={l} />) : <i>{hint}</i>}</div>
-      {err && <p className="tk-e">{err}</p>}
+    <div className="say-box">
+      <div className="say-bl" ref={end} aria-live="polite">{list.length ? list.map((l) => <Row key={l.id} l={l} />) : <i>{hint}</i>}</div>
+      {err && <p className="say-e">{err}</p>}
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send(text).then((ok) => ok && setText('')); }}>
         <input className="fld" value={text} maxLength={SAY_MAX} placeholder="พิมพ์ข้อความ" aria-label="พิมพ์ข้อความ" enterKeyHint="send" autoComplete="off" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
         <button type="submit" className="mn-icon" aria-label="ส่ง" disabled={!text.trim()}><SendHorizontal size={18} /></button>
@@ -118,10 +118,10 @@ export function People({ ch, onClose }: { ch: 'team' | 'room'; onClose: () => vo
   };
   return (
     <div className="fd pn" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pl">
+      <div className="say-pl">
         <header><h2>ปิดเสียงหรือบล็อก</h2><button type="button" aria-label="ปิด" onClick={onClose} className="mn-icon"><X size={22} /></button></header>
         <p>ปิดเสียง: คุณจะไม่ได้ยินและไม่เห็นข้อความของคนนั้น เขาไม่รู้ตัว<br />บล็อก: ต่างคนต่างไม่ได้ยินกันทุกแมตช์ และเลิกเป็นเพื่อนกัน</p>
-        {err && <p className="tk-e">{err}</p>}
+        {err && <p className="say-e">{err}</p>}
         <ul>
           {!c.people.length && <li><i>ยังไม่มีผู้เล่นคนอื่นที่นี่</i></li>}
           {c.people.map((p) => (
@@ -143,7 +143,7 @@ export function Blocked({ ch = 'room' }: { ch?: 'team' | 'room' }) {
   useEffect(() => void chat.look(ch), [ch]);
   if (!c.blocked.length) return null;
   return (
-    <div className="pl-b">
+    <div className="say-pb">
       <h3>คนที่บล็อกไว้</h3>
       <ul>{c.blocked.map((p) => <li key={p.key}><b translate="no">{p.name}</b><button type="button" className="sub" onClick={() => void chat.hush(ch, p.key, 'block', false)}>เลิกบล็อก</button></li>)}</ul>
     </div>
@@ -154,7 +154,7 @@ export function Blocked({ ch = 'room' }: { ch?: 'team' | 'room' }) {
 export function MicCard({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
   return (
     <div className="fd pn">
-      <div className="pl mc">
+      <div className="say-pl say-mc">
         <i><Mic size={30} /></i>
         <h2>คุยกับทีมด้วยไมค์</h2>
         <p>ได้ยินเฉพาะเพื่อนร่วมทีมในแมตช์นี้ เกมไม่บันทึกเสียงไว้ และปิดไมค์ได้ทุกเมื่อ เบราว์เซอร์จะถามขอใช้ไมค์ ให้กดอนุญาต</p>
@@ -178,5 +178,5 @@ export function TalkToast({ onOpen }: { onOpen?: () => void }) {
     return () => window.clearTimeout(t);
   }, [l]);
   if (!l || !c.fresh[l.with ?? '']) return null;
-  return <button type="button" className="fr-toast tk-t" onClick={() => (setL(null), onOpen?.())}><b translate="no">{l.name}</b><span translate="no">{l.text}</span></button>;
+  return <button type="button" className="fr-toast say-t" onClick={() => (setL(null), onOpen?.())}><b translate="no">{l.name}</b><span translate="no">{l.text}</span></button>;
 }
