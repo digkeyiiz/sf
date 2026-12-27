@@ -1368,6 +1368,8 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 ใต้หลังคา • ลดดาเมจพายุ 50%|Under a roof • storm damage halved
 พายุกำลังเข้า {0}|Storm coming to {0}
 พิมพ์คุยกับทีม|Type to your team
+ส่งข้อความ|Send message
+ปิดแชท|Close chat
 พิมพ์ข้อความ|Type a message
 พิมพ์คุยกันได้ทั้งห้อง คนนอกห้องไม่เห็น|Everyone in this room can read what you type, nobody else
 ขอช่วยหน่อย|Need help

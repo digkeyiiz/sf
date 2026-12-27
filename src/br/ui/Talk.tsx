@@ -58,7 +58,7 @@ export function TeamTalk({ open, touch, onClose, onPeople }: { open: boolean; to
       {open && (
         <>
           {err && <p className="say-e">{err}</p>}
-          <div className="say-q">{QUICK.map((q) => <button key={q} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => void go(q)}>{q}</button>)}</div>
+          {touch && <div className="say-q">{QUICK.map((q) => <button key={q} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => void go(q)}>{q}</button>)}</div>}
           <form onSubmit={(e) => (e.preventDefault(), void go(text))}>
             <input
               ref={box} value={text} maxLength={SAY_MAX} placeholder="พิมพ์คุยกับทีม" aria-label="พิมพ์คุยกับทีม" enterKeyHint="send" autoComplete="off"
@@ -66,9 +66,9 @@ export function TeamTalk({ open, touch, onClose, onPeople }: { open: boolean; to
               onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose(); }}
               onBlur={() => !touch && onClose()}
             />
-            {touch && <button type="submit" className="mn-icon" aria-label="ส่ง"><SendHorizontal size={18} /></button>}
+            {touch && <button type="submit" className="mn-icon" aria-label="ส่งข้อความ"><SendHorizontal size={18} /></button>}
             {touch && <button type="button" className="mn-icon" aria-label="ปิดเสียงหรือบล็อก" onClick={onPeople}><Users size={18} /></button>}
-            {touch && <button type="button" className="mn-icon" aria-label="ปิด" onClick={onClose}><X size={18} /></button>}
+            {touch && <button type="button" className="mn-icon" aria-label="ปิดแชท" onClick={onClose}><X size={18} /></button>}
           </form>
         </>
       )}
@@ -97,7 +97,7 @@ export function TalkBox({ ch, to, id, hint, tools }: { ch: 'room' | 'dm'; to?: s
       {err && <p className="say-e">{err}</p>}
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send(text).then((ok) => ok && setText('')); }}>
         <input className="fld" value={text} maxLength={SAY_MAX} placeholder="พิมพ์ข้อความ" aria-label="พิมพ์ข้อความ" enterKeyHint="send" autoComplete="off" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-        <button type="submit" className="mn-icon" aria-label="ส่ง" disabled={!text.trim()}><SendHorizontal size={18} /></button>
+        <button type="submit" className="mn-icon" aria-label="ส่งข้อความ" disabled={!text.trim()}><SendHorizontal size={18} /></button>
         {tools}
       </form>
     </div>
@@ -163,6 +163,22 @@ export function MicCard({ onYes, onNo }: { onYes: () => void; onNo: () => void }
       </div>
     </div>
   );
+}
+
+/** On a low screen the box of the room is further down the page: a new line shows here and leads to it. */
+export function RoomNote() {
+  const [l, setL] = useState<Line | null>(null);
+  useEffect(() => chat.hear((x) => {
+    const box = document.querySelector('.rm-t')?.getBoundingClientRect();
+    if (x.ch === 'room' && box && box.top > innerHeight - 90) setL(x);
+  }), []);
+  useEffect(() => {
+    if (!l) return;
+    const t = window.setTimeout(() => setL(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [l]);
+  if (!l) return null;
+  return <button type="button" className="nt say-n" onClick={() => (setL(null), document.querySelector('.rm-t')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))}><b translate="no">{l.name}</b><span translate="no">{l.text}</span></button>;
 }
 
 /** A friend's line while no conversation with them is on screen. */

@@ -14,12 +14,13 @@
 .say-q button:hover { border-color: #f4b833; }
 .say-hud form, .say-box form { display: flex; gap: 6px; align-items: center; }
 .say-hud form input { flex: 1; min-width: 0; height: 42px; padding: 0 13px; border: 0; border-bottom: 2px solid #f4b833; border-radius: 8px 8px 0 0; background: rgb(4 16 19 / 0.86); color: #fff; font: 500 17px/1 inherit; font-family: inherit; outline: none; }
+.say-hud form input:focus-visible { outline: none; }
 .say-hud form .mn-icon { width: 42px; height: 42px; background: rgb(5 22 26 / 0.8); border-radius: 8px; }
-.touch .say-hud { left: max(96px, calc(env(safe-area-inset-left) + 90px)); bottom: auto; top: 172px; width: min(270px, 32vw); font-size: 14px; }
+.touch .say-hud { left: max(96px, calc(env(safe-area-inset-left) + 90px)); bottom: auto; top: 198px; width: min(270px, 32vw); font-size: 14px; }
 /* the keyboard of a phone takes the lower half, so typing happens at the top */
 .touch .say-hud.open { top: 6px; left: 50%; width: min(520px, 62vw); transform: translateX(-50%); z-index: 40; }
 .touch .say-q { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; order: 3; } .touch .say-q button { flex: none; min-height: 36px; font-size: 14px; }
-.touch .say-hud.open .say-l { order: 4; } .touch .say-hud form { order: 1; } .touch .say-hud form input { font-size: 16px; }
+.touch .say-hud.open .say-l { order: 4; margin-left: 84px; } .touch .say-hud form { order: 1; } .touch .say-hud form input { font-size: 16px; }
 
 /* on a page */
 .say-box { display: flex; flex-direction: column; gap: 6px; }
@@ -43,3 +44,4 @@
 .say-t { border: 1px solid rgb(127 224 200 / 0.4); max-width: min(480px, 92vw); cursor: pointer; font: inherit; } .say-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-height: 520px) { .say-bl { height: 76px; font-size: 14px; } .say-pl h2 { font-size: 24px; } .say-pl p { font-size: 14px; margin: 4px 0 8px; } .say-pl li { min-height: 48px; } }
 @media (max-width: 520px) { .say-pl li { flex-wrap: wrap; } .say-pl li b { flex-basis: 100%; padding-top: 6px; } }
+.say-n { display: block; border-top: 0; border-right: 0; border-bottom: 0; border-left-color: #7fe0c8; max-width: min(420px, 60vw); overflow: hidden; text-overflow: ellipsis; pointer-events: auto; cursor: pointer; text-align: left; font-family: inherit; color: var(--bone); } .say-n b { margin-right: 7px; color: #7fe0c8; }

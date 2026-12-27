@@ -14,7 +14,7 @@ import { Gift, giftLook, type GiftBox } from './Gift';
 import { SIDE } from '../shared/arena';
 import { hoverSound, Hull, menuKeys, Option, Stepper } from './parts';
 import { Logo } from './Logo';
-import { People, TalkBox } from './Talk';
+import { People, RoomNote, TalkBox } from './Talk';
 
 const TEAMS = ['A', 'B', 'C', 'D'];
 
@@ -154,6 +154,7 @@ export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: 
       </div>
       {who && <People ch="room" onClose={() => setWho(false)} />}
       <div className="fd nts" aria-live="polite">
+        <RoomNote />
         {party.notes.map((q) => <div key={q.id} className="nt">{q.m}</div>)}
       </div>
     </>
