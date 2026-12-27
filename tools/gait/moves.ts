@@ -5,7 +5,7 @@ import { NEW_AVATAR, packLook } from '../../src/br/shared/avatar';
 
 const BONES = [['Hips', 'Spine1', 'Spine2', 'Neck', 'Head', 'HeadTop_End'], ['LeftArm', 'LeftForeArm', 'LeftHand'], ['RightArm', 'RightForeArm', 'RightHand'], ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'LeftToe_End'], ['RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'RightToe_End']];
 type S = any;
-const cases: Record<string, { t: number; from?: number; every: number; ground?: (x: number, z: number) => number; go: (t: number, s: S, op: any) => void; o?: any }> = {
+export const cases: Record<string, { t: number; from?: number; every: number; ground?: (x: number, z: number) => number; go: (t: number, s: S, op: any) => void; o?: any }> = {
   'walk 1.4': { t: 3, from: 1.9, every: 0.1, go: (_t, s) => { s.vz = -1.4; } },
   'run 4.5': { t: 3, from: 2.2, every: 0.06, go: (_t, s) => { s.vz = -4.5; } },
   'sprint 6.5': { t: 3, from: 2.2, every: 0.055, go: (_t, s) => { s.vz = -6.5; } },
@@ -16,6 +16,13 @@ const cases: Record<string, { t: number; from?: number; every: number; ground?: 
   'uphill 20': { t: 3, from: 2.2, every: 0.06, ground: (_x, z) => -z * 0.36, go: (_t, s) => { s.vz = -3.4; } },
   'downhill 20': { t: 3, from: 2.2, every: 0.06, ground: (_x, z) => z * 0.36, go: (_t, s) => { s.vz = -3.4; } },
   'stairs up': { t: 3, from: 1.9, every: 0.08, ground: (_x, z) => Math.floor(Math.max(0, -z) / 0.3) * 0.18, go: (_t, s) => { s.vz = -1.6; } },
+  'back 2': { t: 3, from: 2.2, every: 0.08, go: (_t, s) => { s.vz = 2; }, o: { gun: 'ac5' } },
+  'left 2': { t: 3, from: 2.2, every: 0.08, go: (_t, s) => { s.vx = -2; }, o: { gun: 'ac5' } },
+  'aim 2': { t: 3, from: 2.2, every: 0.08, go: (_t, s) => { s.vz = -2; s.ads = true; }, o: { gun: 'ac5' } },
+  'pack 4.5': { t: 3, from: 2.2, every: 0.055, go: (_t, s) => { s.vz = -4.5; }, o: { gun: 'ac5', vest: 2, helmet: 2, bag: 3 } },
+  'shot': { t: 2.5, from: 1.97, every: 0.035, go: (t, s, op) => { s.ads = true; if (t >= 2 && !op.shot) { op.shot = true; op.kick(); } }, o: { gun: 'sn8' } },
+  'land': { t: 2.5, from: 1.68, every: 0.05, go: (t, s) => { const h = t < 1 ? 3 : Math.max(0, 3 - 4.9 * (t - 1) ** 2); s.air = h; s.grounded = h <= 0.01; } },
+  'turn': { t: 2.5, from: 1, every: 0.06, go: (t, s) => { s.yaw = t < 1 ? 0 : Math.min(1.57, (t - 1) * 4); } },
   'limp 2': { t: 3, from: 2, every: 0.08, go: (_t, s) => { s.vz = -2; s.limp = true; } },
 };
 export async function record(name: string, dt = 1 / 120) {

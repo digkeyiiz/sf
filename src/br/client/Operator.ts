@@ -684,7 +684,8 @@ export class Operator {
     const footNow = !s.ride && !isDead;
     if (!init && footNow && s.grounded && !this.wasGround && !s.swim && Math.min(this.vy, rawVy) < -2.2) {
       const impact = -Math.min(this.vy, rawVy);
-      this.landV -= clamp((impact - 1.8) * 0.25, 0.1, 1.45);
+      // the hips keep the speed they fell with until the legs have taken it up
+      this.landV -= clamp(impact - 1.6, 0.3, 7.5);
     }
     this.wasGround = s.grounded;
     this.vy += (rawVy - this.vy) * k(14);
@@ -692,7 +693,7 @@ export class Operator {
     // damped harmonic springs for landing compression & stance/braking weight settle
     const sdt = Math.min(dt, 0.05);
     this.landV += (-110 * this.landY - 15 * this.landV) * sdt;
-    this.landY = clamp(this.landY + this.landV * sdt, -0.22, 0.04);
+    this.landY = clamp(this.landY + this.landV * sdt, -0.42 * (1 - 0.5 * this.crouch), 0.04);
     if (Math.abs(this.landY) < 0.0008 && Math.abs(this.landV) < 0.004) this.landY = this.landV = 0;
     const to = (on: boolean, v: number, r: number) => v + ((on ? 1 : 0) - v) * k(r);
     const foot = footNow;
@@ -721,7 +722,7 @@ export class Operator {
     this.stanceDip = clamp(this.stanceDip + this.stanceDipV * sdt, -0.075, 0.032);
     if (Math.abs(this.stanceDip) < 0.0006 && Math.abs(this.stanceDipV) < 0.004) this.stanceDip = this.stanceDipV = 0;
     this.swim = to(s.swim && foot, this.swim, 5);
-    this.air = to(foot && !s.grounded && !s.swim && Math.abs(this.vy) > 1.2, this.air, 11);
+    this.air = to(foot && !s.grounded && !s.swim && Math.abs(this.vy) > 1.2, this.air, s.grounded ? 32 : 11);
     this.dead += ((isDead ? 1 : 0) - this.dead) * (init ? 1 : isDead ? 1 - Math.exp(-7 * dt) : 1);
     const stowed = isDead || s.swim || !!s.ride || !!s.tiller || s.using || this.gesture?.n === 'throw' || (s.climb ?? -1) >= 0 || !!s.cocked;
     this.setGun(isDead || s.ride || s.tiller ? null : s.gun, s.att ?? 0);
@@ -1083,6 +1084,8 @@ export class Operator {
           if (g.down) return S2.y - s.y;
           const w = g.u * g.u * (3 - 2 * g.u);
           let y = lerp(S2.from, S2.y, S2.y > S2.from ? Math.min(1, w * 1.6) : w);
+          // a leg that climbs is folded less than one that swings through on the flat
+          y -= 0.55 * Math.max(0, S2.y - S2.from) * Math.sin(Math.PI * g.u);
           // over the edge of a step, not through it
           if (Math.abs(S2.y - S2.from) > 0.09) y = Math.max(y, this.K.ground!(f.x + this.wayX * 0.14, f.z + this.wayZ * 0.14, s.y) + 0.03 - g.y + this.frame.ankle);
           return y - s.y;
@@ -1152,8 +1155,8 @@ export class Operator {
       const riseFwd = clamp(-this.crouchVel * 0.016, 0, 0.048) * Math.sin(this.crouch * Math.PI) * this.size;
       const dropBack = clamp(this.crouchVel * 0.012, 0, 0.036) * Math.sin(this.crouch * Math.PI) * this.size;
       const turnBob = -0.018 * (leftLift + rightLift) * this.size;
-      h.x += hrx * (turnShiftR + idleShiftR) + hfx * (riseFwd - dropBack);
-      h.z += hrz * (turnShiftR + idleShiftR) + hfz * (riseFwd - dropBack);
+      h.x += hrx * (turnShiftR + idleShiftR) + hfx * (riseFwd - dropBack + this.landY * 0.34);
+      h.z += hrz * (turnShiftR + idleShiftR) + hfz * (riseFwd - dropBack + this.landY * 0.34);
       h.y += Math.min(0, this.gl, this.gr) * (1 - gaitW) + Math.max(0, Math.min(this.gl, this.gr)) - 0.05 * Math.max(0, warp - 1) + this.landY + this.stanceDip + turnBob;
       if (gaitW > 0.01) {
         // the hips come down as far as the leg that is standing needs to reach its foothold
@@ -1223,7 +1226,7 @@ export class Operator {
     this.lean += ((s.lean ?? 0) - this.lean) * k(11);
     this.gazeNow += (clamp(s.gaze ?? 0, -0.55, 0.55) - this.gazeNow) * k(8);
     // keep total torso+neck lean upright during relaxed rest/lobby poses, with distinct crouch-down vs stand-up biomechanics
-    const landTuck = clamp((-this.landY - Math.min(0, this.stanceDip)) * 1.15, 0, 0.26);
+    const landTuck = clamp((-this.landY - Math.min(0, this.stanceDip)) * 1.9, 0, 0.72);
     const crouchDownTuck = clamp(this.crouchVel * 0.038, 0, 0.16);
     // standing up shifts chest gently forward mid-rise (nose-over-toes) then unfolds cleanly at the top
     const standUpLean = clamp(-this.crouchVel * 0.042, 0, 0.18) * Math.sin(this.crouch * Math.PI) - clamp(this.stanceDip * 0.9, 0, 0.045);
@@ -1355,6 +1358,8 @@ export class Operator {
       this.jolt.multiplyScalar(Math.exp(-8 * dt));
     }
     // --- arms
+    // walking, the arms swing further back than forward; the clip holds both of them out in front
+    if (upW > 0.01 && !armed && !s.using && !this.gesture) for (const n of ['LeftArm', 'RightArm']) this.spin(n, right, -0.2 * upW * (1 - this.runK));
     if (this.zed >= 0 && !s.swim && lp < 0.4) this.shamble(s, dt, right, fwdV, speed);
     else if (armed) this.holdGun(s, dt, run * go, right, blade);
     else {
@@ -1612,6 +1617,7 @@ export class Operator {
     const K = this.K;
     const id = this.gunId!;
     const pistol = id === 'pt9';
+    const kv = GUNS[id].kickV;
     this.recoil *= Math.exp(-13 * dt);
     const flat = this.prone;
     const sp = Math.hypot(s.vx, s.vz);
@@ -1631,7 +1637,7 @@ export class Operator {
     const breath = Math.sin(performance.now() * 0.0013 + this.root.id) * (1 - run);
     const pitch = clamp(s.pitch, -1.2, 1.2);
     // relaxed carry keeps both shoulders balanced and open instead of twisting across the stomach
-    eul.set(pitch * (1 - low * 0.6) - low * (pistol ? 0.48 : 0.46) + rl * 0.32 + this.recoil * 0.05 + breath * 0.008 * (1 - flat) + bob * 0.03 * low, s.yaw + low * (pistol ? 0.1 : 0.58) + sway * 0.12, rl * -0.42 + low * 0.13 + sway * 0.08);
+    eul.set(pitch * (1 - low * 0.6) - low * (pistol ? 0.48 : 0.46) + rl * 0.32 + this.recoil * (0.02 + kv * 2.2) + breath * 0.008 * (1 - flat) + bob * 0.03 * low, s.yaw + low * (pistol ? 0.1 : 0.58) + sway * 0.12, rl * -0.42 + low * 0.13 + sway * 0.08);
     qa.setFromEuler(eul);
     qg.setFromEuler(eul.set(pitch * (1 - flat * 0.4), s.yaw, 0));
     B.RightArm.getWorldPosition(a);
@@ -1645,7 +1651,7 @@ export class Operator {
       const sh = V().copy(a).lerp(chest, 0.28);
       const sq = V().copy(chest).add(t1.set(0.13, 0, -0.02).applyQuaternion(qg));
       sh.lerp(sq, 1 - k2);
-      G.copy(sh).add(t1.set(0.042 - low * 0.02, 0.055 - low * 0.14 + bob * 0.014 * low, -0.275 - low * 0.02 + this.recoil * 0.04).applyQuaternion(qg));
+      G.copy(sh).add(t1.set(0.042 - low * 0.02, 0.055 - low * 0.14 + bob * 0.014 * low, -0.275 - low * 0.02 + this.recoil * (0.022 + kv)).applyQuaternion(qg));
       G.y = lerp(G.y, this.root.position.y + 0.3, flat);
     }
     if (this.cradle > 0.01 && !pistol) {
