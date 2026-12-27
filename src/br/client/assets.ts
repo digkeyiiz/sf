@@ -119,7 +119,7 @@ function geom(buf: ArrayBuffer, h: Packed): THREE.BufferGeometry {
 
 interface MoveMeta { bones: string[]; clips: Record<string, { off: number; n: number; dur: number }> }
 /** Retargeted motion library (tools/br-bake/bake_moves.mjs): hips position and bone rotations as 16-bit numbers. */
-async function loadMoves() {
+export async function loadMoves() {
   const [meta, bin] = await Promise.all([
     fetch(assetUrl('moves.json')).then((r) => r.json() as Promise<MoveMeta>),
     fetch(assetUrl('moves.bin')).then((r) => r.arrayBuffer()).then((b) => new Int16Array(b)),

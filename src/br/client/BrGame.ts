@@ -174,6 +174,9 @@ const tmp3 = new V3();
 
 /** as in play.css, .sqm */
 const MATE = ['#74d392', '#63cbd8', '#c9a2ff'];
+/** About how wide a label of 15 px letters is; Thai marks above and below take no room. */
+const wide = (t: string) => t.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '').length * 8.3;
+
 export class BrGame {
   private o: BrGameOptions;
   world: World;
@@ -1655,8 +1658,9 @@ export class BrGame {
     this.iris += (eye - this.iris) * Math.min(1, dt * (eye > this.iris ? 1.1 : 2.4));
     this.post.expose(this.iris);
     this.post.set(Math.max(this.hurt, this.me && this.me.hp < 25 && this.mode === MODE.ground ? 0.35 + 0.15 * Math.sin(this.time * 4) : 0), this.gas);
-    this.drawTags();
+    this.labels.length = 0;
     this.drawPings();
+    this.drawTags();
     this.town?.light(this.M.x, this.M.y + this.eye - 0.12, this.M.z, this.mode === MODE.ground || this.mode === MODE.wait);
     this.town?.update(dt, this.time, this.snap?.zm ?? null, this.fx, (k, x, y, z) => this.audio.handle('fire', 0, x, y, z));
     const f = this.cam.getWorldDirection(tmp);
@@ -2917,7 +2921,7 @@ export class BrGame {
     }
     return out;
   }
-  private pingEls: Array<{ d: HTMLDivElement; t: Text; k: string }> = [];
+  private pingEls: Array<{ d: HTMLDivElement; t: Text; k: string ; x?: number; y?: number; up?: number }> = [];
   /** Points at whatever is under the crosshair; an enemy near the line is reported as such. */
   ping(kind?: PinKind) {
     if (this.mode === MODE.dead || this.mode === MODE.wait) return;
@@ -2989,6 +2993,8 @@ export class BrGame {
       const y = clamp(py, this.zom ? (H < 480 ? 112 : 150) : H * 0.14, H * 0.85);
       const off = behind || Math.abs(px - x) > 1 || Math.abs(py - y) > 1;
       d.style.display = '';
+      m.x = x;
+      m.y = y;
       d.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       // through the sights a label in the middle steps back
       d.style.opacity = this.ads > 0.4 && Math.hypot(x - W / 2, y - H / 2) < 90 ? '0.35' : '';
@@ -3007,6 +3013,44 @@ export class BrGame {
       d.style.setProperty('--ring', q.a < 0 ? '' : this.hue(q.a));
       d.style.setProperty('--c', PINS[q.e].hue);
     });
+    this.keepClear();
+    // two marks on one spot: each icon stays where it points, only the words above it move up
+    this.pingEls.forEach((m) => {
+      if (m.d.style.display === 'none' || m.x === undefined) return;
+      const foot = m.y! - (m.d.classList.contains('pin') ? 48 : 14);
+      const dy = this.clear(m.x, foot, wide(m.t.data) + 18, 21) - foot;
+      m.up = (m.up ?? 0) + (dy - (m.up ?? 0)) * 0.25;
+      const say = Math.abs(m.up) > 0.5 ? `translateY(${m.up.toFixed(1)}px)` : '';
+      const sp = m.d.firstElementChild as HTMLElement;
+      if (sp.style.transform !== say) sp.style.transform = say;
+    });
+  }
+  /** What is written over the scene this frame, so that nothing is printed over anything else: middle, bottom, width, height. */
+  private labels: number[][] = [];
+  private card: number[] | null = null;
+  private cardAt = 0;
+  /** The pick-up card in the middle is an obstacle too. */
+  private keepClear() {
+    if (this.time > this.cardAt) {
+      this.cardAt = this.time + 0.25;
+      const c = this.o.container.parentElement?.querySelector('.pk .on') ?? document.querySelector('.pk .on');
+      const r = c?.getBoundingClientRect();
+      const o = this.renderer.domElement.getBoundingClientRect();
+      // turned or zoomed pages report a scaled box
+      const k = this.renderer.domElement.clientWidth / Math.max(1, o.width);
+      this.card = r && r.width ? [((r.left + r.right) / 2 - o.left) * k, (r.bottom - o.top) * k + 4, r.width * k, r.height * k + 10] : null;
+    }
+    if (this.card) this.labels.push(this.card);
+  }
+  /** The lowest free place for a label of this size at or above `y`; it is taken from then on. */
+  private clear(x: number, y: number, w: number, h: number): number {
+    for (let n = 0; n < 8; n++) {
+      const hit = this.labels.find((l) => Math.abs(l[0] - x) < (l[2] + w) / 2 && y > l[1] - l[3] && y - h < l[1]);
+      if (!hit) break;
+      y = hit[1] - hit[3] - 1;
+    }
+    this.labels.push([x, y, w, h]);
+    return y;
   }
   private pinQuiet = 0;
   /** Floating name tags over squad mates, visible through walls. */
@@ -3041,23 +3085,38 @@ export class BrGame {
         continue;
       }
       d.style.display = '';
-      this.tagAt.push({ d, x: ((p.x + 1) / 2) * W, y: ((1 - p.y) / 2) * H });
-      const label = `${r.name}${dist > 25 ? ` ${Math.round(dist)} ม.` : ''}`;
-      {
-        const say = tr(label);
-        if (d.textContent !== say) d.textContent = say;
-      }
+      const far = dist > 25 ? ` ${Math.round(dist)} ม.` : '';
+      this.tagAt.push({ d, x: ((p.x + 1) / 2) * W, y: ((1 - p.y) / 2) * H, name: r.name, far, dist, more: 0 });
       d.dataset.k = c.knock ? '1' : '';
       d.style.color = c.knock ? '' : this.hue(idx);
     }
-    // mates standing together far away: their names stack instead of printing over each other
+    // mates standing together: names stack instead of printing over each other, and far away the third and on become a number
     const l = this.tagAt.sort((a, b) => b.y - a.y);
     for (let i = 0; i < l.length; i++) {
-      for (let k = 0; k < i; k++) if (Math.abs(l[k].x - l[i].x) < 110 && l[k].y - l[i].y < 20) l[i].y = l[k].y - 20;
-      l[i].d.style.transform = `translate(${l[i].x}px, ${l[i].y}px) translate(-50%, -100%)`;
+      const t2 = l[i];
+      if (t2.dist < 30 || t2.d.dataset.k) continue;
+      const pile = l.slice(0, i).filter((o) => o.dist >= 30 && !o.gone && Math.abs(o.x - t2.x) < (wide(o.name) + wide(t2.name)) / 2 + 24 && o.y - t2.y < 40);
+      if (pile.length < 2) continue;
+      pile[1].more++;
+      t2.gone = true;
+    }
+    for (const t2 of l) {
+      if (t2.gone) {
+        t2.d.style.display = 'none';
+        continue;
+      }
+      const say = tr(`${t2.name}${t2.far}`) + (t2.more ? ` +${t2.more}` : '');
+      if (t2.d.textContent !== say) t2.d.textContent = say;
+      const y = this.clear(t2.x, t2.y, wide(say) + 6, 24);
+      // eased, so that names passing each other do not jump
+      const was = this.tagUp.get(t2.d) ?? 0;
+      const up = was + (y - t2.y - was) * 0.25;
+      this.tagUp.set(t2.d, up);
+      t2.d.style.transform = `translate(${t2.x}px, ${t2.y + up}px) translate(-50%, -100%)`;
     }
   }
-  private tagAt: Array<{ d: HTMLDivElement; x: number; y: number }> = [];
+  private tagUp = new WeakMap<HTMLDivElement, number>();
+  private tagAt: Array<{ d: HTMLDivElement; x: number; y: number; name: string; far: string; dist: number; more: number; gone?: boolean }> = [];
   private tags = new Map<number, HTMLDivElement>();
   private gone = new Set<number>();
   private carHud(): BrHud['car'] {

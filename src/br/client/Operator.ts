@@ -14,6 +14,7 @@ import { angDiff, clamp, lerp } from '../shared/rng';
 import { FINISHES, readLook, sideLook, type Look } from '../shared/avatar';
 import { AvatarKit } from './avatar';
 import { aimBone, reachLimb, turnHand } from './limb';
+import { Stride, cadence, type Frame } from './stride';
 import { KINDS } from '../shared/horde';
 import { VEHICLES, type Sit } from '../shared/vehicle';
 
@@ -136,6 +137,9 @@ type Over = (typeof OVER)[number];
 const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand/;
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** what the running clips throw about and a real runner keeps quiet */
+const TRUNK = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder'];
+
 const NONE = new THREE.BufferGeometry();
 export class Operator {
   root = new THREE.Group();
@@ -219,6 +223,32 @@ export class Operator {
   private hipAt = new THREE.Vector3();
   muzzle = new THREE.Vector3();
   first = true;
+  /** walking and running worked out from measurements of people; the clips keep the arms, the crouch and everything else */
+  private stride = new Stride();
+  private frame!: Frame;
+  /** bones as they stand in the rest pose: turned with the model for the feet, in their own frame for the trunk */
+  private rest: Record<string, THREE.Quaternion> = {};
+  /** 0 walking, 1 running */
+  private runK = 0;
+  /** the way the legs go */
+  private wayX = 0;
+  private wayZ = -1;
+  private grade = 0;
+  /** speed the legs have reached: they take a moment to pick up and to run out */
+  private pace = 0;
+  /** upper body thrown back by the rounds it fires */
+  private shove = 0;
+  private shoveV = 0;
+  /** the foot that carries the weight when the body stops: the other one comes in first */
+  private rear = 0;
+  /** height and tilt of the ground each foot left, stands on or is coming down to */
+  private spot = [0, 1].map(() => ({ y: NaN, from: 0, p: 0, r: 0, ox: 0, oy: 0, seen: false }));
+  private sag = 0;
+  private gy = 0;
+  private feet = [NaN, 0, 0, 0];
+  private up = [0, 0];
+  /** where each foot stands, and how far that is from where the stride would have it */
+  private lock = [0, 1].map(() => ({ down: false, x: 0, z: 0, ox: 0, oz: 0 }));
 
   /** red or blue on the bunker field: vest, helmet and pack wear the colour */
   side: -1 | 0 | 1 = -1;
@@ -268,6 +298,7 @@ export class Operator {
     this.root.add(this.pivot);
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const cl of K.A.soldier.animations) this.act[cl.name] = this.mixer.clipAction(cl);
+    if (zed < 0) this.measureFrame();
     if (!K.axes) this.measureAxes();
     for (const n of LOOPS) {
       this.act[n].play();
@@ -349,6 +380,27 @@ export class Operator {
     };
   }
 
+  /** The ground for one foot whose heel is at x, z and whose toes point along the way. */
+  private footing(o: { y: number; p: number; r: number }, x: number, z: number, mx: number, mz: number, u: number, near: number) {
+    const G = this.K.ground!;
+    const at = (f: number, r: number) => clamp(G(x + (mx * f - mz * r) * u, z + (mz * f + mx * r) * u, near + 0.3) - near, -0.7, 0.7);
+    const heel = at(0.02, 0);
+    const ball = at(0.214, 0);
+    const step = Math.abs(ball - heel) > 0.1;
+    const mid = step ? Math.max(ball, heel) : ball;
+    o.y = near + mid;
+    o.p = step ? 0 : clamp(Math.atan2(ball - heel, 0.194 * u), -0.45, 0.45);
+    const side = at(0.1, 0.06) - at(0.1, -0.06);
+    o.r = Math.abs(side) > 0.08 ? 0 : clamp(-Math.atan2(side, 0.12 * u), -0.32, 0.32);
+  }
+  private measureFrame() {
+    this.model.updateMatrixWorld(true);
+    const P = (n: string) => this.B[n].getWorldPosition(V());
+    const [h, u, k, f, t] = [P('Hips'), P('LeftUpLeg'), P('LeftLeg'), P('LeftFoot'), P('LeftToeBase')];
+    this.frame = { thigh: u.distanceTo(k), shank: k.distanceTo(f), ankle: f.y, ball: f.z - t.z, ballY: t.y, heel: 0.055 * this.model.scale.y, jx: Math.abs(u.x - h.x), jy: u.y - h.y, hip: h.y };
+    for (const n of ['Hips', 'LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase']) this.rest[n] = this.B[n].getWorldQuaternion(new THREE.Quaternion());
+    for (const n of TRUNK) this.rest[n] = this.B[n].quaternion.clone();
+  }
   private measureAxes() {
     // called before any clip has played, so the skeleton still stands in its rest pose, arms out
     this.model.updateMatrixWorld(true);
@@ -396,6 +448,8 @@ export class Operator {
 
   kick() {
     this.recoil = 1;
+    // a rifle round nudges the shoulder, a sniper round or a shotgun shell rocks the whole trunk
+    this.shoveV += Math.min(2.4, (this.gunId ? GUNS[this.gunId].kickV : 0.01) * 45);
   }
   private jolt = new THREE.Vector3();
   /** A round lands: the trunk gives way in the direction it was going. */
@@ -772,6 +826,12 @@ export class Operator {
     }
     rate = gw > 0.01 ? rate / gw : 0;
     const warp = gw > 0.01 && rate > 0 && moving ? clamp(speed / ((vn / gw) * rate), 0.6, 1.9) : 1;
+    const own = this.zed < 0 && close && foot && !s.swim && !s.sit && up < 0;
+    this.runK += ((own && !s.ads && cr < 0.5 ? THREE.MathUtils.smoothstep(sp, 1.9, 2.4) : 0) - this.runK) * k(7);
+    const legs2 = own && foot && !this.turning ? sp : 0;
+    this.pace += (legs2 - this.pace) * k(legs2 > this.pace ? 16 : moving ? 12 : 7);
+    // uphill and with a full pack people take shorter, quicker steps
+    if (own && moving && lp0 < 0.3) rate = cadence(this.pace, this.runK, cr) * (1 + 0.3 * Math.min(0.5, Math.abs(this.grade)) + 0.012 * s.bag);
     const g0 = s.swim ? this.strokeT : lp0 > 0.3 ? this.crawlT : this.gait;
     this.gait = (this.gait + dt * rate * (back ? -1 : 1) + 1) % 1;
     if (s.swim) this.strokeT = (this.strokeT + dt * clamp(speed / 2.6, 0, 1)) % 1;
@@ -811,7 +871,15 @@ export class Operator {
     this.mixer.update(dt);
     for (const e2 of L) e2.q.copy(e2.bn.quaternion);
     this.hipAt.copy(this.B.Hips.position);
-    this.phase += dt * speed * 2.4;
+    // how much of the pose is a stride of our own
+    const gaitW = own && !this.turning && this.prone < 0.3 && this.air < 0.5 ? ((this.W.walk + this.W.jog + this.W.sprint + this.W.sneak) / Math.max(0.001, sum)) * (1 - this.prone) * (1 - this.air) : 0;
+    const upW = gaitW * (1 - cr);
+    if (upW > 0.01) for (const n of TRUNK) this.B[n].quaternion.slerp(this.rest[n], upW);
+    if (moving) {
+      this.wayX = ((back ? -1 : 1) * s.vx) / speed;
+      this.wayZ = ((back ? -1 : 1) * s.vz) / speed;
+    }
+    this.grade += ((moving && s.grounded && speed > 0.8 ? clamp(this.vy / speed, -0.6, 0.6) : 0) - this.grade) * k(5);
 
     this.root.position.set(s.x, s.y, s.z);
     this.root.rotation.y = this.prone > 0.4 ? this.bodyYaw : s.yaw;
@@ -825,11 +893,11 @@ export class Operator {
     const accFwdRaw = axW * fx + azW * fz;
     const accRightRaw = axW * -fz + azW * fx;
     const weight = st * (1 - this.prone);
-    this.accF += (clamp(accFwdRaw * 0.011, -0.14, 0.14) * weight - this.accF) * k(7.5);
-    this.accR += (clamp(accRightRaw * 0.013, -0.16, 0.16) * weight - this.accR) * k(7.5);
+    this.accF += (clamp(accFwdRaw * 0.016, -0.2, 0.2) * weight - this.accF) * k(7.5);
+    this.accR += (clamp(accRightRaw * 0.016, -0.2, 0.2) * weight - this.accR) * k(7.5);
     // positive bank = lean RIGHT (into right turns and rightward acceleration)
-    this.bank += (clamp(-turn * speed * 0.012 + this.accR * 0.55, -0.17, 0.17) * weight - this.bank) * k(6.5);
-    this.surge += (clamp(this.accF * 0.72, -0.12, 0.12) * weight - this.surge) * k(7.5);
+    this.bank += (clamp(-turn * speed * 0.02 + this.accR * 0.55, -0.2, 0.2) * weight - this.bank) * k(6.5);
+    this.surge += (clamp(this.accF * 0.8, -0.17, 0.17) * weight - this.surge) * k(7.5);
     // two-phase prone pitch curve: knees drop first going down, torso pushes up first rising
     const proneTilt = this.proneVel >= 0
       ? THREE.MathUtils.smoothstep(this.prone, 0.14, 0.96)
@@ -894,7 +962,7 @@ export class Operator {
       const fl = B.LeftFoot.getWorldPosition(V());
       const fr = B.RightFoot.getWorldPosition(V());
       const h = B.Hips.getWorldPosition(V());
-      if (moving) {
+      if (moving && gaitW < 0.98) {
         const mx = s.vx / speed;
         const mz = s.vz / speed;
         for (const f of [fl, fr]) {
@@ -934,12 +1002,108 @@ export class Operator {
         const off = (h.y - this.root.position.y) / u - mean;
         h.y += (-off * (0.62 * jw + 0.40 * sw) + 0.014 * trot) * u;
       }
+      const G5 = this.stride;
+      if (gaitW > 0.01) {
+        const u = this.size;
+        const pc = this.pace;
+        // stiff on the flat, softer knees going downhill, and a bad leg that is left as soon as it is stood on
+        const drop = 0.34 * cr * this.model.scale.y + (s.ads ? 0.03 : 0) * (1 - cr) + 0.16 * Math.abs(Math.min(0, this.grade)) + 0.05 * Math.max(0, this.grade);
+        const f0 = this.gait + this.lame * 0.05 * (1 - Math.cos(this.gait * Math.PI * 2));
+        G5.set(this.frame, { v: pc, run: this.runK, low: cr, drop }, f0 % 1);
+        const [mx, mz] = [this.wayX, this.wayZ];
+        const lane = lerp(lerp(0.075, 0.045, this.runK), 0.11, cr) * u;
+        const c2 = this.root.position;
+        if (moving) this.rear = G5.foot[0].down && (!G5.foot[1].down || Math.abs(G5.foot[0].at) < Math.abs(G5.foot[1].at)) ? 0 : 1;
+        for (const [i, f, sg] of [[0, fl, -1], [1, fr, 1]] as const) {
+          const gw5 = moving ? gaitW : clamp(gaitW * 2 - (this.rear === i ? 0 : 1), 0, 1);
+          const g = G5.foot[i];
+          const l = this.lock[i];
+          // a foot that is down stays on its spot, whatever the body above it does
+          const ax = c2.x + mx * g.at * u + hrx * sg * lane;
+          const az = c2.z + mz * g.at * u + hrz * sg * lane;
+          if (g.down) {
+            if (!l.down) {
+              l.x = ax + l.ox;
+              l.z = az + l.oz;
+            }
+            l.ox = l.x - ax;
+            l.oz = l.z - az;
+            const d = Math.hypot(l.ox, l.oz);
+            const free = moving ? 0.12 : 0.4;
+            if (d > free) {
+              l.ox *= free / d;
+              l.oz *= free / d;
+              l.x = ax + l.ox;
+              l.z = az + l.oz;
+            }
+          } else {
+            const e2 = Math.exp(-14 * dt);
+            l.ox *= e2;
+            l.oz *= e2;
+          }
+          // the ground it goes to is read ahead, the way eyes pick the next foothold; on a stair that is the tread under the ball
+          const S2 = this.spot[i];
+          if (plant) {
+            if (S2.y !== S2.y) S2.y = S2.from = this.K.ground!(f.x, f.z, s.y);
+            if (g.down) {
+              if (!l.down || Math.abs(S2.y - s.y) > 0.7) this.footing(S2, l.x, l.z, mx, mz, u, s.y);
+              S2.from = S2.y;
+              S2.seen = false;
+            } else if (l.down || !S2.seen) {
+              if (l.down) S2.from = S2.y;
+              if (g.u > 0.35) S2.seen = true;
+              this.footing(S2, ax, az, mx, mz, u, s.y);
+            }
+          } else S2.y = NaN;
+          l.down = g.down;
+          f.x = lerp(f.x, c2.x + mx * g.x * u + hrx * sg * lane + l.ox, gw5);
+          f.z = lerp(f.z, c2.z + mz * g.x * u + hrz * sg * lane + l.oz, gw5);
+          f.y = lerp(f.y, c2.y + g.y * u, gw5);
+        }
+        h.x = lerp(h.x, c2.x + hrx * G5.hip.side * u, gaitW);
+        h.z = lerp(h.z, c2.z + hrz * G5.hip.side * u, gaitW);
+        h.y = lerp(h.y, c2.y + G5.hip.y * u, gaitW);
+      }
+      // standing up from a stride or into one, a foot that changes place is lifted there and not dragged
+      const F = this.feet;
+      const mixing = own && !this.turning && gaitW > 0.004 && (!moving || gaitW < 0.9) && F[0] === F[0];
+      for (const [i, f] of [[0, fl], [1, fr]] as const) {
+        const v2 = mixing ? Math.hypot(f.x - F[i * 2], f.z - F[i * 2 + 1]) / Math.max(dt, 0.004) : 0;
+        F[i * 2] = f.x;
+        F[i * 2 + 1] = f.z;
+        this.up[i] += (Math.min(0.07, v2 * 0.035) * this.size - this.up[i]) * k(v2 > 0.3 ? 30 : 14);
+        f.y += moving && this.stride.foot[i].down ? 0 : this.up[i];
+      }
       const lift = (f: THREE.Vector3) => (plant ? clamp(this.K.ground!(f.x, f.z, s.y) - s.y, -0.5, 0.5) : 0);
-      this.gl += (lift(fl) - this.gl) * k(16);
-      this.gr += (lift(fr) - this.gr) * k(16);
+      const stepping = plant && moving && gaitW > 0.5;
+      if (stepping) {
+        const at = (i: number, f: THREE.Vector3) => {
+          const g = G5.foot[i];
+          const S2 = this.spot[i];
+          if (g.down) return S2.y - s.y;
+          const w = g.u * g.u * (3 - 2 * g.u);
+          let y = lerp(S2.from, S2.y, S2.y > S2.from ? Math.min(1, w * 1.6) : w);
+          // over the edge of a step, not through it
+          if (Math.abs(S2.y - S2.from) > 0.09) y = Math.max(y, this.K.ground!(f.x + this.wayX * 0.14, f.z + this.wayZ * 0.14, s.y) + 0.03 - g.y + this.frame.ankle);
+          return y - s.y;
+        };
+        // rises over an edge at a leg's own pace, and never lags behind the climb of the body itself
+        const rise = s.y - this.gy;
+        const [w0, w1] = [clamp(at(0, fl), -0.6, 0.6), clamp(at(1, fr), -0.6, 0.6)];
+        this.gl += (w0 - (this.gl - rise)) * k(60) - rise;
+        this.gr += (w1 - (this.gr - rise)) * k(60) - rise;
+      } else {
+        this.gl += (lift(fl) - this.gl) * k(16);
+        this.gr += (lift(fr) - this.gr) * k(16);
+      }
+      this.gy = s.y;
       // subtle ankle slope matching so feet conform flat to hillsides instead of poking into terrain
       const sampleSlope = (f: THREE.Vector3): [number, number] => {
         if (!plant) return [0, 0];
+        if (stepping) {
+          const S2 = this.spot[f === fl ? 0 : 1];
+          return [S2.p, S2.r];
+        }
         const yF = clamp(this.K.ground!(f.x + hfx * 0.11, f.z + hfz * 0.11, s.y) - s.y, -0.5, 0.5);
         const yB = clamp(this.K.ground!(f.x - hfx * 0.11, f.z - hfz * 0.11, s.y) - s.y, -0.5, 0.5);
         const yR = clamp(this.K.ground!(f.x + hrx * 0.06, f.z + hrz * 0.06, s.y) - s.y, -0.5, 0.5);
@@ -948,10 +1112,33 @@ export class Operator {
       };
       const [lpt, lrt] = sampleSlope(fl);
       const [rpt, rrt] = sampleSlope(fr);
-      this.glp += (lpt - this.glp) * k(14);
-      this.glr += (lrt - this.glr) * k(14);
-      this.grp += (rpt - this.grp) * k(14);
-      this.grr += (rrt - this.grr) * k(14);
+      this.glp += (lpt - this.glp) * k(stepping ? 30 : 14);
+      this.glr += (lrt - this.glr) * k(stepping ? 30 : 14);
+      this.grp += (rpt - this.grp) * k(stepping ? 30 : 14);
+      this.grr += (rrt - this.grr) * k(stepping ? 30 : 14);
+      if (stepping) {
+        // on a slope the foot turns about the ball of the foot along the ground, so the ankle stands over it at the ground's own angle
+        const F5 = this.frame;
+        for (const [i, f, a5, r5] of [[0, fl, this.glp, this.glr], [1, fr, this.grp, this.grr]] as const) {
+          const g = G5.foot[i];
+          const S2 = this.spot[i];
+          const [sn, cs] = [Math.sin(a5), Math.cos(a5)];
+          const dx = g.down ? g.x - g.at - F5.heel - F5.ball : -F5.ball;
+          const dy = g.down ? g.y - F5.ballY : F5.ankle - F5.ballY;
+          const [ox, oy] = [dx * cs - dy * sn - dx, dx * sn + dy * cs - dy];
+          if (g.down) {
+            S2.ox = ox;
+            S2.oy = oy;
+          }
+          const w = g.down ? 1 : g.u;
+          const m = this.size * gaitW;
+          const x5 = lerp(S2.ox, ox, w) * m;
+          const z5 = Math.sin(r5) * F5.ankle * m;
+          f.x += this.wayX * x5 + hrx * z5;
+          f.z += this.wayZ * x5 + hrz * z5;
+          f.y += lerp(S2.oy, oy, w) * m;
+        }
+      }
       // procedural two-phase pivot foot stepping when turning in place (lead foot steps first, support foot stays planted)
       const tp = this.turnPhase;
       const leadLift = tp < 0.5 ? Math.sin(tp * 2 * Math.PI) : 0;
@@ -967,11 +1154,37 @@ export class Operator {
       const turnBob = -0.018 * (leftLift + rightLift) * this.size;
       h.x += hrx * (turnShiftR + idleShiftR) + hfx * (riseFwd - dropBack);
       h.z += hrz * (turnShiftR + idleShiftR) + hfz * (riseFwd - dropBack);
-      h.y += Math.min(0, this.gl, this.gr) + Math.max(0, Math.min(this.gl, this.gr)) - 0.05 * Math.max(0, warp - 1) + this.landY + this.stanceDip + turnBob;
+      h.y += Math.min(0, this.gl, this.gr) * (1 - gaitW) + Math.max(0, Math.min(this.gl, this.gr)) - 0.05 * Math.max(0, warp - 1) + this.landY + this.stanceDip + turnBob;
+      if (gaitW > 0.01) {
+        // the hips come down as far as the leg that is standing needs to reach its foothold
+        let need = 0;
+        const far = (this.frame.thigh + this.frame.shank) * 0.996 * this.size;
+        for (const [i, f, gg, sg] of [[0, fl, this.gl, -1], [1, fr, this.gr, 1]] as const) {
+          if (!G5.foot[i].down) continue;
+          const jx = this.frame.jx * this.size;
+          const d2 = (f.x - h.x - hrx * sg * jx) ** 2 + (f.z - h.z - hrz * sg * jx) ** 2;
+          need = Math.min(need, f.y + gg + Math.sqrt(Math.max(0.01, far * far - d2)) - (h.y + this.frame.jy * this.size));
+        }
+        this.sag += (need - this.sag) * k(need < this.sag ? 40 : 9);
+        h.y += this.sag * gaitW;
+      } else this.sag = 0;
       B.Hips.parent!.worldToLocal(h);
       B.Hips.position.copy(h);
       const ql = B.LeftFoot.getWorldQuaternion(new THREE.Quaternion());
       const qr = B.RightFoot.getWorldQuaternion(new THREE.Quaternion());
+      if (gaitW > 0.01) {
+        const axR = t1.set(hrx, 0, hrz).clone();
+        const axF = t2.set(hfx, 0, hfz).clone();
+        // the pelvis turns and tips with the legs, a little forward of upright
+        const q = new THREE.Quaternion().setFromAxisAngle(UP, hy - G5.hip.turn).multiply(this.rest.Hips);
+        q.premultiply(q1.setFromAxisAngle(axF, G5.hip.roll)).premultiply(q1.setFromAxisAngle(axR, -lerp(0.04, 0.09, this.runK) * (1 - cr)));
+        const was = B.Hips.getWorldQuaternion(new THREE.Quaternion());
+        this.turnTo('Hips', was.slerp(q, upW));
+        for (const [i, sd, qf, sg] of [[0, 'Left', ql, -1], [1, 'Right', qr, 1]] as const) {
+          q.setFromAxisAngle(UP, hy - sg * 0.1).multiply(this.rest[sd + 'Foot']).premultiply(q1.setFromAxisAngle(axR, G5.foot[i].pitch));
+          qf.slerp(q, gaitW);
+        }
+      } else this.lock[0].down = this.lock[1].down = false;
       B.Hips.updateMatrixWorld(true);
       // apply ground height + pivot step arc (foot opens subtly outward along turn arc while lifted)
       fl.y += this.gl + leftLift * stepH;
@@ -995,6 +1208,13 @@ export class Operator {
           q.premultiply(q1.setFromAxisAngle(footAxisF, ar));
         }
         this.turnTo(sd + 'Foot', q);
+        if (gaitW > 0.01) {
+          // toes stay flat while the heel comes up
+          const g = G5.foot[sg < 0 ? 0 : 1];
+          q.setFromAxisAngle(UP, hy - sg * 0.1).multiply(this.rest[sd + 'ToeBase']).premultiply(q1.setFromAxisAngle(footAxisR, g.pitch + g.toe + ap));
+          const was = B[sd + 'ToeBase'].getWorldQuaternion(new THREE.Quaternion());
+          this.turnTo(sd + 'ToeBase', was.slerp(q, gaitW));
+        }
       }
     } else this.gl = this.gr = this.glp = this.glr = this.grp = this.grr = 0;
     if (s.sit) this.seat(s.sit);
@@ -1011,7 +1231,9 @@ export class Operator {
     const proneLiftArch = this.proneVel < -0.15 ? -clamp(-this.proneVel * 0.08, 0, 0.22) * proneMid : clamp(this.proneVel * 0.04, 0, 0.10) * proneMid;
     const baseLean = s.rest && !s.ads && lp < 0.3 && !cr
       ? -0.045 // open chest, natural upright relaxed posture
-      : (armed ? (s.ads ? 0.10 * (1 - cr) : 0.02) + 0.08 * run * go * (1 - spr * 1.6) - 0.14 * cr : -0.08 * cr);
+      : (armed ? (s.ads ? 0.10 * (1 - cr) : 0.02) + 0.08 * run * go * (1 - spr * 1.6) * (1 - upW) - 0.14 * cr : -0.08 * cr)
+        // runners lean from two degrees at a stroll to ten flat out, into a hill and a touch back going down one
+        + upW * (lerp(0.02 + 0.012 * sp, 0.045 + 0.019 * sp, this.runK) + clamp(this.grade * 0.42, -0.08, 0.22) + 0.018 * s.bag);
     const lean = baseLean + this.surge * 0.85 + landTuck + crouchDownTuck + standUpLean + proneLiftArch;
     // head anticipates turns smoothly (head leads chest leads hips) while staying strictly within anatomical neck limits
     const turnLead = !s.swim && lp < 0.3 && !s.sit && !s.rest ? clamp(this.turnVel * 0.095, -0.30, 0.30) : 0;
@@ -1021,23 +1243,27 @@ export class Operator {
       const twist = clamp((blade - legs) * (1 - lp), -0.68, 0.68);
       const bankSpine = this.bank * 0.78 * (1 - lp);
       // natural pelvic/thoracic counter-rotation while walking/jogging & subtle idle weight-shift balance
-      const strideWalk = moving && !s.sit && lp < 0.2 && this.zed < 0 ? Math.sin(this.gait * Math.PI * 2) * go * (1 - spr * 0.4) : 0;
+      const strideWalk = moving && !s.sit && lp < 0.2 && this.zed < 0 ? Math.sin(this.gait * Math.PI * 2) * go * (1 - spr * 0.4) * (1 - upW) : 0;
+      // the chest turns against the pelvis so the body as a whole does not spin; hands on a rifle hold it nearly still
+      const G6 = this.stride;
+      const sTurn = upW * (G6.hip.turn - G6.chest * (armed ? 0.3 : 1));
+      const sRoll = -upW * G6.hip.roll * 0.85;
       const walkHipRoll = strideWalk * (this.isFemale ? 0.036 : 0.022);
       const walkCounterTwist = strideWalk * (armed ? 0.025 : 0.055);
       const idleRoll = idleShift * (this.isFemale ? 0.028 : 0.018);
       SPINE.forEach((n, i) => {
         const counter = [walkCounterTwist * 0.5, -walkCounterTwist * 0.25, -walkCounterTwist * 0.45][i];
         const poiseRoll = [walkHipRoll - idleRoll, -walkHipRoll * 0.5 + idleRoll * 0.45, -walkHipRoll * 0.4 + idleRoll * 0.55][i];
-        this.spin(n, UP, twist * [0.26, 0.34, 0.40][i] + lookYaw * [0.0, 0.10, 0.16][i] + counter);
+        this.spin(n, UP, twist * [0.26, 0.34, 0.40][i] + lookYaw * [0.0, 0.10, 0.16][i] + counter + sTurn * [0.2, 0.35, 0.45][i]);
         this.spin(n, right, (px * 0.62 - lean) * [0.26, 0.34, 0.40][i]);
-        const lat = (this.lean * 0.62 + bankSpine) * [0.25, 0.35, 0.40][i] + poiseRoll;
+        const lat = (this.lean * 0.62 + bankSpine) * [0.25, 0.35, 0.40][i] + poiseRoll + sRoll * [0.45, 0.35, 0.2][i];
         if (Math.abs(lat) > 0.002) this.spin(n, fwdV, lat);
       });
       // arms that carry a rifle do not swing: the shoulders keep their line while the hips turn under them
       if (armed && lp < 0.5 && !s.rest) {
         B.LeftArm.getWorldPosition(b);
         B.RightArm.getWorldPosition(a);
-        const off = clamp(angDiff(s.yaw + blade, Math.atan2(b.z - a.z, a.x - b.x)), -0.75, 0.75) * (moving ? 0.78 * go : 0) * (1 - lp);
+        const off = clamp(angDiff(s.yaw + blade - upW * this.stride.chest * 0.35, Math.atan2(b.z - a.z, a.x - b.x)), -0.75, 0.75) * (moving ? 0.78 * go : 0) * (1 - lp);
         this.spin('Spine1', UP, off * 0.48);
         this.spin('Spine2', UP, off * 0.52);
       }
@@ -1106,6 +1332,18 @@ export class Operator {
       this.spin('Spine', fwdV, this.lame * (w * 0.17 - 0.03));
       this.spin('Spine', right, -this.lame * (0.07 + w * 0.08));
       this.spin('Neck', fwdV, -this.lame * w * 0.1);
+    }
+    // the kick of its own gun runs from the shoulder into the chest, the head stays on the sights
+    this.shoveV += (-190 * this.shove - 21 * this.shoveV) * sdt;
+    this.shove = clamp(this.shove + this.shoveV * sdt, -0.03, 0.13);
+    if (this.shove > 0.0008 && armed) {
+      const kb = this.shove * (1 - 0.7 * lp);
+      this.spin('Spine', right, kb * 0.3);
+      this.spin('Spine1', right, kb * 0.4);
+      this.spin('Spine2', right, kb * 0.3);
+      if (!pistol) this.spin('Spine2', UP, -kb * 0.7);
+      this.spin('Neck', right, -kb * 0.55);
+      this.spin('Head', right, -kb * 0.35);
     }
     // a round has just landed
     const jl = this.jolt.length();
