@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Search, Send, Trash2, UserCheck, UserPlus, Users, X } from 'lucide-react';
+import { Check, Copy, MessageSquare, Search, Send, Trash2, UserCheck, UserPlus, Users, X } from 'lucide-react';
 import { lookHex } from '../shared/avatar';
 import { copyText } from '../client/party';
 import type { FriendCard, FriendsApi, SearchUser } from '../client/friends';
 import { ui } from '../client/uiSound';
+import { useChat } from '../client/chat';
+import { Blocked, TalkBox } from './Talk';
 
 const GAME_NAME: Record<string, string> = { br: 'เกาะมรสุม', tdm: 'แดงปะทะน้ำเงิน', zom: 'เมืองมรณะ' };
 
@@ -20,6 +22,8 @@ export function FriendsTab({ api, onInviteFriend }: { api: FriendsApi; onInviteF
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [talk, setTalk] = useState('');
+  const { fresh } = useChat();
 
   useEffect(() => {
     void api.refresh();
@@ -200,13 +204,19 @@ export function FriendsTab({ api, onInviteFriend }: { api: FriendsApi; onInviteF
           ) : (
             <div className="fr-list">
               {api.friends.map((f) => (
-                <div key={f.accountId} className="fr-row">
+                <div key={f.accountId}>
+                <div className="fr-row">
                   <i className={`fr-av ${f.status}`} style={{ background: lookHex(f.look) }} />
                   <div className="fr-info">
                     <b>{f.name}</b>
                     <small className={`fr-st ${f.status}`}>{statusText(f)} • Lv.{f.level}{f.rp ? ` • ${f.rp} RP` : ''}</small>
                   </div>
                   <div className="fr-act">
+                    {(f.status !== 'offline' || talk === f.accountId) && f.talk && (
+                      <button type="button" className={`sub ${talk === f.accountId ? 'on' : ''}`} aria-expanded={talk === f.accountId} onClick={() => setTalk(talk === f.accountId ? '' : f.accountId)}>
+                        <MessageSquare size={14} />คุย{fresh[f.talk] > 0 && <i className="fr-badge">{fresh[f.talk]}</i>}
+                      </button>
+                    )}
                     {f.status === 'online' && (
                       <button type="button" className="sub" disabled={busyId === f.accountId} onClick={() => void doInvite(f.accountId)}>
                         <Send size={14} />ชวนเล่น
@@ -217,9 +227,12 @@ export function FriendsTab({ api, onInviteFriend }: { api: FriendsApi; onInviteF
                     </button>
                   </div>
                 </div>
+                {talk === f.accountId && <div className="fr-talk"><TalkBox ch="dm" to={f.accountId} id={f.talk} hint={`คุยกับ ${f.name} สองคน`} /></div>}
+                </div>
               ))}
             </div>
           )}
+          <Blocked />
         </div>
       </section>
     </div>

@@ -14,6 +14,8 @@ export interface FriendCard {
   status: 'online' | 'match' | 'offline';
   game: string;
   at?: number;
+  /** names the private conversation with this friend */
+  talk?: string;
 }
 
 export interface SearchUser extends FriendCard {

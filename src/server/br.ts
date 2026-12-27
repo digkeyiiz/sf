@@ -18,6 +18,8 @@ export interface BrDeps {
   identify(accountId: unknown): BrIdentity | null;
   reward(accountId: string, s: BrMatchStats): { exp: number; sp: number; profile: unknown } | null;
   allow(key: string, max: number, windowMs: number): boolean;
+  /** `to` has muted `from`, or one of them has blocked the other */
+  hush?(from: string, to: string): boolean;
   onEvent?(type: string, accountId: string, name: string, detail?: Record<string, unknown>): void;
 }
 
@@ -488,7 +490,7 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
       const r = where.get(s.id);
       const h = r?.humans.get(s.id);
       if (!r || !h || !Buffer.isBuffer(b) || b.length < 8 || b.length > 700 || !deps.allow(`br:v:${s.id}`, 110, 5000)) return;
-      for (const q of r.humans.values()) if (q !== h && q.p.team === h.p.team) q.socket.volatile.emit('br:v', h.p.idx, b);
+      for (const q of r.humans.values()) if (q !== h && q.p.team === h.p.team && !deps.hush?.(h.accountId ?? '', q.accountId ?? '')) q.socket.volatile.emit('br:v', h.p.idx, b);
     });
     s.on('br:act', (a: BrAction) => {
       const r = where.get(s.id);
@@ -515,6 +517,15 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
   return {
     stats: () => ({ rooms: rooms.size, players: where.size, queue: queue.waiting(), tick: TICK, size: SIZE, ...parties.stats() }),
     peek: (code: string) => parties.peek(code),
+    /** the people of this socket's squad or side, by their number in the match */
+    team(sid: string) {
+      const r = where.get(sid);
+      const h = r?.humans.get(sid);
+      if (!r || !h) return null;
+      const of = (q: Human) => ({ key: `i${q.p.idx}`, name: q.p.name, accountId: q.accountId ?? '', socket: q.socket });
+      return { id: `${r.id}/${h.p.team}`, me: of(h), all: [...r.humans.values()].filter((q) => q.p.team === h.p.team).map(of) };
+    },
+    circle: (sid: string) => parties.circle(sid),
     inspect: () => {
       const roomList = [...rooms.values()].map((r) => ({
         id: r.id,

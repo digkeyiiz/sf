@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Crown, LogOut, Send, UserPlus, X } from 'lucide-react';
+import { Crown, LogOut, Send, UserPlus, Users, X } from 'lucide-react';
 import { TEAM_SIZE } from '../shared/party';
 import { copyText, inviteText, inviteUrl, type PartyApi } from '../client/party';
 import type { FriendsApi } from '../client/friends';
@@ -14,6 +14,7 @@ import { Gift, giftLook, type GiftBox } from './Gift';
 import { SIDE } from '../shared/arena';
 import { hoverSound, Hull, menuKeys, Option, Stepper } from './parts';
 import { Logo } from './Logo';
+import { People, TalkBox } from './Talk';
 
 const TEAMS = ['A', 'B', 'C', 'D'];
 
@@ -47,6 +48,7 @@ export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: 
   const here = p.members.filter((m) => m.online && !m.playing).length;
   const groups = Math.min(TEAMS.length, Math.max(1, ...p.members.map((m) => m.group + 1)) + (n > 1 ? 1 : 0));
   const mine = p.members.filter((m) => m.group === (me?.group ?? 0));
+  const [who, setWho] = useState(false);
   const [tried, setTried] = useState<Look | null>(null);
   const actors: StageActor[] = [...mine].sort((a, b) => Number(b.key === party.you) - Number(a.key === party.you)).map((m) => ({ key: m.key === party.you ? 'me' : m.key, look: gift && m.key === party.you ? (tried ?? giftLook(m.look, gift.gift)) : m.look, name: m.name, dim: !m.online }));
   const invite = async () => {
@@ -100,6 +102,7 @@ export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: 
                 </div>
               );
             })}
+            <div className="rm-t"><TalkBox ch="room" hint="พิมพ์คุยกันได้ทั้งห้อง คนนอกห้องไม่เห็น" tools={<button type="button" className="mn-icon" aria-label="ปิดเสียงหรือบล็อก" title="ปิดเสียงหรือบล็อก" onClick={() => setWho(true)}><Users size={18} /></button>} /></div>
           </section>
           <span className="gap" />
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -149,6 +152,7 @@ export function PartyLobby({ party, friends, gift, onEnter, onLeave }: { party: 
         <Hull />
         {gift && me && <Gift box={gift} me={readLook(me.look)} live={setTried} over />}
       </div>
+      {who && <People ch="room" onClose={() => setWho(false)} />}
       <div className="fd nts" aria-live="polite">
         {party.notes.map((q) => <div key={q.id} className="nt">{q.m}</div>)}
       </div>

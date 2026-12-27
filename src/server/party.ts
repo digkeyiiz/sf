@@ -242,6 +242,16 @@ export function createParties(io: Server, host: PartyHost) {
       if (!p || !p.members.length) return null;
       return { host: p.members.find((m) => m.key === p.leader)?.name ?? '', names: p.members.map((m) => m.name), full: p.members.length >= PARTY_CAP, phase: phaseOf(p) };
     },
+    /** everybody in the room this socket sits in */
+    circle(sid: string) {
+      for (const p of parties.values()) {
+        const m = p.members.find((q) => q.socket?.id === sid);
+        if (!m) continue;
+        const of = (q: Member) => ({ key: q.key, name: q.name, accountId: q.accountId, socket: q.socket ?? null });
+        return { id: `room/${p.code}`, me: of(m), all: p.members.map(of) };
+      }
+      return null;
+    },
     stats: () => ({ parties: parties.size }),
   };
 }

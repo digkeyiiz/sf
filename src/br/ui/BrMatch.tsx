@@ -20,6 +20,8 @@ import { ui as snd, uiVolume, wakeUiSound } from '../client/uiSound';
 import { takeStage } from './Backdrop';
 import { coverUrl } from './cover';
 import { BrTouch } from './BrTouch';
+import { MicCard, People, TeamTalk } from './Talk';
+import { chat } from '../client/chat';
 import { InviteSheet } from './Invite';
 import { Cross } from './Cross';
 import { Coach, COACH_ALL } from './Coach';
@@ -105,7 +107,8 @@ export function BrMatch(p: BrMatchProps) {
   const [result, setResult] = useState<BrResult | null>(null);
   const [reward, setReward] = useState<Reward | null>(null);
   const [showResult, setShowResult] = useState(false);
-  const [ui, setUi] = useState<null | 'inv' | 'map' | 'menu' | 'invite'>(null);
+  const [ui, setUi] = useState<null | 'inv' | 'map' | 'menu' | 'invite' | 'mic' | 'people'>(null);
+  const [typing, setTyping] = useState(false);
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const touch = resolveTouchControls(p.settings.inputMode) || (p.settings.inputMode === 'auto' && detectTouchDevice());
@@ -114,7 +117,8 @@ export function BrMatch(p: BrMatchProps) {
   const props = useRef(p);
   props.current = p;
 
-  const openUi = useCallback((w: 'inv' | 'map' | 'menu' | 'invite' | 'close') => {
+  const openUi = useCallback((w: 'inv' | 'map' | 'menu' | 'invite' | 'mic' | 'people' | 'close') => {
+    setTyping(false);
     const next = w === 'close' || uiRef.current === w ? null : w;
     if (uiRef.current && w === 'menu') return;
     if (w === 'invite') props.current.friends?.open();
@@ -198,6 +202,7 @@ export function BrMatch(p: BrMatchProps) {
           closed: (m) => (setLost(false), setErr(m)),
           lost: setLost,
           ui: openUi,
+          chat: () => setTyping(true),
         },
       });
       if (dead) {
@@ -227,6 +232,9 @@ export function BrMatch(p: BrMatchProps) {
     // the engine is created once per mounted match
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // a new match starts with a clean page
+  useEffect(() => chat.clear('team'), []);
 
   // friends are pulled in by the leader's tap, not their own, so full screen waits for their first touch
   useEffect(() => {
@@ -317,7 +325,7 @@ export function BrMatch(p: BrMatchProps) {
       {live && !ui && <div className={`lb ${result && !showResult ? '' : 'off'}`} />}
 
       {live && !result && (
-        <div className={`hu ${touch ? 'touch' : ''}`} style={{ ...vars, visibility: ui && ui !== 'menu' && ui !== 'invite' ? 'hidden' : undefined }}>
+        <div className={`hu ${touch ? 'touch' : ''}`} style={{ ...vars, visibility: ui && ui !== 'menu' && ui !== 'invite' && ui !== 'mic' && ui !== 'people' ? 'hidden' : undefined }}>
           {onFoot && !h.scope && calm && g && !h.car?.busy && (!pf.bare || h.ads) && <Cross spread={h.spread} ads={h.ads && h.fpp} color={p.settings.crosshairColor} style={p.settings.crosshairStyle} size={p.settings.crosshairSize} />}
           {onFoot && !g && calm && !h.car?.busy && <div className="left-1/2 top-1/2 w-1 h-1 -ml-0.5 -mt-0.5 rounded-full bg-white/80" />}
           {hit && !pf.bare && <HitMark key={hit.t} k={hit.k} />}
@@ -360,7 +368,8 @@ export function BrMatch(p: BrMatchProps) {
           {h.spectating && !F && !showResult && <div className="sv">กำลังดู <b style={{ fontWeight: 600 }}>{h.spectating}</b></div>}
           {killMsg && <KillLine key={killMsg.t} n={killMsg.n} head={killMsg.head} d={killMsg.d} kills={h.kills} />}
           <div className={`ts ${Zm ? 'low' : ''}`}>{toasts.map((t) => <div key={t.id}>{t.m}</div>)}</div>
-          {touch && calm && game.current && <div style={{ inset: 0, pointerEvents: 'auto', textShadow: 'none' }}><BrTouch game={game.current} h={h} onUi={openUi} scale={p.settings.touchButtonScale} /></div>}
+          {p.kind === 'online' && !ui && <TeamTalk open={typing} touch={touch} onClose={() => setTyping(false)} onPeople={() => openUi('people')} />}
+          {touch && calm && game.current && <div style={{ inset: 0, pointerEvents: 'auto', textShadow: 'none' }}><BrTouch game={game.current} h={h} onUi={openUi} onChat={() => setTyping(true)} scale={p.settings.touchButtonScale} /></div>}
         </div>
       )}
       {live && result && F && !showResult && <div className="vc"><div className="hd" style={result.win ? { color: 'var(--signal)' } : undefined}>{F.red === F.blue ? 'เสมอ' : result.win ? 'ฝั่งคุณชนะ' : 'ฝั่งคุณแพ้'}</div><p>{F.red} ต่อ {F.blue}</p></div>}
@@ -390,9 +399,11 @@ export function BrMatch(p: BrMatchProps) {
             <h1>{opts ? 'ตั้งค่า' : 'หยุดพัก'}</h1>
             {opts ? <button type="button" className="sub" onClick={() => (snd.back(), closeOpts())}>กลับ</button> : <span style={{ fontSize: 18, color: 'var(--mist)' }}>แมตช์ยังเดินต่อ หาที่กำบังก่อนเปิดหน้านี้</span>}
           </header>
-          {opts ? <Settings s={p.settings} onS={p.onSettings} inMatch /> : <Pause field={!!F} onClose={close} onInvite={p.friends ? () => { close(); openUi('invite'); } : undefined} onSettings={() => setOpts(true)} onLeave={leave} />}
+          {opts ? <Settings s={p.settings} onS={p.onSettings} inMatch /> : <Pause field={!!F} onClose={close} onInvite={p.friends ? () => { close(); openUi('invite'); } : undefined} onPeople={h?.mic ? () => { close(); openUi('people'); } : undefined} onSettings={() => setOpts(true)} onLeave={leave} />}
         </div>
       )}
+      {ui === 'mic' && !err && <MicCard onNo={() => close()} onYes={() => { close(); game.current?.toggleTalk(); }} />}
+      {ui === 'people' && !err && <People ch="team" onClose={close} />}
       {ui === 'invite' && !err && p.friends && <InviteSheet code={p.friends.code} busy={p.friends.busy} error={p.friends.error} name={p.name} onClose={close} />}
 
       {result?.win === 1 && !F && !Zm && !showResult && <div className="vc"><div className="hd">{squadGame ? 'ทีมคุณได้ขึ้นเรือ' : 'คุณได้ขึ้นเรือ'}</div><p>ที่นั่งเที่ยวสุดท้ายเป็นของคุณ</p></div>}

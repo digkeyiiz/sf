@@ -26,6 +26,8 @@ import { Gift, giftLook, type GiftBox } from './Gift';
 import { TDM, type GameKind, type ViewKind } from '../shared/tdm';
 import type { FriendsApi } from '../client/friends';
 import { FriendsTab } from './Friends';
+import { useChat } from '../client/chat';
+import { TalkToast } from './Talk';
 
 const LEVELS = [['easy', 'ง่าย'], ['normal', 'กลาง'], ['hard', 'ยาก']] as const;
 const SKIES = [['any', 'สุ่ม'], ['clear', 'แดดบ่าย'], ['golden', 'ยามเย็น'], ['mist', 'หมอกเช้า'], ['rain', 'ฝนตก']] as const;
@@ -97,6 +99,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
   onSettings: (s: ControlSettings) => void;
 }) {
   useLang();
+  const { fresh } = useChat();
   const [name, setName] = useState(() => me.name || memo('name', [], '' as string) || 'ผู้เล่น');
   const [tab, setTab] = useState<'play' | 'kit' | 'friends' | 'rank' | 'me' | 'set'>('play');
   const [mode, setModeS] = useState<Mode>(() => (!queue ? 'bots' : queue.on ? 'online' : memo('mode', ['bots', 'friends', 'online'] as const, 'online')));
@@ -141,7 +144,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
     }
   };
   const tabs: Array<[typeof tab, string, typeof Anchor, number?]> = [['play', 'ท่าเรือ', Anchor], ['kit', 'คลัง & ร้านค้า', Shirt]];
-  if (friends) tabs.push(['friends', 'เพื่อน', Users, friends.incoming.length]);
+  if (friends) tabs.push(['friends', 'เพื่อน', Users, friends.incoming.length + (tab === 'friends' ? 0 : Object.values(fresh).reduce((a, b) => a + b, 0))]);
   if (me.career !== undefined) tabs.push(['rank', 'อันดับ', Trophy]);
   tabs.push(['set', 'ตั้งค่า', SlidersHorizontal]);
   const safe = !!me.link && (!!me.link.user || me.link.google);
@@ -163,6 +166,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
           </div>
         </header>
 
+        {!friends?.invite && tab !== 'friends' && <TalkToast onOpen={() => go('friends')} />}
         {friends?.invite && onCode && (
           <div className="fr-toast" role="status">
             <span><b>{friends.invite.name}</b> ชวนคุณเข้าทีม ({GAMES.find(([k]) => k === friends.invite!.game)?.[1] ?? 'เกาะมรสุม'})</span>

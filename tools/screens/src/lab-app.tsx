@@ -36,6 +36,7 @@ const api: Record<string, (b: any) => any> = {
   '/api/me/claim': (b) => { const p = get(); const j = jobsOf(today)[b.i]; p.day.got.push(b.i); p.sp += j.pay; put(p); return ok({ pay: j.pay }); },
   '/api/health': () => ({ ok: true, island: { players: 37 } }),
   '/api/br/top': () => ({ ok: true, season: '2026-12', rows: ['ลุงดำสมุย', 'ปลาทู', 'NongPang', 'กัปตันโอ๊ต', 'Survivor418', 'บังหมัด', 'ดิกก์', 'Mintty', 'พี่ตูนเรือหางยาว', 'JayJay'].map((name, i) => ({ name, rp: 1920 - i * 176, n: 80 - i * 6, w: 14 - i })) }),
+  '/api/friends': () => ({ ok: true, me: { accountId: 'SF-LAB001', name: 'ดิกก์' }, incoming: [], outgoing: [], friends: ['ปลาทู', 'น้องแป้ง', 'กัปตันโอ๊ต'].map((name, i) => ({ accountId: `SF-LAB10${i}`, name, level: 7 + i * 4, rp: i * 120, look: packLook(cleanAvatar({ ...NEW_AVATAR, outfit: i * 2, hair: i + 3 })), status: ['online', 'match', 'offline'][i], game: i === 1 ? 'br' : '', talk: `f${i}` })) }),
   '/api/br/solo-result': (b) => { const p = get(); const w = rewardOf(b); p.exp += w.exp; p.sp += w.sp; put(p); return { ok: true, ...w, profile: p }; },
 };
 window.fetch = async (i: any, o?: any) => {

@@ -6,6 +6,10 @@ const P = () => JSON.parse(localStorage.getItem('lab_p') || '{}');
 const enc = (window as any).__pack;
 let room: any = null;
 let q = 0;
+let ln = 0;
+const said: any[] = [];
+const hushed = new Set<string>();
+const gone = new Set<string>();
 const push = () => fire('party:state', JSON.parse(JSON.stringify(room)));
 const names = ['ปลาทู', 'น้องแป้ง', 'กัปตันโอ๊ต'];
 const make = (w: any, lead = true) => {
@@ -36,6 +40,9 @@ const sock: any = {
       const t = () => fire('mm:state', { waiting: 1 + Math.floor((20 - left) / 6), left: left--, playing: 37 });
       setTimeout(t, 400); q = window.setInterval(() => { t(); if (left < 8) { clearInterval(q); const w = a[0]; if (!(window as any).__nofind) fire('mm:found', { room: 'lab', squad: w.squad, game: w.game, view: w.view, people: 7, mates: names.slice(0, w.squad - 1).map((name, i) => ({ name, look: (window as any).__pack({ ...P().avatar, outfit: i + 2, hair: i + 3 }) })) }); } }, 1000);
     } else if (e === 'mm:leave') clearInterval(q);
+    else if (e === 'chat:say') { r({ ok: true }); const l: any = { id: ++ln, ch: a[0].ch, key: 'k0', name: P().name, text: a[0].text, me: true, at: Date.now(), ...(a[0].ch === 'dm' ? { with: 'f' + a[0].to.at(-1) } : {}) }; said.push(l); fire('chat:line', l); setTimeout(() => { const m = { id: ++ln, ch: l.ch, key: 'k1', name: names[0], text: 'โอเค เจอกันที่ท่าเรือ เดี๋ยวขอแวะซื้อของแป๊บเดียว', me: false, at: Date.now(), ...((l as any).with ? { with: (l as any).with } : {}) }; said.push(m); fire('chat:line', m); }, 1500); }
+    else if (e === 'chat:who') r({ ok: true, lines: said.filter((l) => l.ch === a[0].ch), people: names.map((name, i) => ({ key: `k${i + 1}`, name, muted: hushed.has(`k${i + 1}`) })).filter((x) => !gone.has(x.key)), blocked: [...gone].map((k) => ({ key: k, name: names[+k[1] - 1] })) });
+    else if (e === 'chat:hush') { const t = a[0].how === 'block' ? gone : hushed; if (a[0].on) t.add(a[0].key); else t.delete(a[0].key); r({ ok: true }); }
     else if (e === 'br:join') r({ ok: false, error: 'หน้าทดสอบนี้ไม่มีเซิร์ฟเวอร์' });
   },
 };

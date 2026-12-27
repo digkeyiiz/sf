@@ -26,6 +26,10 @@ export interface FriendDeps {
   inspect(): {
     bySocket: Map<string, { roomId: string; game: string; phase: string }>;
   };
+  /** one of the two has blocked the other */
+  apart?(a: string, b: string): boolean;
+  /** the name of a conversation with this player */
+  talk?(id: string): string;
   onEvent?(type: string, accountId: string, name: string, detail?: Record<string, unknown>): void;
 }
 
@@ -141,7 +145,10 @@ export function createFriends(d: FriendDeps) {
       if (!me) return;
       const pres = presenceMap();
       const friends = listOf(me.accountId)
-        .map((id) => cardOf(id, pres))
+        .map((id) => {
+          const c = cardOf(id, pres);
+          return c ? { ...c, talk: d.talk?.(id) } : null;
+        })
         .filter((x): x is NonNullable<typeof x> => !!x)
         .sort((a, b) => {
           const rank = (s: string) => (s === 'online' ? 2 : s === 'match' ? 1 : 0);
@@ -243,6 +250,11 @@ export function createFriends(d: FriendDeps) {
         res.status(400).json({ ok: false, error: 'มีคำขอที่รอตอบรับเยอะเกินไป' });
         return;
       }
+      // a blocked player is not told: it looks as if the other side has just not answered
+      if (d.apart?.(me.accountId, target.accountId)) {
+        res.json({ ok: true, status: 'pending' });
+        return;
+      }
       db.requests.push({ from: me.accountId, to: target.accountId, at: Date.now() });
       save();
       emitTo(target.accountId, 'friends:update', { reason: 'request', by: me.name });
@@ -319,5 +331,15 @@ export function createFriends(d: FriendDeps) {
     });
   }
 
-  return { routes, flush: () => saveTimer && (clearTimeout(saveTimer), flush()) };
+  /** Ends a friendship and everything pending between two people. */
+  function unlink(a: string, b: string) {
+    const was = isFriend(a, b);
+    removeLink(a, b);
+    db.requests = db.requests.filter((r) => !(r.from === a && r.to === b) && !(r.from === b && r.to === a));
+    save();
+    emitTo(a, 'friends:update', { reason: 'removed' });
+    if (was) emitTo(b, 'friends:update', { reason: 'removed' });
+  }
+
+  return { routes, unlink, isFriend, flush: () => saveTimer && (clearTimeout(saveTimer), flush()) };
 }

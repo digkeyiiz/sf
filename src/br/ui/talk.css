@@ -1,0 +1,45 @@
+/* over the match: bottom left above the squad list, under the dial on a phone */
+.hu .tk { left: 28px; bottom: clamp(230px, 34vh, 330px); width: min(390px, 34vw); display: grid; gap: 6px; font-size: 17px; }
+.tk-l { display: grid; gap: 3px; justify-items: start; }
+.tk p { margin: 0; }
+.tk-l p { max-width: 100%; padding: 3px 11px; border-radius: 8px; background: rgb(5 22 26 / 0.62); color: #f8efd9; line-height: 1.35; overflow-wrap: anywhere; animation: tk-in 0.16s ease-out; }
+.tk-l b, .tb-l b { margin-right: 7px; font-weight: 600; color: #7fe0c8; }
+.tk-l .me b, .tb-l .me b { color: #f4b833; }
+.tk-l em { margin-right: 6px; padding: 0 6px; border-radius: 4px; background: rgb(127 224 200 / 0.2); font-style: normal; font-size: 0.8em; color: #bdf3e6; }
+@keyframes tk-in { from { opacity: 0; transform: translateY(5px); } }
+.tk-e { margin: 0; padding: 3px 11px; border-left: 3px solid #ff6b4d; background: rgb(60 14 8 / 0.8); color: #ffd9cf; font-size: 15px; justify-self: start; }
+.tk.open { pointer-events: auto; }
+.tk-q { display: flex; flex-wrap: wrap; gap: 5px; }
+.tk-q button { min-height: 32px; padding: 0 11px; border: 1px solid rgb(248 239 217 / 0.24); border-radius: 999px; background: rgb(5 22 26 / 0.72); color: #f8efd9; font: 500 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.tk-q button:hover { border-color: #f4b833; }
+.tk form, .tb form { display: flex; gap: 6px; align-items: center; }
+.tk form input { flex: 1; min-width: 0; height: 42px; padding: 0 13px; border: 0; border-bottom: 2px solid #f4b833; border-radius: 8px 8px 0 0; background: rgb(4 16 19 / 0.86); color: #fff; font: 500 17px/1 inherit; font-family: inherit; outline: none; }
+.tk form .mn-icon { width: 42px; height: 42px; background: rgb(5 22 26 / 0.8); border-radius: 8px; }
+.touch .tk { left: max(96px, calc(env(safe-area-inset-left) + 90px)); bottom: auto; top: 172px; width: min(270px, 32vw); font-size: 14px; }
+/* the keyboard of a phone takes the lower half, so typing happens at the top */
+.touch .tk.open { top: 6px; left: 50%; width: min(520px, 62vw); transform: translateX(-50%); z-index: 40; }
+.touch .tk-q { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; order: 3; } .touch .tk-q button { flex: none; min-height: 36px; font-size: 14px; }
+.touch .tk.open .tk-l { order: 4; } .touch .tk form { order: 1; } .touch .tk form input { font-size: 16px; }
+
+/* on a page */
+.tb { display: flex; flex-direction: column; gap: 6px; }
+.tb-l { height: 132px; overflow-y: auto; padding: 8px 12px; background: rgb(4 16 19 / 0.5); border-radius: 8px; font-size: 16px; }
+.tb-l p { margin: 0 0 4px; line-height: 1.4; overflow-wrap: anywhere; } .tb-l > i { font-style: normal; color: var(--mist); font-size: 15px; }
+.tb .fld { flex: 1; min-width: 0; height: 42px; font-size: 16px; } .tb form .mn-icon { flex: none; width: 42px; height: 42px; }
+.tb form .mn-icon:disabled { opacity: 0.4; }
+.rm-t { background: rgb(7 27 31 / 0.8); padding: 12px 14px; }
+.fr-talk { padding: 4px 0 6px; }
+
+.pl { width: min(520px, 100%); max-height: 100%; overflow-y: auto; }
+.pl header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } .pl h2 { font-size: 32px; margin: 0; }
+.pl p { margin: 6px 0 12px; font-size: 16px; line-height: 1.5; color: var(--mist); }
+.pl ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pl li, .pl-b li { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 5px 6px 5px 14px; background: rgb(4 16 19 / 0.6); border-radius: 8px; }
+.pl li b, .pl-b li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--bone); } .pl li i { font-style: normal; color: var(--mist); }
+.pl .sub, .pl-b .sub { min-height: 44px; font-size: 15px; } .pl .sub.on { color: #f4b833; } .pl .sub.bad { background: #b9361d; color: #fff; }
+.pl-b { margin-top: 16px; } .pl-b h3 { margin: 0 0 8px; font-size: 17px; color: var(--mist); font-weight: 600; } .pl-b ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mc { width: min(440px, 100%); text-align: center; } .mc > i { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--signal); color: #0d2a30; }
+.mc h2 { margin: 12px 0 4px; } .mc p { font-size: 17px; } .mc > div { display: flex; gap: 10px; justify-content: center; align-items: center; } .mc .go { width: auto; min-width: 180px; margin: 0; }
+.tk-t { border: 1px solid rgb(127 224 200 / 0.4); max-width: min(480px, 92vw); cursor: pointer; font: inherit; } .tk-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 520px) { .tb-l { height: 76px; font-size: 14px; } .pl h2 { font-size: 24px; } .pl p { font-size: 14px; margin: 4px 0 8px; } .pl li { min-height: 48px; } }
+@media (max-width: 520px) { .pl li { flex-wrap: wrap; } .pl li b { flex-basis: 100%; padding-top: 6px; } }

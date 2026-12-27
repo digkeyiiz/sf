@@ -14,6 +14,7 @@ import { createAccounts } from './src/server/accounts.ts';
 import { createAuditLog } from './src/server/audit.ts';
 import { attachAdmin } from './src/server/admin.ts';
 import { createFriends } from './src/server/friends.ts';
+import { createChat } from './src/server/chat.ts';
 import { FINISHES, NEW_AVATAR, STARTER_COINS, cleanAvatar, dayOf, freshDay, levelOf, levelPrize, ownedAvatar, packLook, shopItem, TOK_SOLO, type Day } from './src/br/shared/avatar.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -303,7 +304,19 @@ async function startServer() {
     return { exp, sp, ...(z ? { tok } : {}), level, up: level - from, prize, profile, rp, ranked: !!r.ranked, after: profile.island?.rp ?? 0 };
   }
 
+  // who may hear whom is decided in one place, for typing, voice and friend requests
+  const chat = createChat(io, {
+    file: path.join(DATA_DIR, 'chat.json'),
+    allow: (k, m, w) => rateLimiter.allow(k, m, w),
+    circle: (ch, s) => (ch === 'room' ? island.circle(s.id) : island.team(s.id)),
+    nameOf: (id) => profiles.get(id)?.name ?? '',
+    isFriend: (a, b) => friends.isFriend(a, b),
+    unlink: (a, b) => friends.unlink(a, b),
+    onEvent: (type, accountId, name, detail) => audit.log(type, accountId, name, detail),
+  });
+
   const island = attachBattleRoyale(io, {
+    hush: (from, to) => chat.hush(from, to),
     identify: (id) => {
       const accountId = sanitizeText(id, 24).toUpperCase();
       const profile = accountId ? profiles.get(accountId) : undefined;
@@ -334,6 +347,8 @@ async function startServer() {
     tokenOf: (req) => accounts.tokenOf(req),
     allow: (k, m, w) => rateLimiter.allow(k, m, w),
     inspect: () => island.inspect(),
+    apart: (a, b) => chat.apart(a, b),
+    talk: (id) => chat.handle(id),
     onEvent: (type, accountId, name, detail) => audit.log(type, accountId, name, detail),
   });
   friends.routes(app);

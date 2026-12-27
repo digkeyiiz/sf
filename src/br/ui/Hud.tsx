@@ -238,7 +238,7 @@ export function Hints({ h }: { h: BrHud }) {
   const old = performance.now() - t0 > 150_000;
   const rows: Array<[BrKey[], string]> = [[['bag'], 'กระเป๋า'], [['map'], 'แผนที่'], ...(h.fpp ? [] : [[['view'], 'สลับไหล่กล้อง'] as [BrKey[], string]]), [['leanL', 'leanR'], 'เอียงตัว'], [['crouch'], 'ย่อ'], [['prone'], 'หมอบ']];
   if (h.team.length) rows.push([['ping'], 'ชี้เป้าให้ทีม']);
-  if (h.mic) rows.push([['talk'], 'เปิด-ปิดไมค์ทีม']);
+  if (h.mic) rows.push([['talk'], 'เปิด-ปิดไมค์ทีม'], [['chat'], 'พิมพ์คุยกับทีม']);
   return <div className="hint" style={{ opacity: old || h.near.length || h.ads ? 0 : 0.92 }}>{rows.map(([k, t]) => <div key={t}><span>{k.map((x) => <K key={x} k={x} />)}</span><span>{t}</span></div>)}</div>;
 }
 export function Down({ k, touch, onGiveUp }: { k: NonNullable<BrHud['knocked']>; touch: boolean; onGiveUp: () => void }) {
@@ -362,12 +362,13 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
 }
 
 /** Pause: plain words, the match still visible behind. */
-export function Pause({ field = false, onClose, onInvite, onSettings, onLeave }: { field?: boolean; onClose: () => void; onInvite?: () => void; onSettings: () => void; onLeave: () => void }) {
+export function Pause({ field = false, onClose, onInvite, onPeople, onSettings, onLeave }: { field?: boolean; onClose: () => void; onInvite?: () => void; onPeople?: () => void; onSettings: () => void; onLeave: () => void }) {
   const [sure, setSure] = useState(false);
   return (
     <div className="pz">
       <button type="button" data-nav className="go" onClick={() => (ui.select(), onClose())}><b>เล่นต่อ</b></button>
       {onInvite && <button type="button" data-nav onClick={() => (ui.select(), onInvite())}>ชวนเพื่อน</button>}
+      {onPeople && <button type="button" data-nav onClick={() => (ui.select(), onPeople())}>ปิดเสียงหรือบล็อก</button>}
       <button type="button" data-nav onClick={() => (ui.select(), onSettings())}>ตั้งค่า</button>
       {sure
         ? <div className="pz-q"><span>{field ? 'บอทจะเล่นแทนที่คุณ ออกเลยไหม' : 'ตัวละครจะตายทันที ออกเลยไหม'}</span><button type="button" className="sub" onClick={onLeave}>ออก</button><button type="button" className="sub" onClick={() => setSure(false)}>อยู่ต่อ</button></div>

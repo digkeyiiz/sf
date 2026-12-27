@@ -1367,6 +1367,72 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 อยู่ในพายุ • หลบใต้หลังคาลดดาเมจ 50%|In the storm • a roof halves the damage
 ใต้หลังคา • ลดดาเมจพายุ 50%|Under a roof • storm damage halved
 พายุกำลังเข้า {0}|Storm coming to {0}
+พิมพ์คุยกับทีม|Type to your team
+พิมพ์ข้อความ|Type a message
+พิมพ์คุยกันได้ทั้งห้อง คนนอกห้องไม่เห็น|Everyone in this room can read what you type, nobody else
+ขอช่วยหน่อย|Need help
+รอก่อน|Wait
+เจอศัตรูทางนี้|Enemy this way
+ขอกระสุนหน่อย|Need ammo
+มียาไหม|Any meds?
+ไปกันเลย|Let's go
+ขอบคุณ|Thanks
+ปิดเสียงหรือบล็อก|Mute or block
+ปิดเสียง: คุณจะไม่ได้ยินและไม่เห็นข้อความของคนนั้น เขาไม่รู้ตัว|Mute: you no longer hear or read this player. They are not told
+บล็อก: ต่างคนต่างไม่ได้ยินกันทุกแมตช์ และเลิกเป็นเพื่อนกัน|Block: neither of you hears the other in any match, and you stop being friends
+ยังไม่มีผู้เล่นคนอื่นที่นี่|Nobody else is here yet
+เปิดเสียง|Unmute
+ปิดเสียง|Mute
+ยืนยันบล็อก|Confirm block
+บล็อก|Block
+คนที่บล็อกไว้|Blocked players
+เลิกบล็อก|Unblock
+คุยกับทีมด้วยไมค์|Talk to your team
+ได้ยินเฉพาะเพื่อนร่วมทีมในแมตช์นี้ เกมไม่บันทึกเสียงไว้ และปิดไมค์ได้ทุกเมื่อ เบราว์เซอร์จะถามขอใช้ไมค์ ให้กดอนุญาต|Only team mates in this match hear you. The game keeps no recording and you can turn the mic off at any time. Your browser will ask to use the microphone: press Allow
+ใส่หูฟังจะช่วยไม่ให้เสียงเกมย้อนเข้าไมค์|Headphones keep the game's sound out of your mic
+เปิดไมค์|Turn on mic
+ไว้ก่อน|Not now
+คุย|Chat
+คุยกับ {0} สองคน|Just you and {0}
+เข้าเกมใหม่อีกครั้งก่อนพิมพ์|Reopen the game before typing
+พิมพ์เร็วไป รอสักครู่|Too fast. Wait a moment
+ส่งข้อความเดิมซ้ำหลายครั้งแล้ว|You have sent that several times already
+คุยส่วนตัวได้เฉพาะเพื่อนในรายชื่อ|Private chat is for friends only
+ยังไม่ได้อยู่ในทีม|You are not in a team yet
+เพื่อนออฟไลน์อยู่ ไว้ส่งตอนเพื่อนเข้าเกม|Your friend is offline. Try when they are in the game
+ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่|Too many tries. Wait a moment and try again
+ไม่พบผู้เล่นคนนี้แล้ว|This player is no longer here
+ยังต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง|Not connected to the server. Try again
+ส่งคำขอไม่สำเร็จ|Could not send the request
+ดำเนินการไม่สำเร็จ|That did not work
+ลบไม่สำเร็จ|Could not remove
+ส่งคำชวนไม่สำเร็จ|Could not send the invite
+ชวนคุณเข้าทีม (| invites you to a team (
+กำลังเล่น{0}|Playing{0}
+เป็นเพื่อนกันแล้ว!|You are friends now!
+ส่งคำขอเป็นเพื่อนแล้ว|Friend request sent
+รับเป็นเพื่อนเรียบร้อย|Friend added
+ปฏิเสธคำขอแล้ว|Request declined
+ล้างคำค้นหา|Clear search
+กำลังค้นหา...|Searching...
+ไม่พบผู้เล่นที่ตรงกับคำค้นหา|No player matches
+รอตอบรับ|Waiting
+เพิ่ม|Add
+คำขอเป็นเพื่อน (|Friend requests (
+ปฏิเสธ|Decline
+รอเพื่อนตอบรับ (|Waiting for them (
+ยกเลิกคำขอ|Cancel request
+รายชื่อเพื่อน (|Friends (
+ยังไม่มีเพื่อนในรายชื่อ ค้นหาชื่อเพื่อนหรือส่งรหัส|No friends yet. Search by name, or send your code
+ให้เพื่อนได้เลย|to a friend
+ลบ {0}|Remove {0}
+ชวนเพื่อนที่ออนไลน์ (|Invite friends online (
+ไม่สามารถเพิ่มตัวเองเป็นเพื่อนได้|You cannot add yourself
+รายชื่อเพื่อนเต็มแล้ว (สูงสุด {0} คน)|Your friends list is full (at most {0})
+มีคำขอที่รอตอบรับเยอะเกินไป|Too many requests are still waiting
+ไม่พบคำขอเป็นเพื่อนนี้|This request is gone
+ต้องเป็นเพื่อนกันก่อนจึงจะส่งคำชวนได้|You can only invite friends
+เพื่อนคนนี้ไม่ได้ออนไลน์อยู่ในขณะนี้|This friend is not online right now
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

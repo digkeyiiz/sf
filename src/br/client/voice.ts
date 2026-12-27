@@ -66,6 +66,16 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
   process(i) { const x = i[0][0]; if (!x) return true; for (let j = 0; j < x.length; j++) { this.s += x[j]; this.n++; this.f++; if (this.f >= this.k) { this.f -= this.k; this.o[this.w++] = this.s / this.n; this.s = 0; this.n = 0; if (this.w === ${FRAME}) { this.port.postMessage(this.o); this.o = new Float32Array(${FRAME}); this.w = 0; } } } return true; }
 });`;
 
+const TOLD = 'sis_mic_told';
+/** Whether this player has read who hears the microphone. */
+export function micTold(set = false): boolean {
+  try {
+    if (set) localStorage.setItem(TOLD, '1');
+    return localStorage.getItem(TOLD) === '1';
+  } catch {
+    return true;
+  }
+}
 export type MicState = 'idle' | 'asking' | 'live' | 'denied' | 'none';
 export class Voice {
   mic: MicState = 'idle';

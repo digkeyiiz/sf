@@ -20,7 +20,7 @@ import { WorldView } from './WorldView';
 import { PostFx } from './PostFx';
 import { NetClock, Track } from './netclock';
 import { GpuClock, Scaler } from './pace';
-import { Voice, type MicState } from './voice';
+import { micTold, Voice, type MicState } from './voice';
 import { Operator, OperatorKit, type OperatorState } from './Operator';
 import { ViewModel } from './ViewModel';
 import { FX, Fx, type Blast } from './Fx';
@@ -132,7 +132,9 @@ export interface BrCallbacks {
   lost(on: boolean): void;
   /** back in the fight after falling, red against blue only */
   back?(): void;
-  ui(which: 'inv' | 'map' | 'menu' | 'close'): void;
+  ui(which: 'inv' | 'map' | 'menu' | 'mic' | 'close'): void;
+  /** the line to type in is wanted */
+  chat(): void;
 }
 export interface BrGameOptions {
   container: HTMLElement;
@@ -1180,6 +1182,12 @@ export class BrGame {
       if (e.code === 'Escape' && !this.uiOpen && !this.mouse.locked) return this.o.cb.ui('menu');
       const c = gameCode(e.code);
       if (c === 'KeyY' && !e.repeat) return this.toggleTalk();
+      if (c === 'Enter' && !this.uiOpen && this.voice && this.mates()) {
+        e.preventDefault();
+        this.keys = {};
+        this.trigger = false;
+        return this.o.cb.chat();
+      }
       if (c === 'Tab' || c === 'KeyI') return this.o.cb.ui('inv');
       if (c === 'KeyM') return this.o.cb.ui('map');
       if (this.uiOpen || !c) return;
@@ -2915,6 +2923,8 @@ export class BrGame {
   toggleTalk() {
     if (!this.voice) return;
     if (!this.voice.talking && !this.mates()) return;
+    // who will hear it is said before the browser asks
+    if (!this.voice.talking && this.voice.mic === 'idle' && !micTold()) return this.o.cb.ui('mic');
     this.voice.toggle();
   }
   /** Set squad mic on or off directly. */
