@@ -5,7 +5,9 @@ import type { Car } from './vehicles';
 import type { GunId } from '../shared/items';
 import { Ears, type Ground } from './sound3d';
 import { clip, decodeBank, pick } from './bank';
-import { grocer, longtail, rooster, tuktuk } from './thai';
+import { grocer, rooster } from './thai';
+import { MAKES, MAKE_OF, hornOf, revolve, type Make } from './motor';
+import { VEHICLES } from '../shared/vehicle';
 
 export interface AudioScene {
   cam: Vector3;
@@ -34,7 +36,8 @@ export interface AudioScene {
   eerie?: number;
 }
 interface Loop { src: AudioScheduledSourceNode[]; f: BiquadFilterNode; g: GainNode; p: StereoPannerNode; rec: boolean }
-interface Engine { car: number; alt: Partial<Record<2 | 3 | 4 | 5, { s: AudioBufferSourceNode; g: GainNode }>>; lo: AudioBufferSourceNode | null; hi: AudioBufferSourceNode | null; gl: GainNode; gh: GainNode; o1: OscillatorNode; o2: OscillatorNode; syn: GainNode; n: AudioBufferSourceNode; f: BiquadFilterNode; nf: BiquadFilterNode; ng: GainNode; g: GainNode; p: StereoPannerNode; rpm: number; gear: number }
+interface Engine { car: number; make: Make | null; loops: Array<{ s: AudioBufferSourceNode; g: GainNode; rpm: number }>; lo: { s: AudioBufferSourceNode; g: GainNode } | null; hi: { s: AudioBufferSourceNode; g: GainNode } | null; n: AudioBufferSourceNode; f: BiquadFilterNode; nf: BiquadFilterNode; ng: GainNode; g: GainNode; p: StereoPannerNode; rpm: number; gear: number; cut: number; load: number; d: number; dop: number }
+const MOTOR = 32000;
 
 /** Everything that keeps the island from being silent: wind, leaves, surf, insects, birds, roosters and engines. Recorded where the bank has it, synthesised until then. */
 export class BrAudio {
@@ -56,7 +59,10 @@ export class BrAudio {
   private tyre!: Loop;
   private skid!: Loop;
   private speaker!: { g: GainNode; f: BiquadFilterNode; p: StereoPannerNode; s: AudioBufferSourceNode };
-  private own: { boat: AudioBuffer; tuk: AudioBuffer; cock: AudioBuffer } | null = null;
+  private own: { cock: AudioBuffer } | null = null;
+  /** engines and horns, built in a worker while the match loads */
+  private parts = new Map<Make, { loops: AudioBuffer[]; horn: AudioBuffer | null }>();
+  private forge: Worker | null = null;
   private cock = 9;
   private engines: Engine[] = [];
   private t = 0;
@@ -137,7 +143,8 @@ export class BrAudio {
       b.copyToChannel(d as Float32Array<ArrayBuffer>, 0);
       return b;
     };
-    this.own = { boat: buf(longtail(ctx.sampleRate)), tuk: buf(tuktuk(ctx.sampleRate)), cock: buf(rooster(ctx.sampleRate)) };
+    this.own = { cock: buf(rooster(ctx.sampleRate)) };
+    this.build();
     const hs = ctx.createBufferSource();
     hs.buffer = buf(grocer(ctx.sampleRate));
     hs.loop = true;
@@ -151,6 +158,36 @@ export class BrAudio {
     hs.start();
     this.speaker = { g: hg, f: hf, p: hp, s: hs };
     return true;
+  }
+  private build() {
+    const ctx = this.ctx!;
+    const keep = (m: { kind: Make; loops: Float32Array[]; horn: Float32Array | null }) => {
+      const b = (d: Float32Array) => {
+        const x = ctx.createBuffer(1, d.length, MOTOR);
+        x.copyToChannel(d as Float32Array<ArrayBuffer>, 0);
+        return x;
+      };
+      this.parts.set(m.kind, { loops: m.loops.map(b), horn: m.horn && b(m.horn) });
+    };
+    // no workers here: one kind per idle moment
+    const here = () => {
+      const all = Object.keys(MAKES) as Make[];
+      const next = () => {
+        const kind = all.pop();
+        if (!kind || this.dead) return;
+        keep({ kind, loops: MAKES[kind].rpm.map((_, k) => revolve(kind, k, MOTOR)), horn: hornOf(kind, MOTOR) });
+        setTimeout(next, 60);
+      };
+      next();
+    };
+    try {
+      const w = (this.forge = new Worker(new URL('./motor.worker.ts', import.meta.url), { type: 'module' }));
+      w.onmessage = (e: MessageEvent<Parameters<typeof keep>[0] | 'end'>) => (e.data === 'end' ? w.terminate() : keep(e.data));
+      w.onerror = () => (w.terminate(), here());
+      w.postMessage(MOTOR);
+    } catch {
+      here();
+    }
   }
   private loop(type: BiquadFilterType, freq: number, q: number, out: GainNode): Loop {
     const ctx = this.ctx!;
@@ -282,7 +319,7 @@ export class BrAudio {
       .map((c) => ({ c, d: c.id === s.own ? 0 : Math.hypot(c.x - s.cam.x, c.y - s.cam.y, c.z - s.cam.z) }))
       .filter((q) => q.d < 230)
       .sort((a, b) => a.d - b.d)
-      .slice(0, 3);
+      .slice(0, 4);
     for (const e of this.engines) if (e.car >= 0 && !near.some((q) => q.c.id === e.car)) {
       e.car = -1;
       this.to(e.g.gain, 0, 0.15);
@@ -290,75 +327,106 @@ export class BrAudio {
     for (const q of near) {
       let e = this.engines.find((x) => x.car === q.c.id) ?? this.engines.find((x) => x.car < 0);
       if (!e) this.engines.push((e = this.engine()));
-      if (e.car !== q.c.id) {
+      const kind = MAKE_OF[q.c.type] ?? 'truck';
+      if (e.car !== q.c.id || (e.make !== kind && this.parts.has(kind))) {
         e.car = q.c.id;
         e.rpm = 0.2;
         e.gear = 0;
+        e.d = q.d;
+        this.fit(e, kind);
       }
       const v = Math.abs(q.c.v);
       const own = q.c.id === s.own;
-      const load = own ? s.gas : clamp(v / 16, 0.2, 0.8);
-      const bike = q.c.type === 2 || q.c.type === 5;
-      const boat = q.c.type === 3;
-      const tuk = q.c.type === 4;
-      const alt = boat || tuk ? this.voiceOf(e, tuk ? 4 : 3) : null;
-      for (const k of [3, 4] as const) if (e.alt[k] && e.alt[k] !== alt) this.to(e.alt[k]!.g.gain, 0, 0.08);
+      const boat = kind === 'tail';
+      // somebody else's right foot is read from how the speed changes
+      const gas = own ? s.gas : clamp(0.25 + v / 40 + ((v - (this.speeds.get(q.c.id) ?? v)) / Math.max(dt, 0.004)) * 0.16, 0.05, 1);
+      this.speeds.set(q.c.id, v);
+      e.load += (gas - e.load) * Math.min(1, dt * (own ? 10 : 4));
       // four gears folded into one rpm curve, with a little slack so it does not hunt between two of them
       const SPAN = [[0, 7.5], [4.5, 14.5], [10, 22], [16, 34]];
-      if (e.gear < 3 && v > SPAN[e.gear][1]) (e.gear++, own && this.shift());
-      else if (e.gear > 0 && v < SPAN[e.gear][0]) e.gear--;
+      const vg = (v * 31) / (VEHICLES[q.c.type]?.vmax ?? 31);
+      if (!boat && e.gear < 3 && vg > SPAN[e.gear][1]) {
+        e.gear++;
+        e.cut = 0.2;
+        if (own) this.shift();
+      } else if (!boat && e.gear > 0 && vg < SPAN[e.gear][0]) e.gear--;
+      e.cut = Math.max(0, e.cut - dt);
       const span = SPAN[e.gear];
-      const want = boat ? clamp(0.2 + v / 22 + load * 0.25, 0.2, 1.1) : clamp(0.2 + ((v - span[0]) / (span[1] - span[0])) * 0.72 + load * 0.16, 0.2, 1.12);
-      e.rpm += (want - e.rpm) * Math.min(1, dt * (want < e.rpm ? 9 : 5));
-      const dullK = q.d > 60 ? 0.55 : 1;
-      if (alt) {
-        this.to(alt.s.playbackRate, tuk ? 0.62 + e.rpm * 0.95 : 0.5 + e.rpm * 1.05 + Math.sin(this.t * 7.3) * 0.012, 0.05);
-        this.to(alt.g.gain, tuk ? 0.62 : 1.05, 0.05);
-        if (e.gl) this.to(e.gl.gain, 0, 0.05);
-        if (e.gh) this.to(e.gh.gain, 0, 0.05);
-        this.to(e.f.frequency, (900 + 5200 * (0.35 + 0.65 * e.rpm) * (0.5 + 0.5 * load)) * (own ? 0.8 : dullK), 0.06);
-        this.to(e.ng.gain, boat ? 0.3 * e.rpm : 0.03, 0.08);
-      } else if (e.lo && e.hi) {
-        // two recordings of one engine, at 2,000 and 5,000 turns, each bent only as far as it stays natural
-        const n = (900 + e.rpm * 5000 + Math.sin(this.t * 41) * 14 * (1 - load)) * (bike ? 1.42 : boat ? 0.82 : 1);
-        const k = clamp((n - 2500) / 1700, 0, 1);
-        this.to(e.lo.playbackRate, n / 2010, 0.03);
-        this.to(e.hi.playbackRate, n / 5040, 0.03);
-        this.to(e.gl.gain, Math.cos((k * Math.PI) / 2) * 0.9, 0.05);
-        this.to(e.gh.gain, Math.sin((k * Math.PI) / 2) * 0.8, 0.05);
-        this.to(e.f.frequency, (500 + 1500 * e.rpm + 6500 * load * (0.4 + 0.6 * e.rpm)) * (own ? 0.7 : dullK) * (boat ? 0.5 : 1), 0.06);
-        this.to(e.ng.gain, boat ? 0.3 * e.rpm : 0.03 + 0.07 * load * e.rpm, 0.08);
-      } else {
-        const f = boat ? 34 + e.rpm * 96 : bike ? 44 + e.rpm * 120 : 26 + e.rpm * 74;
-        this.to(e.o1.frequency, f, 0.04);
-        this.to(e.o2.frequency, f * 0.5, 0.04);
-        this.to(e.f.frequency, ((bike ? 420 : boat ? 330 : 190) + e.rpm * (bike ? 1500 : boat ? 1900 : 900) * (0.45 + load * 0.55)) * dullK, 0.06);
-        this.to(e.ng.gain, 0.1 + 0.2 * load * e.rpm, 0.08);
+      // the clutch is in for a moment between two gears; a propeller lets the engine race before the hull has got going
+      const load = e.cut > 0 ? 0.1 : e.load;
+      const want = boat ? clamp(0.1 + v / 20 + load * 0.42, 0.1, 1.05) : clamp(0.02 + ((vg - span[0]) / (span[1] - span[0])) * 0.8 + load * (e.gear || vg > 1 ? 0.14 : 0.3), 0, 1.05);
+      e.rpm += (want - e.rpm) * Math.min(1, dt * (want < e.rpm ? 6 : boat ? 3.4 : 5));
+      // coming or going: the pitch of a passing engine drops
+      const vr = own || dt <= 0 ? 0 : clamp((q.d - e.d) / dt, -45, 45);
+      e.d = q.d;
+      e.dop += (340 / (340 + vr) - e.dop) * Math.min(1, dt * 6);
+      const B = MAKES[kind].rpm;
+      const n = B[0] + (B[3] * 1.06 - B[0]) * e.rpm + Math.sin(this.t * 7.3 + q.c.id) * 16 * (1 - load) + Math.sin(this.t * 2.1) * 10;
+      const rec = e.lo && e.hi && (kind === 'truck' || kind === 'bus');
+      // from loop to loop, each bent only as far as it stays natural
+      let at = 0;
+      while (at < 2 && n > B[at + 1]) at++;
+      const x = clamp(Math.log(n / B[at]) / Math.log(B[at + 1] / B[at]), 0, 1);
+      e.loops.forEach((l, i) => {
+        const g = i === at ? Math.cos((x * Math.PI) / 2) : i === at + 1 ? Math.sin((x * Math.PI) / 2) : 0;
+        this.to(l.g.gain, g * (rec ? 0.75 : 1.25), 0.04);
+        if (g > 0) this.to(l.s.playbackRate, (n / l.rpm) * e!.dop, 0.03);
+      });
+      if (e.lo && e.hi) {
+        // the recorded car engine carries the two trucks together with their own diesel
+        const m = (n / B[3]) * 5400;
+        const k = clamp((m - 2500) / 1700, 0, 1);
+        this.to(e.lo.s.playbackRate, clamp(m / 2010, 0.4, 2.2) * e.dop, 0.03);
+        this.to(e.hi.s.playbackRate, clamp(m / 5040, 0.4, 2.2) * e.dop, 0.03);
+        this.to(e.lo.g.gain, rec ? Math.cos((k * Math.PI) / 2) * 0.6 : 0, 0.05);
+        this.to(e.hi.g.gain, rec ? Math.sin((k * Math.PI) / 2) * 0.55 : 0, 0.05);
       }
-      this.to(e.nf.frequency, 500 + e.rpm * 900, 0.08);
-      const vol = (own ? (bike ? 0.15 : 0.2) : 0.36 / (1 + (q.d / 26) ** 2) + (q.d < 200 ? 0.012 : 0)) * (e.lo ? 1.9 : 1);
-      this.to(e.g.gain, vol * (0.55 + 0.45 * load), 0.08);
-      e.p.pan.value = own ? 0 : this.pan(s, q.c.x, q.c.z);
+      // foot down the pipe opens up, off the gas it closes; air takes the top away with distance, walls more so
+      const bright = { truck: 3200, bus: 3800, cub: 6500, bike: 8500, tuk: 8000, tail: 12000 }[kind];
+      const air = own ? (VEHICLES[q.c.type].open ? 1 : 0.42) : (1 / (1 + (q.d / 70) ** 1.4)) * (s.indoor ? 0.35 : 1);
+      this.to(e.f.frequency, clamp((420 + bright * (0.22 + 0.78 * load) * (0.45 + 0.55 * e.rpm)) * air, 180, 16000), 0.06);
+      this.to(e.nf.frequency, boat ? 900 + e.rpm * 1500 : 500 + e.rpm * 900, 0.08);
+      // water torn up by the propeller, or the fan and the intake
+      this.to(e.ng.gain, boat ? 0.12 + 0.55 * clamp(v / 12, 0, 1) + 0.2 * load : 0.02 + 0.06 * load * e.rpm, 0.1);
+      const LOUD = { truck: 0.32, bus: 0.36, cub: 0.32, bike: 0.34, tuk: 0.4, tail: 0.6 }[kind];
+      const vol = own ? LOUD * 0.62 : (LOUD * 1.25) / (1 + (q.d / (boat ? 34 : 24)) ** 1.7);
+      this.to(e.g.gain, vol * (0.42 + 0.33 * load + 0.25 * e.rpm) * (s.indoor && !own ? 0.6 : 1) * clamp((230 - q.d) / 40, 0, 1), 0.08);
+      e.p.pan.value = own ? 0 : this.pan(s, q.c.x, q.c.z) * clamp(q.d / 6, 0, 1);
     }
     const c = s.own >= 0 ? s.cars[s.own] : null;
-    this.to(this.tyre.g.gain, c && c.type !== 3 ? clamp(Math.abs(c.v) / 30, 0, 1) * 0.3 : 0, 0.1);
+    this.to(this.tyre.g.gain, c && !VEHICLES[c.type].boat ? clamp(Math.abs(c.v) / 30, 0, 1) * 0.3 : 0, 0.1);
     this.to(this.tyre.f.frequency, c ? 260 + Math.abs(c.v) * 26 : 260, 0.1);
     const near0 = near[0];
     const sl = near0 && near0.d < 60 ? clamp((Math.abs(near0.c.slip) - 2.2) / 6, 0, 1) : 0;
     this.to(this.skid.g.gain, sl * 0.55, 0.05);
   }
-  /** Long-tail boats and tuk-tuks run on their own recordings, hooked in the first time one is heard. */
-  private voiceOf(e: Engine, k: 3 | 4) {
-    if (!this.own) return null;
-    if (e.alt[k]) return e.alt[k]!;
-    const s = this.ctx!.createBufferSource();
-    s.buffer = k === 3 ? this.own.boat : this.own.tuk;
+  private speeds = new Map<number, number>();
+  /** Puts the loops of one kind of engine into a voice, taking out whatever ran there before. */
+  private fit(e: Engine, kind: Make) {
+    const P = this.parts.get(kind);
+    if (!P) {
+      e.make = null;
+      return;
+    }
+    if (e.make === kind) return;
+    for (const l of e.loops) {
+      l.s.stop();
+      l.s.disconnect();
+      l.g.disconnect();
+    }
+    e.make = kind;
+    e.loops = P.loops.map((b, i) => ({ ...this.turning(b, e.f), rpm: MAKES[kind].rpm[i] }));
+  }
+  private turning(b: AudioBuffer, to: AudioNode) {
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource();
+    s.buffer = b;
     s.loop = true;
-    const g = this.ctx!.createGain();
+    const g = ctx.createGain();
     g.gain.value = 0;
-    s.connect(g).connect(e.f);
-    s.start(0, Math.random());
-    return (e.alt[k] = { s, g });
+    s.connect(g).connect(to);
+    s.start(0, Math.random() * b.duration * 0.9);
+    return { s, g };
   }
   private engine(): Engine {
     const ctx = this.ctx!;
@@ -367,52 +435,23 @@ export class BrAudio {
     const p = ctx.createStereoPanner();
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.Q.value = 1.4;
-    const o1 = ctx.createOscillator();
-    o1.type = 'sawtooth';
-    const o2 = ctx.createOscillator();
-    o2.type = 'square';
-    const g1 = ctx.createGain();
-    g1.gain.value = 0.55;
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.42;
-    const syn = ctx.createGain();
-    o1.connect(g1).connect(syn);
-    o2.connect(g2).connect(syn);
-    syn.connect(f);
-    const loop = (key: string) => {
+    f.Q.value = 0.5;
+    const rec = (key: string) => {
       const c = clip(key);
-      const out = ctx.createGain();
-      out.gain.value = 0;
-      out.connect(f);
-      if (!c) return [null, out] as const;
-      const b = ctx.createBufferSource();
-      b.buffer = c.buf;
-      b.loop = true;
-      b.connect(out);
-      b.start(0, Math.random());
-      return [b, out] as const;
+      return c ? this.turning(c.buf, f) : null;
     };
-    const [lo, gl] = loop('eng.lo');
-    const [hi, gh] = loop('eng.hi');
-    if (lo && hi) {
-      syn.gain.value = 0;
-      f.Q.value = 0.5;
-    }
     const n = ctx.createBufferSource();
     n.buffer = this.noise;
     n.loop = true;
     const nf = ctx.createBiquadFilter();
     nf.type = 'bandpass';
-    nf.Q.value = 0.8;
+    nf.Q.value = 0.6;
     const ng = ctx.createGain();
-    ng.gain.value = 0.1;
+    ng.gain.value = 0;
     n.connect(nf).connect(ng).connect(g);
     f.connect(g).connect(p).connect(this.sfx);
-    o1.start();
-    o2.start();
     n.start();
-    return { car: -1, alt: {}, lo, hi, gl, gh, syn, o1, o2, n, f, nf, ng, g, p, rpm: 0.2, gear: 0 };
+    return { car: -1, make: null, loops: [], lo: rec('eng.lo'), hi: rec('eng.hi'), n, f, nf, ng, g, p, rpm: 0.2, gear: 0, cut: 0, load: 0.2, d: 0, dop: 1 };
   }
 
   // ------------------------------------------------------------ one-shots
@@ -630,19 +669,23 @@ export class BrAudio {
     this.burst(t, 0.16, 'lowpass', 900, 160, 0.8, 0.9, pan);
     this.burst(t + 0.02, 0.05, 'bandpass', 2600, 1800, 2, 0.4, pan);
   }
-  starter() {
+  starter(type = 0) {
     if (!this.boot()) return;
     const c = clip('car.start');
-    if (c) return this.ears()?.play(c, 0.5, null, 0, 0, { wet: 0.05, delay: 0.25 });
+    // a small engine spins up faster and higher
+    if (c) return this.ears()?.play(c, 0.5, null, 0, 0, { wet: 0.05, delay: 0.25, rate: { truck: 1, bus: 0.92, cub: 1.55, bike: 1.6, tuk: 1.4, tail: 0.86 }[MAKE_OF[type] ?? 'truck'] });
     const t = this.ctx!.currentTime + 0.18;
     for (let i = 0; i < 4; i++) this.tone(t + i * 0.09, 0.08, 'sawtooth', 95, 120, 0.12);
     this.burst(t + 0.36, 0.4, 'lowpass', 700, 200, 1, 0.5);
   }
-  horn(d: number, pan: number) {
-    if (!this.boot() || d > 260) return;
-    const t = this.ctx!.currentTime;
-    const v = 0.16 / (1 + (d / 45) ** 2);
-    for (const f of [392, 494]) this.tone(t, 0.42, 'square', f, f, v, pan);
+  /** `x` null: the horn of the listener's own vehicle. A boat has none. */
+  horn(type: number, x: number | null, y = 0, z = 0) {
+    if (!this.boot()) return;
+    const b = this.parts.get(MAKE_OF[type] ?? 'truck')?.horn;
+    if (!b) return;
+    const d = x === null ? 0 : Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z);
+    if (d > 320) return;
+    this.ears()?.play({ buf: b, off: 0, sec: b.duration }, x === null ? 0.34 : 0.7 / (1 + (d / 34) ** 1.5), x, y + 0.6, z, { cut: x === null ? 6500 : 700 + 12000 / (1 + (d / 60) ** 1.5), wet: x === null ? 0.12 : 0.2 + Math.min(0.4, d / 300), far: d > 80, tag: 'horn', most: 3, rate: 0.99 + ((type * 7) % 5) * 0.005 });
   }
   /** A tyre lets go: a flat bang and the air behind it. */
   flat(x: number, y: number, z: number) {
@@ -672,7 +715,8 @@ export class BrAudio {
     const stop = (l: Loop) => l.src.forEach((s) => s.stop());
     [this.wind, this.rustle, this.sea, this.rain, this.rainLow, this.birds, this.night, this.under, this.eerie, this.cicada, this.tyre, this.skid].forEach(stop);
     this.speaker?.s.stop();
-    this.engines.forEach((e) => (e.o1.stop(), e.o2.stop(), e.n.stop(), e.lo?.stop(), e.hi?.stop()));
+    this.engines.forEach((e) => [e.n, e.lo?.s, e.hi?.s, ...e.loops.map((l) => l.s)].forEach((x) => x?.stop()));
+    this.forge?.terminate();
     this.amb.disconnect();
     this.duckA.disconnect();
     this.sfx.disconnect();

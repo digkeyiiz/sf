@@ -29,6 +29,7 @@ import { StormView } from './stormView';
 import { DISTRICTS, districtAt } from '../shared/island';
 import { stormOver, type Zone } from '../shared/storm';
 import { gameCode, prefs } from './prefs';
+import { Wakes } from './wake';
 import { VehicleView, type Car } from './vehicles';
 import { wheelSpots, VEHICLES, cannotShoot, hiddenSeat, makeVehicle, pushFromVehicles, rayVehicle, rollVehicles, seatOf, stepVehicle, vehicleDistance, vehicleToWorld, type Vehicle } from '../shared/vehicle';
 import { BrAudio } from './audio';
@@ -337,6 +338,8 @@ export class BrGame {
       return m > 0.5 ? clamp((m - 0.62) / 0.3, 0, 0.7) : 1 - m;
     });
     this.scene.add(this.cars.group);
+    this.wakes = new Wakes(this.view.U);
+    this.scene.add(this.wakes.mesh);
     adopt(this.nadeMat);
     this.scene.add(this.storm.mesh);
     this.photo = new IslandMap(Q.tier === 'low' ? 12 : Q.tier === 'medium' ? 24 : 40);
@@ -611,7 +614,7 @@ export class BrGame {
         this.yaw = c.yaw;
         this.pitch = -0.14;
         this.audio.door(0);
-        if (me.seat === 0) this.audio.starter();
+        if (me.seat === 0) this.audio.starter(c?.type);
       }
       this.carYaw = c?.yaw ?? 0;
       this.camDist = 5;
@@ -865,7 +868,7 @@ export class BrGame {
       case 'vf': if (this.drive?.id === e.id) Object.assign(this.drive, { x: e.x, y: e.y, z: e.z, yaw: e.yaw, vx: 0, vz: 0, vy: 0, v: 0, lastY: e.y }); break;
       case 'hn': {
         const c = this.cars.cars[e.id];
-        if (c && !(this.drive?.id === e.id)) this.audio.horn(tmp.set(c.x, c.y, c.z).distanceTo(this.cam.position), this.pan(c.x, c.z));
+        if (c && !(this.drive?.id === e.id)) this.audio.horn(c.type, c.id === this.me?.veh ? null : c.x, c.y, c.z);
         break;
       }
       case 'pg':
@@ -1258,9 +1261,11 @@ export class BrGame {
     }
     return this.busyHands() && /^(Digit[123]|KeyR)$/.test(c);
   }
+  private honkAt = 0;
   honk() {
-    if (!this.inCar() || this.me!.seat) return;
-    this.audio.horn(0, 0);
+    if (!this.inCar() || this.me!.seat || this.time < this.honkAt) return;
+    this.honkAt = this.time + 0.3;
+    this.audio.horn(this.cars.cars[this.me!.veh]?.type ?? 0, null);
     this.act({ t: 'horn' });
   }
   private key(c: string) {
@@ -1989,8 +1994,10 @@ export class BrGame {
     M.swim = false;
     M.stance = 1;
   }
+  private wakes!: Wakes;
   private carFx(dt: number) {
     const cam = this.cam.position;
+    this.wakes.update(this.cars.cars.filter((c) => VEHICLES[c.type].boat && c.y > -5), cam.x, cam.z, this.time);
     for (const c of this.cars.cars) {
       if (!c.g?.visible) continue;
       const d = Math.hypot(c.x - cam.x, c.z - cam.z);
@@ -2015,16 +2022,33 @@ export class BrGame {
         for (let k = 0; k < 2; k++) this.fx.emit({ ...p, vx: Math.sin(c.yaw) * sp * 0.4 + (Math.random() - 0.5) * 2, vy: 0.6 + Math.random() * 1.6, vz: Math.cos(c.yaw) * sp * 0.4 + (Math.random() - 0.5) * 2, max: 0.16 + Math.random() * 0.2, s0: 0.045, s1: 0.01, r: 8, g: 4.5, b: 1.5, a: 1, grav: 9, kind: FX.spark });
       }
       if (VEHICLES[c.type].boat) {
-        if (!c.dead && sp > 1.2 && d < 260 && (c.dust += dt * (4 + sp * 1.6)) > 1) {
+        // the foam on the water is wake.ts; here is what flies: drops off the blades and the bow, exhaust from the stack
+        const load = c.id === this.me?.veh && this.drive ? Math.abs(this.drive.v) / 14 : clamp(sp / 11, 0, 1);
+        if (!c.dead && d < 170 && sp > 0.8 && (c.dust += dt * (d < 60 ? 26 : 9) * (0.25 + sp * 0.1)) > 1) {
           c.dust = 0;
-          // propeller churn far astern, then the bow wave on both sides
-          const p = vehicleToWorld(c, -Math.sin(c.steer * 0.5) * 3.4, 0, 3.72 + Math.cos(c.steer * 0.5) * 3.3, { x: 0, y: 0, z: 0 });
-          this.fx.emit({ x: p.x, y: 0.05, z: p.z, vx: Math.sin(c.yaw) * 1.6 + (Math.random() - 0.5), vy: 1.1 + sp * 0.13, vz: Math.cos(c.yaw) * 1.6 + (Math.random() - 0.5), max: 0.75, s0: 0.25, s1: 1.5 + sp * 0.06, r: 0.86, g: 0.92, b: 0.94, a: 0.5, grav: 3.4, drag: 0.8 });
-          this.fx.emit({ x: p.x, y: 0.09, z: p.z, max: 3.6, s0: 0.7, s1: 3.6, r: 0.85, g: 0.9, b: 0.92, a: 0.2, drag: 1 });
-          if (sp > 5) for (const s of [-1, 1]) {
-            const q = vehicleToWorld(c, s * 0.62, 0, -1.9 + Math.random() * 1.2, { x: 0, y: 0, z: 0 });
-            this.fx.emit({ x: q.x, y: 0.1, z: q.z, vx: Math.cos(c.yaw) * s * 1.7, vy: 0.9 + sp * 0.06, vz: -Math.sin(c.yaw) * s * 1.7, max: 0.6, s0: 0.12, s1: 0.85, r: 0.88, g: 0.94, b: 0.96, a: 0.42, grav: 3.6, drag: 0.7 });
+          const far = d > 60;
+          const [bx, bz] = [Math.sin(c.yaw), Math.cos(c.yaw)];
+          const p = vehicleToWorld(c, -Math.sin(c.visSteer * 0.5) * 3.4, 0, 3.72 + Math.cos(c.visSteer * 0.5) * 3.3, { x: 0, y: 0, z: 0 });
+          const day = 0.35 + 0.65 * clamp((this.view.U.uSunDir.value as THREE.Vector3).y * 1.6, 0, 1);
+          for (let i = 0; i < (far ? 1 : 3); i++) {
+            const a = (Math.random() - 0.5) * 1.1;
+            const up = (1.2 + Math.random() * 2.2) * (0.35 + load * 0.9);
+            const go = (1.2 + Math.random() * 3) * (0.3 + load);
+            this.fx.emit({ x: p.x, y: 0.05, z: p.z, vx: (bx * Math.cos(a) + bz * Math.sin(a)) * go, vy: up, vz: (bz * Math.cos(a) - bx * Math.sin(a)) * go, max: 0.45 + Math.random() * 0.4, s0: 0.035 + Math.random() * (far ? 0.12 : 0.05), s1: 0.02, r: 0.9 * day, g: 0.96 * day, b: day, a: 0.75, grav: 9.8, kind: FX.chip, spin: 4 });
           }
+          // a low fan of white water behind the blades
+          if (sp > 3 && Math.random() < 0.5) this.fx.emit({ x: p.x, y: 0.16 + load * 0.16, z: p.z, vx: bx * 1.4, vy: 0.9 * load, vz: bz * 1.4, max: 0.34 + Math.random() * 0.14, s0: 0.35, s1: 0.7 + load * 0.7, r: 0.86 * day, g: 0.92 * day, b: 0.95 * day, a: 0.5, kind: FX.spray, rot: (Math.random() - 0.5) * 0.5, grav: 3 });
+          if (sp > 4) {
+            const s = Math.random() < 0.5 ? -1 : 1;
+            const q = vehicleToWorld(c, s * 0.5, 0, -2.6 + Math.random() * 1.2, { x: 0, y: 0, z: 0 });
+            for (let i = 0; i < (far ? 1 : 2); i++) this.fx.emit({ x: q.x, y: 0.1, z: q.z, vx: Math.cos(c.yaw) * s * (1 + Math.random() * 1.8) - bx * sp * 0.4, vy: 0.7 + Math.random() * sp * 0.12, vz: -Math.sin(c.yaw) * s * (1 + Math.random() * 1.8) - bz * sp * 0.4, max: 0.4 + Math.random() * 0.25, s0: 0.03 + Math.random() * 0.05, s1: 0.02, r: 0.9 * day, g: 0.96 * day, b: day, a: 0.7, grav: 9.8, kind: FX.chip, spin: 4 });
+            if (Math.random() < 0.35) this.fx.emit({ x: q.x, y: 0.12, z: q.z, vx: Math.cos(c.yaw) * s * 0.8, vy: 0.5, vz: -Math.sin(c.yaw) * s * 0.8, max: 0.3, s0: 0.22, s1: 0.55, r: 0.86 * day, g: 0.92 * day, b: 0.95 * day, a: 0.42, kind: FX.spray, rot: s * -0.5, grav: 3 });
+          }
+        }
+        if (!c.dead && d < 60 && (c.driver >= 0 || sp > 0.6) && (c.smoke += dt * (3 + load * 5)) > 1) {
+          c.smoke = 0;
+          const e = vehicleToWorld(c, 0.25, 1.56, 3.85, { x: 0, y: 0, z: 0 });
+          this.fx.emit({ ...e, vx: Math.sin(c.yaw) * (0.6 + sp * 0.2), vy: 0.9 + load, vz: Math.cos(c.yaw) * (0.6 + sp * 0.2), max: 0.7 + Math.random() * 0.5, s0: 0.07, s1: 0.5 + load * 0.3, r: 0.12, g: 0.12, b: 0.13, a: 0.1 + load * 0.14, drag: 1.2, spin: 0.6 });
         }
         continue;
       }

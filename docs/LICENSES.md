@@ -14,7 +14,9 @@
 | เขาหินปูน น้ำ ฝน ไฟ ควัน | `karst.ts`, `materials.ts`, `stormView.ts`, `fx.ts` |
 | ชุดซานต้า หมวก เครา ช่อฮอลลี่ สีปืนลูกกวาด การ์ดของขวัญ | `src/br/client/festive.ts`, `guns.ts` (`candy`), `src/br/ui/Gift.tsx` |
 | ลายผ้า ป้ายร้าน ป้ายถนน แผนที่เดินเรือ | `avatar.ts`, `signs.ts`, `mapImage.ts` |
-| เสียงเรือหางยาว ตุ๊กตุ๊ก ไก่ขัน เพลงรถพุ่มพวง เสียงเมนู | `src/br/client/thai.ts`, `uiSound.ts`, `audio.ts` |
+| เครื่องยนต์และแตรของรถทุกคันและเรือ | `src/br/client/motor.ts` คำนวณเอง (กระบะกับสองแถวผสมเสียงเครื่องรถจริงในข้อ 4) |
+| ไก่ขัน เพลงรถพุ่มพวง เสียงเมนู | `src/br/client/thai.ts`, `uiSound.ts`, `audio.ts` |
+| คลื่นและฟองท้ายเรือ | `src/br/client/wake.ts` |
 | กระสุนแฉลบ ไฟไหม้ | `tools/br-snd/build.py` ฟังก์ชัน `ricochet`, `blaze` |
 | ลายวัสดุอาคารทั้ง 8 ชั้น (`struct_color*.jpg`, `struct_normal*.jpg`) | `tools/br-bake/struct_tex.py` |
 | ระลอกน้ำ กอหญ้า | `tools/br-bake/bake_own.py` |

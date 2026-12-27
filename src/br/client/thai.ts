@@ -1,31 +1,8 @@
 /**
- * Sounds of a southern Thai village, all computed here from scratch: the open exhaust of a long-tail boat, the two-stroke
- * rattle of a tuk-tuk, a cock crowing and the tune of the grocery truck, which was written for this game.
+ * Sounds of a southern Thai village, all computed here from scratch: a cock crowing and the tune of the grocery truck, which was written for this game.
  */
 const rng = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) & 0xffffff) / 0xffffff;
 
-/** A train of exhaust beats: each one a burst that rings in the pipe. Loops without a seam because every beat wraps around. */
-function beats(sr: number, sec: number, perSec: number, pipes: Array<[number, number, number]>, burst: number, uneven: number, limp: number, drive: number): Float32Array {
-  const n = Math.round(sr * sec);
-  const o = new Float32Array(n);
-  const R = rng(4711);
-  const count = Math.round(perSec * sec);
-  const len = Math.round(sr * 0.11);
-  for (let b = 0; b < count; b++) {
-    const at = Math.round(((b + (R() - 0.5) * uneven) / count) * n);
-    const v = (b % 2 ? limp : 1) * (0.82 + R() * 0.3);
-    const ph = pipes.map(() => R() * 0.6);
-    let lp = 0;
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      lp += ((R() * 2 - 1) - lp) * 0.45;
-      let s = lp * Math.exp(-t / burst) * 1.5;
-      for (let k = 0; k < pipes.length; k++) s += Math.sin(6.2832 * pipes[k][0] * t + ph[k]) * Math.exp(-t / pipes[k][1]) * pipes[k][2];
-      o[(((at + i) % n) + n) % n] += s * v * Math.min(1, i / 14);
-    }
-  }
-  return finish(o, drive, 0.85);
-}
 function finish(o: Float32Array, drive: number, peak: number) {
   let m = 0;
   for (let i = 0; i < o.length; i++) {
@@ -35,11 +12,6 @@ function finish(o: Float32Array, drive: number, peak: number) {
   for (let i = 0; i < o.length; i++) o[i] *= peak / (m || 1);
   return o;
 }
-
-/** One big cylinder without a silencer, 24 beats a second at playback rate 1. */
-export const longtail = (sr: number) => beats(sr, 2, 24, [[92, 0.03, 1.5], [205, 0.02, 0.9], [540, 0.009, 0.55], [1320, 0.004, 0.4]], 0.006, 0.14, 0.86, 1.5);
-/** Small two-stroke, 52 beats a second, every other one weaker: that is where the name comes from. */
-export const tuktuk = (sr: number) => beats(sr, 2, 52, [[168, 0.012, 1], [470, 0.008, 0.9], [1150, 0.005, 0.7], [2650, 0.0022, 0.5]], 0.0028, 0.1, 0.42, 1.7);
 
 /** Ek-i-ek-ek: four calls, the last one long and falling. */
 export function rooster(sr: number): Float32Array {

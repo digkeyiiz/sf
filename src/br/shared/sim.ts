@@ -32,6 +32,8 @@ export interface GunState { id: GunId; mag: number; scope: 0 | 2 | 4 | 8; att?: 
 export interface Slots { 0: GunState | null; 1: GunState | null; 2: GunState | null }
 
 export interface BrPlayer extends Mover {
+  /** when the horn may sound again */
+  hornAt?: number;
   idx: number;
   id: string;
   name: string;
@@ -1055,7 +1057,11 @@ export class BrSim {
       case 'exit': this.exit(p); break;
       case 'seat': this.nextSeat(p); break;
       case 'horn':
-        if (p.veh >= 0 && p.seat === 0) this.events.push({ k: 'hn', id: p.veh });
+        // one press, one note: a held or scripted key does not flood everybody's ears
+        if (p.veh >= 0 && p.seat === 0 && !VEHICLES[this.vehicles[p.veh].type].boat && this.t >= (p.hornAt ?? 0)) {
+          p.hornAt = this.t + 0.28;
+          this.events.push({ k: 'hn', id: p.veh });
+        }
         break;
       case 'throw': {
         const it = THROWN[a.kind];
