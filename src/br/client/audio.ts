@@ -643,11 +643,17 @@ export class BrAudio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.035 * k + 0.004, t + 0.05);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    g.connect(ctx.destination);
-    for (const hz of [3950, 4130]) {
+    g.connect(this.sfx);
+    const oscs = [3950, 4130];
+    let left = oscs.length;
+    for (const hz of oscs) {
       const o = ctx.createOscillator();
       o.frequency.value = hz;
       o.connect(g);
+      o.onended = () => {
+        o.disconnect();
+        if (--left === 0) g.disconnect();
+      };
       o.start(t);
       o.stop(t + d + 0.1);
     }

@@ -802,7 +802,7 @@ export class Operator {
     const proneMid = Math.sin(lp0 * Math.PI);
     const effCr = clamp(Math.max(this.crouch, proneMid * 0.92), 0, 1);
     // --- legs: one shared stride, four gaits (turn-in-place uses procedural pivot footwork instead of marching forward)
-    const sp = (moving && foot ? speed : this.turning && foot ? 0.48 : 0) / this.size;
+    const sp = (moving && foot ? speed : 0) / this.size;
     const go = clamp(sp / 0.9, 0, 1);
     const run = clamp((sp - 2.4) / 1.3, 0, 1);
     const spr = clamp((sp - 5.1) / 0.9, 0, 1);
@@ -1049,18 +1049,19 @@ export class Operator {
               l.x = ax + l.ox;
               l.z = az + l.oz;
             }
-            // softly damp residual lock offset so speed/direction changes never yank or trip the planted foot
-            const damp = Math.exp(-5.5 * dt);
-            l.ox = (l.x - ax) * damp;
-            l.oz = (l.z - az) * damp;
+            l.ox = l.x - ax;
+            l.oz = l.z - az;
             const d = Math.hypot(l.ox, l.oz);
             const free = moving ? 0.08 : 0.28;
             if (d > free) {
-              l.ox *= free / d;
-              l.oz *= free / d;
+              // softly damp only overflow beyond the lock radius so pinned feet stay planted
+              const nd = free + (d - free) * Math.exp(-10 * dt);
+              const k2 = nd / d;
+              l.ox *= k2;
+              l.oz *= k2;
+              l.x = ax + l.ox;
+              l.z = az + l.oz;
             }
-            l.x = ax + l.ox;
-            l.z = az + l.oz;
           } else {
             const e2 = Math.exp(-8 * dt);
             l.ox *= e2;

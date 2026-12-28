@@ -72,6 +72,7 @@ export function stepMover(w: World, m: Mover, wx: number, wz: number, speed: num
   const wasGrounded = m.grounded;
   const steps = Math.max(1, Math.ceil((Math.hypot(m.vx, m.vz) * dt) / 0.2));
   const sdt = dt / steps;
+  const stepUp = m.stance === 2 ? 0.52 : STEP_UP;
   for (let s = 0; s < steps; s++) {
     // steep slopes push back
     const h0 = w.heightAt(m.x, m.z);
@@ -88,20 +89,20 @@ export function stepMover(w: World, m: Mover, wx: number, wz: number, speed: num
     }
     m.x = clamp(nx, -1010, 1010);
     m.z = clamp(nz, -1010, 1010);
-    collide(w, m, H, m.stance === 2 ? 0.64 : STEP_UP);
+    collide(w, m, H, stepUp);
   }
   const prevY = m.y;
   m.y += m.vy * dt;
-  const stepUp = m.stance === 2 ? 0.64 : STEP_UP;
-  const probeR = m.stance === 2 ? 0.32 : 0.22;
+  const probeR = m.stance === 2 ? 0.30 : 0.22;
   const ground = w.groundAt(m.x, m.z, Math.max(prevY, m.y) + (wasGrounded || m.vy <= 0.5 ? stepUp : 0.05), probeR);
   if (m.vy > 0) {
     // ceilings
     let hit = false;
     const B = w.box;
+    const ceilMin = Math.min(1, H * 0.65);
     w.forBoxes(m.x - 0.2, m.z - 0.2, m.x + 0.2, m.z + 0.2, (i) => {
       const o = i * 6;
-      if (m.x + 0.2 > B[o] && m.x - 0.2 < B[o + 3] && m.z + 0.2 > B[o + 2] && m.z - 0.2 < B[o + 5] && B[o + 1] >= prevY + 1 && B[o + 1] < m.y + H) hit = true;
+      if (m.x + 0.2 > B[o] && m.x - 0.2 < B[o + 3] && m.z + 0.2 > B[o + 2] && m.z - 0.2 < B[o + 5] && B[o + 1] >= prevY + ceilMin && B[o + 1] < m.y + H) hit = true;
     });
     if (hit) {
       m.vy = 0;

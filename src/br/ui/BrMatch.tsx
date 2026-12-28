@@ -106,8 +106,9 @@ export function BrMatch(p: BrMatchProps) {
   const [toasts, setToasts] = useState<Array<{ id: number; m: string }>>([]);
   const [killMsg, setKillMsg] = useState<{ n: string; head: boolean; d: number; t: number } | null>(null);
   const [result, setResult] = useState<BrResult | null>(null);
-  const [reward, setReward] = useState<Reward | null>(null);
+  const [reward, setReward] = useState<Reward | null | undefined>(undefined);
   const [showResult, setShowResult] = useState(false);
+  const [watching, setWatching] = useState(false);
   const [ui, setUi] = useState<null | 'inv' | 'map' | 'menu' | 'invite' | 'mic' | 'people'>(null);
   const [typing, setTyping] = useState(false);
   const talk = useChat();
@@ -203,7 +204,8 @@ export function BrMatch(p: BrMatchProps) {
               setUi(null);
               game.current?.setUi(true);
             }, r.win ? 3600 : 3200);
-            void props.current.onResult?.(r).then((x) => x && !dead && setReward(x));
+            if (props.current.onResult) void props.current.onResult(r).then((x) => !dead && setReward(x ?? null));
+            else setReward(null);
           },
           back: () => (uiRef.current === 'inv' || uiRef.current === null) && !dead && openUi('close'),
           closed: (m) => (setLost(false), setErr(m)),
@@ -327,11 +329,11 @@ export function BrMatch(p: BrMatchProps) {
     <div className="fd fixed inset-0 z-50 bg-black overflow-hidden select-none" style={{ touchAction: 'none' }} onPointerDown={wakeUiSound}>
       <div ref={box} className="absolute inset-0" />
       {live && h.blind > 0.01 && h.mode !== MODE.dead && <div aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 24, pointerEvents: 'none', background: '#fff', opacity: h.blind, transition: h.blind > 0.98 ? 'none' : 'opacity 0.12s linear' }} />}
-      {live && h.scope > 0 && <Scope zoom={h.scope} dual={h.dualZoom} breath={h.breath} winded={h.winded} touch={touch} onToggle={() => game.current?.toggleZoom()} />}
+      {live && h.scope > 0 && <Scope zoom={h.scope} dual={h.dualZoom} breath={h.breath} winded={h.winded} touch={touch} onToggle={calm ? () => game.current?.toggleZoom() : undefined} />}
       {live && h.mode !== MODE.dead && !result && <div className={`wd ${h.hp < 26 && h.hp > 0 ? 'beat' : ''}`} style={{ ['--o' as string]: h.hp < 45 && h.hp > 0 ? Math.min(1, (45 - h.hp) / 32) : 0 }} />}
-      {live && !ui && <div className={`lb ${result && !showResult ? '' : 'off'}`} />}
+      {live && !ui && <div className={`lb ${result && !showResult && !watching ? '' : 'off'}`} />}
 
-      {live && !result && (
+      {live && (!result || watching) && (
         <div className={`hu ${touch ? 'touch' : ''}`} style={{ ...vars, visibility: ui && ui !== 'menu' && ui !== 'invite' && ui !== 'mic' && ui !== 'people' ? 'hidden' : undefined }}>
           {onFoot && !h.scope && calm && g && !h.car?.busy && (!pf.bare || h.ads) && <Cross spread={h.spread} ads={h.ads && h.fpp} color={p.settings.crosshairColor} style={p.settings.crosshairStyle} size={p.settings.crosshairSize} />}
           {onFoot && !g && calm && !h.car?.busy && <div className="left-1/2 top-1/2 w-1 h-1 -ml-0.5 -mt-0.5 rounded-full bg-white/80" />}
@@ -349,7 +351,7 @@ export function BrMatch(p: BrMatchProps) {
           <div className="hu-tr"><MatchLine h={h} feed={feed} show={pf.feed && !pf.bare} /></div>
           {pf.stats && <div className="hu-fps num">{h.fps} FPS{p.kind === 'online' ? `  ${h.ping} ms` : ''}</div>}
 
-          {!touch && h.mode !== MODE.dead && <div className="hu-bl"><div className="hu-sq"><Squad h={h} onMic={() => game.current?.toggleTalk()} />{Zm && <PerkRow z={Zm} />}</div><Health h={h} /></div>}
+          {!touch && (h.mode !== MODE.dead || watching) && <div className="hu-bl"><div className="hu-sq"><Squad h={h} onMic={() => game.current?.toggleTalk()} />{Zm && <PerkRow z={Zm} />}</div>{h.mode !== MODE.dead && <Health h={h} />}</div>}
           {!touch && h.mode !== MODE.dead && !sailing && <div className="hu-br">{h.car?.busy ? <CarPanel c={h.car} touch={false} /> : <Weapon h={h} />}</div>}
           {h.mode !== MODE.dead && !sailing && (
             <div className="hu-bc">
@@ -373,16 +375,26 @@ export function BrMatch(p: BrMatchProps) {
           {F && h.mode === MODE.dead && h.phase === 'play' && !ui && <div className="fl-w" style={{ pointerEvents: 'auto' }}><Fallen f={F} by={h.by} onKit={kit} /></div>}
           {Zm && Zm.pick.length > 0 && calm && h.phase === 'play' && <div className="zp-w"><p>เลือกความสามารถ 1 ใน 3</p><Perks z={Zm} touch={touch} onPick={perk} /></div>}
           {Zm && h.mode === MODE.dead && h.phase === 'play' && !ui && <div className="sv" style={{ marginBottom: 34 }}>คุณจะกลับมาเมื่อทีมผ่านด่านนี้</div>}
-          {h.spectating && !F && !showResult && <div className="sv">กำลังดู <b style={{ fontWeight: 600 }}>{h.spectating}</b></div>}
+          {(h.spectating || watching) && !F && !showResult && (
+            <div className="sv" style={{ zIndex: 2, display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+              {h.spectating && <span>กำลังดู <b style={{ fontWeight: 600 }}>{h.spectating}</b></span>}
+              {watching && (
+                <>
+                  <button type="button" className="sub" style={{ minHeight: 32, padding: '0 12px', fontSize: 14 }} onClick={() => { setShowResult(true); game.current?.setUi(true); }}>สรุปผล</button>
+                  <button type="button" className="sub" style={{ minHeight: 32, padding: '0 12px', fontSize: 14 }} onClick={() => openUi('menu')}>เมนู</button>
+                </>
+              )}
+            </div>
+          )}
           {killMsg && <KillLine key={killMsg.t} n={killMsg.n} head={killMsg.head} d={killMsg.d} kills={h.kills} />}
           <div className={`ts ${Zm ? 'low' : ''}`}>{toasts.map((t) => <div key={t.id}>{t.m}</div>)}</div>
           {p.kind === 'online' && !ui && <TeamTalk open={typing} touch={touch} onClose={() => setTyping(false)} onPeople={() => openUi('people')} />}
           {touch && calm && game.current && <div style={{ inset: 0, pointerEvents: 'auto', textShadow: 'none' }}><BrTouch game={game.current} h={h} onUi={openUi} onChat={talk.on ? () => setTyping(true) : undefined} scale={p.settings.touchButtonScale} /></div>}
         </div>
       )}
-      {live && result && F && !showResult && <div className="vc"><div className="hd" style={result.win ? { color: 'var(--signal)' } : undefined}>{F.red === F.blue ? 'เสมอ' : result.win ? 'ฝั่งคุณชนะ' : 'ฝั่งคุณแพ้'}</div><p>{F.red} ต่อ {F.blue}</p></div>}
-      {live && result && Zm && !showResult && <div className="vc"><div className="hd" style={{ color: result.win ? 'var(--signal)' : '#ff8d79' }}>{result.win ? 'รอดถึงเช้า' : 'ทีมล้มหมดแล้ว'}</div></div>}
-      {live && result && !F && !Zm && !showResult && result.win === 0 && <div className="vc"><div className="hd" style={{ color: '#ffb09a' }}>ตกเรือ</div>{result.by && <p style={{ color: '#f8efd9' }}>{result.by.name && result.by.how ? `โดย ${result.by.name} ด้วย ${result.by.how} ระยะ ${result.by.dist} ม.${result.by.head ? ' เข้าหัว' : ''}` : result.by.name || result.by.how}</p>}<p>{result.kills ? `กำจัดไป ${result.kills} คน` : 'รอบหน้าหาที่กำบังก่อนยิง'}</p></div>}
+      {live && result && F && !showResult && !watching && <div className="vc"><div className="hd" style={result.win ? { color: 'var(--signal)' } : undefined}>{F.red === F.blue ? 'เสมอ' : result.win ? 'ฝั่งคุณชนะ' : 'ฝั่งคุณแพ้'}</div><p>{F.red} ต่อ {F.blue}</p></div>}
+      {live && result && Zm && !showResult && !watching && <div className="vc"><div className="hd" style={{ color: result.win ? 'var(--signal)' : '#ff8d79' }}>{result.win ? 'รอดถึงเช้า' : 'ทีมล้มหมดแล้ว'}</div></div>}
+      {live && result && !F && !Zm && !showResult && !watching && result.win === 0 && <div className="vc"><div className="hd" style={{ color: '#ffb09a' }}>ตกเรือ</div>{result.by && <p style={{ color: '#f8efd9' }}>{result.by.name && result.by.how ? `โดย ${result.by.name} ด้วย ${result.by.how} ระยะ ${result.by.dist} ม.${result.by.head ? ' เข้าหัว' : ''}` : result.by.name || result.by.how}</p>}<p>{result.kills ? `กำจัดไป ${result.kills} คน` : 'รอบหน้าหาที่กำบังก่อนยิง'}</p></div>}
       {live && !touch && !h.locked && calm && !lost && !result && gone && (
         <button type="button" onClick={() => game.current?.lock()} className="absolute inset-0 flex items-end justify-center pb-[24vh] bg-black/30 cursor-pointer border-0"><span className="nt" style={{ fontSize: 24, animation: 'none' }}>คลิกเพื่อควบคุมตัวละคร</span></button>
       )}
@@ -407,15 +419,15 @@ export function BrMatch(p: BrMatchProps) {
             <h1>{opts ? 'ตั้งค่า' : 'หยุดพัก'}</h1>
             {opts ? <button type="button" className="sub" onClick={() => (snd.back(), closeOpts())}>กลับ</button> : <span style={{ fontSize: 18, color: 'var(--mist)' }}>แมตช์ยังเดินต่อ หาที่กำบังก่อนเปิดหน้านี้</span>}
           </header>
-          {opts ? <Settings s={p.settings} onS={p.onSettings} inMatch /> : <Pause field={!!F} onClose={close} onInvite={p.friends ? () => { close(); openUi('invite'); } : undefined} onPeople={h?.mic && talk.on ? () => { close(); openUi('people'); } : undefined} onSettings={() => setOpts(true)} onLeave={leave} />}
+          {opts ? <Settings s={p.settings} onS={p.onSettings} inMatch /> : <Pause field={!!F} onClose={close} onInvite={p.friends ? () => openUi('invite') : undefined} onPeople={h?.mic && talk.on ? () => openUi('people') : undefined} onSettings={() => setOpts(true)} onLeave={leave} />}
         </div>
       )}
       {ui === 'mic' && !err && <MicCard onNo={() => close()} onYes={() => { close(); game.current?.toggleTalk(); }} />}
       {ui === 'people' && !err && <People ch="team" onClose={close} />}
       {ui === 'invite' && !err && p.friends && <InviteSheet code={p.friends.code} busy={p.friends.busy} error={p.friends.error} name={p.name} onClose={close} />}
 
-      {result?.win === 1 && !F && !Zm && !showResult && <div className="vc"><div className="hd">{squadGame ? 'ทีมคุณได้ขึ้นเรือ' : 'คุณได้ขึ้นเรือ'}</div><p>ที่นั่งเที่ยวสุดท้ายเป็นของคุณ</p></div>}
-      {showResult && result && <Result r={result} name={p.name} team={squadGame} zom={Zm ? STAGES.length : 0} field={F} reward={reward} room={!!p.friends?.code} online={p.kind === 'online'} onAgain={p.onAgain} onLeave={leave} onWatch={!result.win && hud?.phase !== 'end' ? () => { setShowResult(false); game.current?.setUi(false); } : undefined} />}
+      {result?.win === 1 && !F && !Zm && !showResult && !watching && <div className="vc"><div className="hd">{squadGame ? 'ทีมคุณได้ขึ้นเรือ' : 'คุณได้ขึ้นเรือ'}</div><p>ที่นั่งเที่ยวสุดท้ายเป็นของคุณ</p></div>}
+      {showResult && result && <Result r={result} name={p.name} team={squadGame} zom={Zm ? STAGES.length : 0} field={F} reward={reward} room={!!p.friends?.code} online={p.kind === 'online'} onAgain={p.onAgain} onLeave={leave} onWatch={!result.win && hud?.phase !== 'end' ? () => { setWatching(true); setShowResult(false); game.current?.setUi(false); } : undefined} />}
 
       {touch && !load && <div className="br-rotate absolute inset-0 z-[70] bg-black/90 flex-col items-center justify-center gap-3 text-center px-8"><RotateCcw className="w-10 h-10" /><h2 style={{ fontSize: 28 }}>หมุนเครื่องเป็นแนวนอนเพื่อเล่น</h2></div>}
       {!gone && !err && <Briefing pic={pic} p={load ? load.p : 1} step={load ? load.label : 'พร้อม'} out={!load} title={p.game === 'zom' ? 'เมืองมรณะ' : p.game === 'tdm' ? 'สนามบังเกอร์' : 'เกาะคุ้งลม'} lines={p.game === 'zom' ? [`ทีม 4 คน ผ่าน ${STAGES.length} ด่านให้ได้ก่อนเช้า`, 'เพื่อนล้มช่วยขึ้นมาได้ คนที่ตายจะกลับมาเมื่อผ่านด่าน', 'ผ่านด่านแล้วเลือกความสามารถเพิ่มได้ 1 อย่าง'] : p.game === 'tdm' ? ['แดงปะทะน้ำเงิน กำจัดครบก่อนชนะ ตายแล้วเกิดใหม่', p.view === 'fpp' ? 'ทั้งห้องเล่นมุมมองบุคคลที่ 1' : 'ทั้งห้องเล่นมุมมองบุคคลที่ 3'] : [p.kind === 'online' ? 'ออนไลน์ เหลือทีมเดียวคือชนะ' : `${(p.squad ?? 1) > 1 ? 'ทีม 4 คน' : 'คนเดียว'} กับบอท${{ easy: 'ระดับง่าย', normal: 'ระดับกลาง', hard: 'ระดับยาก' }[p.level]}`, tip]} map={sheet} />}
@@ -432,7 +444,7 @@ export function BrMatch(p: BrMatchProps) {
 }
 
 function Scope({ zoom, dual, breath, winded, touch, onToggle }: { zoom: number; dual: boolean; breath: number; winded: boolean; touch: boolean; onToggle?: () => void }) {
-  const label = `${zoom >= 7 ? 8 : Math.round(zoom * 10) / 10}x`;
+  const zoomText = `${zoom >= 7 ? 8 : Math.round(zoom * 10) / 10}x`;
   return (
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at center, transparent 0, transparent 40.5vh, rgba(0,0,0,.75) 42.5vh, #000 43.5vh)' }} />
@@ -444,11 +456,11 @@ function Scope({ zoom, dual, breath, winded, touch, onToggle }: { zoom: number; 
         </g>
         <circle r="0.9" fill="#ff3020" />
       </svg>
-      <div className="absolute left-1/2 top-[12vh] -translate-x-1/2 flex items-center gap-2 text-xs font-display tracking-wide text-amber-200/90 drop-shadow">
-        <span className="num px-2 py-0.5 rounded bg-black/55 border border-amber-300/30 font-semibold">{label}</span>
-        {dual && !touch && <span className="px-2 py-0.5 rounded bg-black/45 text-white/75">ลูกกลิ้ง / V สลับระยะ</span>}
+      <div className="absolute left-1/2 top-[12vh] -translate-x-1/2 z-[15] flex items-center gap-2 text-xs font-display tracking-wide text-amber-200/90 drop-shadow">
+        <span className="num px-2 py-0.5 rounded bg-black/55 border border-amber-300/30 font-semibold">{zoomText}</span>
+        {dual && !touch && <span className="px-2 py-0.5 rounded bg-black/45 text-white/75">{`ลูกกลิ้ง / ${label('view')} สลับระยะ`}</span>}
         {dual && touch && onToggle && (
-          <button type="button" onClick={onToggle} className="pointer-events-auto px-3 py-1 rounded-full bg-amber-500/25 border border-amber-300/60 text-amber-100 font-semibold active:scale-95">
+          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onToggle} className="pointer-events-auto px-3 py-1 rounded-full bg-amber-500/25 border border-amber-300/60 text-amber-100 font-semibold active:scale-95">
             สลับระยะ
           </button>
         )}

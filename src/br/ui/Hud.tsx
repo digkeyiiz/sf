@@ -57,8 +57,8 @@ export function StormAlert({ h }: { h: BrHud }) {
   const s = h.storm;
   if (!s || h.phase !== 'play' || h.mode !== MODE.ground) return null;
   const dist = s.safeDist && s.safeDist > 15 ? ` • เขตปลอดภัย ${Math.round(s.safeDist)} ม.` : '';
-  if (s.over) return <div className="sa bad"><b>{s.roof ? <><House size={16} /> ใต้หลังคา • ลดดาเมจพายุ 50%{dist}</> : `อยู่ในพายุ • รีบหนีเข้าเขตปลอดภัย${dist}`}</b></div>;
-  if (s.soon) return <div className="sa"><b>พายุกำลังเข้า {s.here} • <span className="num">{clock(s.t)}</span>{dist}</b></div>;
+  if (s.over) return <div className="sa bad"><b>{s.roof ? <><House size={16} /> ใต้หลังคา • ลดดาเมจพายุ 50%{dist}</> : <>อยู่ในพายุ • รีบหนีเข้าเขตปลอดภัย{dist}</>}</b></div>;
+  if (s.soon) return <div className="sa"><b>{`พายุกำลังเข้า ${s.here}`} • <span className="num">{clock(s.t)}</span>{dist}</b></div>;
   return null;
 }
 
@@ -315,7 +315,7 @@ function advice(r: BrResult): string {
 }
 
 /** After the match: the ticket for the last boat, stamped or not. */
-export function Result({ r, name, team, zom = 0, field, reward, room, online, onAgain, onLeave, onWatch }: { r: BrResult; name: string; team: boolean; /** stages of the overrun town, 0 elsewhere */ zom?: number; field?: BrHud['field']; reward: Reward | null; room: boolean; online: boolean; onAgain: () => void; onLeave: () => void; onWatch?: () => void }) {
+export function Result({ r, name, team, zom = 0, field, reward, room, online, onAgain, onLeave, onWatch }: { r: BrResult; name: string; team: boolean; /** stages of the overrun town, 0 elsewhere */ zom?: number; field?: BrHud['field']; reward: Reward | null | undefined; room: boolean; online: boolean; onAgain: () => void; onLeave: () => void; onWatch?: () => void }) {
   const [k, setK] = useState(0);
   useEffect(() => {
     // figures count up together, quickly
@@ -356,7 +356,7 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
         </section>
         <aside>
           <div className="tt-g">
-            {reward ? <><p>รางวัลจากแมตช์</p><b className="num">+{n(reward.sp)}</b><span>เหรียญ</span><b className="num">+{n(reward.exp)}</b><span>EXP</span></> : <p>เล่นแบบเยี่ยมชม ยังไม่มีเหรียญ</p>}
+            {reward ? <><p>รางวัลจากแมตช์</p><b className="num">+{n(reward.sp)}</b><span>เหรียญ</span><b className="num">+{n(reward.exp)}</b><span>EXP</span></> : reward === undefined ? <p>กำลังคำนวณรางวัล...</p> : <p>ยังไม่ได้รับรางวัลในแมตช์นี้</p>}
             {!!reward?.tok && <strong>{`ได้เหรียญผู้รอด ${reward.tok} เหรียญ แลกของพิเศษได้ในร้านค้า`}</strong>}
             {!!reward?.up && <strong>{`เลเวลอัป ถึงเลเวล ${reward.level} รับเพิ่ม ${reward.prize} เหรียญ`}</strong>}
           </div>

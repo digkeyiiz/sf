@@ -1438,6 +1438,18 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 ไม่พบคำขอเป็นเพื่อนนี้|This request is gone
 ต้องเป็นเพื่อนกันก่อนจึงจะส่งคำชวนได้|You can only invite friends
 เพื่อนคนนี้ไม่ได้ออนไลน์อยู่ในขณะนี้|This friend is not online right now
+อยู่ในพายุ • รีบหนีเข้าเขตปลอดภัย|In the storm • head to the safe zone
+• เขตปลอดภัย {0} ม.|• Safe zone {0} m
+ลูกกลิ้ง / {0} สลับระยะ|Wheel / {0} toggle zoom
+สลับระยะ|Toggle zoom
+สรุปผล|Match summary
+เมนู|Menu
+กำลังคำนวณรางวัล...|Calculating rewards...
+ยังไม่ได้รับรางวัลในแมตช์นี้|No rewards for this match
+เขตพายุกำลังจะเข้า|Approaching storm zone
+ทิศทางเขตปลอดภัย|Safe zone direction
+รายชื่อเพื่อนของอีกฝ่ายเต็มแล้ว (สูงสุด {0} คน)|Their friends list is full (at most {0})
+กำลังเปิดห้องเกมอยู่ กรุณารอสักครู่|Starting the match room. Please wait a moment
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

@@ -44,7 +44,7 @@ fetchBank();
 const ACT: Record<GunId, 'ar' | 'ak' | 'pi'> = { ac5: 'ar', rf5: 'ar', dm7: 'ar', sn8: 'ar', ac7: 'ak', sm9: 'pi', sl9: 'pi', sg12: 'pi', pt9: 'pi', lm5: 'ak', hm7: 'ak' };
 const SHORT: Partial<Record<GunId, 1>> = { sm9: 1, sl9: 1, pt9: 1 };
 
-interface Voice { lp: BiquadFilterNode; g: GainNode; p: PannerNode; send: GainNode; src: AudioBufferSourceNode | null; until: number; v: number; at: number; tag: string }
+interface Voice { lp: BiquadFilterNode; g: GainNode; p: PannerNode; send: GainNode; panned: boolean; src: AudioBufferSourceNode | null; until: number; v: number; at: number; tag: string }
 
 /**
  * Everything with a place in the world is heard from that place: head-related panning for left, right, behind and above,
@@ -101,7 +101,7 @@ export class Ears {
       g.connect(send);
       send.connect(this.room);
       send.connect(this.valley);
-      this.pool.push({ lp, g, p, send, src: null, until: 0, v: 0, at: 0, tag: '' });
+      this.pool.push({ lp, g, p, send, panned: true, src: null, until: 0, v: 0, at: 0, tag: '' });
     }
   }
   indoors(k: number) {
@@ -170,11 +170,22 @@ export class Ears {
       best.g.gain.linearRampToValueAtTime(0, t + o.sec);
     }
     best.send.gain.setValueAtTime(o.wet ?? 0.25, t);
-    const c = this.at();
-    const [px, py, pz] = x === null ? [c.x, c.y, c.z] : [x, y, z];
-    best.p.positionX.setValueAtTime(px, t);
-    best.p.positionY.setValueAtTime(py, t);
-    best.p.positionZ.setValueAtTime(pz, t);
+    if (x === null) {
+      if (best.panned) {
+        best.g.disconnect(best.p);
+        best.g.connect(this.bus);
+        best.panned = false;
+      }
+    } else {
+      if (!best.panned) {
+        best.g.disconnect(this.bus);
+        best.g.connect(best.p);
+        best.panned = true;
+      }
+      best.p.positionX.setValueAtTime(x, t);
+      best.p.positionY.setValueAtTime(y, t);
+      best.p.positionZ.setValueAtTime(z, t);
+    }
     s.connect(best.lp);
     s.onended = () => s.disconnect();
     const sec = Math.min(b.buf.duration - b.off, o.sec ?? 99);

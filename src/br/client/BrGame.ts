@@ -382,7 +382,7 @@ export class BrGame {
     nade.castShadow = true;
     nade.position.set(at.x, at.y, at.z - 4);
     this.scene.add(nade);
-    this.storm.mesh.visible = true;
+    this.storm.warmup(true);
     this.view.update(0);
     this.view.update(0);
     this.selfOp.prepare();
@@ -409,7 +409,7 @@ export class BrGame {
     other.dispose();
     rot?.dispose();
     this.vm.set(null);
-    this.storm.mesh.visible = false;
+    this.storm.warmup(false);
     this.arcDots!.visible = this.arcRing!.visible = false;
     this.scene.remove(nade);
     await Promise.race([heard, new Promise<void>((r) => setTimeout(r, 400))]);
@@ -1348,6 +1348,7 @@ export class BrGame {
     if (!this.me || (i < 3 && !this.me.guns[i]) || this.me.cur === i) return;
     this.act({ t: 'slot', i });
     this.setAds(false);
+    this.zoomHigh = false;
     this.nextShot = this.time + 0.38;
     const g = i < 3 ? this.me.guns[i] : null;
     this.audio.hush('rl');
@@ -1751,13 +1752,18 @@ export class BrGame {
     if (this.hudT <= 0) {
       this.hudT = 0.1;
       this.pushHud();
-      if (Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02 || this.time - this.lastMiniT >= 0.4) {
-        this.lastMiniX = this.M.x;
-        this.lastMiniZ = this.M.z;
-        this.lastMiniYaw = this.yaw;
-        this.lastMiniT = this.time;
-        this.drawMini();
-      }
+    }
+    const miniDt = this.time - this.lastMiniT;
+    if (
+      (miniDt >= 0.05 && this.shotBlips.length > 0) ||
+      (miniDt >= 0.1 && (Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02)) ||
+      miniDt >= 0.4
+    ) {
+      this.lastMiniX = this.M.x;
+      this.lastMiniZ = this.M.z;
+      this.lastMiniYaw = this.yaw;
+      this.lastMiniT = this.time;
+      this.drawMini();
     }
   }
 
@@ -2263,7 +2269,11 @@ export class BrGame {
     this.vm.shoot(s.kickV);
     if (!this.scoped()) this.fx.blast(mz, dir.x, dir.y, dir.z, quiet ? HUSH : BLAST[s.id], true, 1, this.first() ? (aimed ? 0.5 : 0.75) : 1);
     if (s.id !== 'sg12' && s.id !== 'sn8') this.shuck(s.id, mz, dir, true);
-    else this.later(s.id === 'sn8' ? 0.42 : 0.28, () => this.shuck(s.id, mz, dir, true));
+    else {
+      const smz = mz.clone();
+      const sdir = dir.clone();
+      this.later(s.id === 'sn8' ? 0.42 : 0.28, () => this.shuck(s.id, smz, sdir, true));
+    }
     for (let i = 0; i < dirs.length; i += 3) {
       const a = this.arc(o, dirs[i], dirs[i + 1], dirs[i + 2], s.vel, this.me?.veh ?? -1);
       if (i < 12) this.fx.tracer(mz, eye, dirs[i], dirs[i + 1], dirs[i + 2], s.vel, a.T, quiet ? 0.45 : s.pellets > 1 ? 0.6 : 1);
@@ -3557,6 +3567,23 @@ export class BrGame {
     this.contact.dispose();
     this.lootView.dispose();
     this.storm.dispose();
+    this.wakes.dispose();
+    this.harbour?.dispose();
+    this.harbour = null;
+    if (this.arcDots) {
+      this.arcDots.geometry.dispose();
+      (this.arcDots.material as THREE.Material).dispose();
+      this.arcDots.removeFromParent();
+      this.arcDots = null;
+    }
+    if (this.arcRing) {
+      this.arcRing.geometry.dispose();
+      (this.arcRing.material as THREE.Material).dispose();
+      this.arcRing.removeFromParent();
+      this.arcRing = null;
+    }
+    Object.values(this.nadeGeo).forEach((g) => g?.dispose());
+    this.nadeMat.dispose();
     this.town?.dispose();
     this.cars.dispose();
     this.audio.dispose();
@@ -3566,6 +3593,8 @@ export class BrGame {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.tags.forEach((d) => d.remove());
+    this.pingEls.forEach((p) => p.d.remove());
+    this.pingEls.length = 0;
     void this.hitStop;
     void this.placed;
   }

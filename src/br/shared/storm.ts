@@ -41,7 +41,7 @@ export const chill = (wet: number) => SOAK.first + (1 - SOAK.first) * clamp(wet 
 export const SHELTER = 0.5;
 
 export const stormOver = (z: Zone, x: number, y: number): boolean => {
-  if (z.ring) return Math.hypot(x - z.x, y - z.z) > z.ring;
+  if (z.ring !== undefined) return Math.hypot(x - z.x, y - z.z) > z.ring;
   const d = districtAt(x, y);
   if ((z.shut >> d) & 1) return true;
   if (z.k >= 1) return false;

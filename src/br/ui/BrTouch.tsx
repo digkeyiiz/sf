@@ -66,6 +66,14 @@ export function BrTouch({ game, h, onUi, onChat, scale }: { onChat?: () => void;
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+  const driving = !!h.car && h.car.seat === 0 && !h.car.boat;
+  useEffect(() => {
+    if (!driving) game.brake(false);
+  }, [driving, game]);
+  useEffect(() => () => {
+    game.setMove(0, 0);
+    game.brake(false);
+  }, [game]);
   const S = Math.round(Math.max(40, Math.min(54, Math.min(vh, 440) * 0.122)) * scale);
 
   const lookDown = (e: React.PointerEvent) => {
@@ -83,6 +91,7 @@ export function BrTouch({ game, h, onUi, onChat, scale }: { onChat?: () => void;
 
   const ctl = useMemo<Ctl>(() => ({ S, down: lookDown, move: lookMove, up: lookUp }), [S]);
   const foot = h.mode === MODE.ground || h.mode === MODE.wait;
+  const dead = h.mode === MODE.dead;
   const heal = AID.map((k) => h.inv.find((i) => i.item === k)).find(Boolean);
   const sprinting = !!stick && -stick.dy / 56 > 0.84 && Math.abs(stick.dx) < 34;
   const safeR = 'max(12px, env(safe-area-inset-right))';
@@ -91,44 +100,51 @@ export function BrTouch({ game, h, onUi, onChat, scale }: { onChat?: () => void;
   return (
     <Pad.Provider value={ctl}>
     <div className="absolute inset-0" style={{ touchAction: 'none' }}>
-      <div
-        className="absolute left-0 top-[24%] bottom-0 w-[42%]"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          mv.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-          setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
-        }}
-        onPointerMove={(e) => {
-          if (mv.current?.id !== e.pointerId) return;
-          const dx = e.clientX - mv.current.x;
-          const dy = e.clientY - mv.current.y;
-          const l = Math.hypot(dx, dy);
-          const k = l > 56 ? 56 / l : 1;
-          setStick({ x: mv.current.x, y: mv.current.y, dx: dx * k, dy: dy * k });
-          game.setMove((dx * k) / 56, (-dy * k) / 56);
-        }}
-        onPointerUp={() => {
-          mv.current = null;
-          setStick(null);
-          game.setMove(0, 0);
-        }}
-        onPointerCancel={() => {
-          mv.current = null;
-          setStick(null);
-          game.setMove(0, 0);
-        }}
-      />
+      {!dead && (
+        <div
+          className="absolute left-0 top-[24%] bottom-0 w-[42%]"
+          onPointerDown={(e) => {
+            if (mv.current) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            mv.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+          }}
+          onPointerMove={(e) => {
+            if (mv.current?.id !== e.pointerId) return;
+            const dx = e.clientX - mv.current.x;
+            const dy = e.clientY - mv.current.y;
+            const l = Math.hypot(dx, dy);
+            const k = l > 56 ? 56 / l : 1;
+            setStick({ x: mv.current.x, y: mv.current.y, dx: dx * k, dy: dy * k });
+            game.setMove((dx * k) / 56, (-dy * k) / 56);
+          }}
+          onPointerUp={(e) => {
+            if (mv.current?.id !== e.pointerId) return;
+            mv.current = null;
+            setStick(null);
+            game.setMove(0, 0);
+          }}
+          onPointerCancel={(e) => {
+            if (mv.current?.id !== e.pointerId) return;
+            mv.current = null;
+            setStick(null);
+            game.setMove(0, 0);
+          }}
+        />
+      )}
       <div className="absolute right-0 top-0 bottom-0 w-[58%]" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookUp} onPointerCancel={lookUp} />
-      <div className={`tb-joy ${stick ? 'on' : ''} ${sprinting ? 'sprint' : ''}`} style={stick ? { left: stick.x, top: stick.y } : { left: `calc(${safeL} + 72px)`, top: `calc(100% - ${safeB} - 74px)` }}>
-        {sprinting && <ChevronUp size={13} className="tb-joy-up" aria-hidden />}
-        <div className="tb-joy-knob" style={{ transform: `translate(${stick?.dx ?? 0}px, ${stick?.dy ?? 0}px)` }} />
-      </div>
+      {!dead && (
+        <div className={`tb-joy ${stick ? 'on' : ''} ${sprinting ? 'sprint' : ''}`} style={stick ? { left: stick.x, top: stick.y } : { left: `calc(${safeL} + 72px)`, top: `calc(100% - ${safeB} - 74px)` }}>
+          {sprinting && <ChevronUp size={13} className="tb-joy-up" aria-hidden />}
+          <div className="tb-joy-knob" style={{ transform: `translate(${stick?.dx ?? 0}px, ${stick?.dy ?? 0}px)` }} />
+        </div>
+      )}
       {h.car && (
         <>
-          <Btn label="ลงรถ" k={1.0} onDown={() => game.interact()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 2.15}px)` }}><LogOut className="w-5 h-5" /></Btn>
-          <Btn label="สลับที่นั่ง" k={0.88} onDown={() => game.switchSeat()} style={{ right: `calc(${safeR} + ${S * 1.12}px)`, bottom: `calc(${safeB} + ${S * 2.2}px)` }}><Repeat2 className="w-5 h-5" /></Btn>
-          {h.car.seat === 0 && !h.car.boat && <Btn label="แตร" k={0.86} onDown={() => game.honk()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 1.08}px)` }}><Megaphone className="w-5 h-5" /></Btn>}
-          {h.car.seat === 0 && !h.car.boat && <Btn label="เบรกมือ" k={1.36} onDown={() => game.brake(true)} onUp={() => game.brake(false)} style={{ right: `calc(${safeR} + ${S * 1.1}px)`, bottom: `calc(${safeB} + ${S * 0.45}px)` }}><OctagonMinus className="w-7 h-7" /></Btn>}
+          <Btn label="ลงรถ" k={1.0} onDown={() => game.interact()} style={h.car.busy ? { right: safeR, bottom: `calc(${safeB} + ${S * 2.15}px)` } : { right: safeR, bottom: `calc(${safeB} + ${S * 0.98}px)` }}><LogOut className="w-5 h-5" /></Btn>
+          <Btn label="สลับที่นั่ง" k={0.88} onDown={() => game.switchSeat()} style={h.car.busy ? { right: `calc(${safeR} + ${S * 1.12}px)`, bottom: `calc(${safeB} + ${S * 2.2}px)` } : { right: safeR, bottom: safeB }}><Repeat2 className="w-5 h-5" /></Btn>
+          {driving && <Btn label="แตร" k={0.86} onDown={() => game.honk()} style={{ right: safeR, bottom: `calc(${safeB} + ${S * 1.08}px)` }}><Megaphone className="w-5 h-5" /></Btn>}
+          {driving && <Btn label="เบรกมือ" k={1.36} onDown={() => game.brake(true)} onUp={() => game.brake(false)} style={{ right: `calc(${safeR} + ${S * 1.1}px)`, bottom: `calc(${safeB} + ${S * 0.45}px)` }}><OctagonMinus className="w-7 h-7" /></Btn>}
         </>
       )}
       {h.helpNear && <button type="button" onPointerDown={(e) => (e.stopPropagation(), game.interact())} className="tb-p help" style={{ left: '54%', top: '60%' }}>ช่วย {h.helpNear}</button>}

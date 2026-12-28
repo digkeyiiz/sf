@@ -78,9 +78,10 @@ export class ViewModel {
       this.auraFx.setAura(this.auraIdx);
     }
   }
-  /** Other sleeves; only before the arms are first seen. */
+  /** Update first-person sleeves (including after warmup preload, e.g. for TDM team colors). */
   sleeves(look: Look) {
-    if (!this.hands) this.look = look;
+    this.look = look;
+    this.rig?.redress(look);
   }
   private arms() {
     if (this.hands) return this.hands;
@@ -365,7 +366,11 @@ export class ViewModel {
     if (this.holder.visible) this.rig!.pose(c.g, L, this.hands.r, s.use ? 0.36 : eq * 0.2, this.pose1, isMelee(id) ? 'tool' : id === 'pt9' ? 'pistol' : 'rifle');
   }
   dispose() {
-    for (const v of this.cache.values()) (v.ret?.geometry.dispose(), (v.ret?.material as THREE.Material | undefined)?.dispose());
+    for (const [id, v] of this.cache) {
+      if (isMelee(id)) v.w.body.dispose();
+      v.ret?.geometry.dispose();
+      (v.ret?.material as THREE.Material | undefined)?.dispose();
+    }
     this.parts.forEach((m) => m?.geometry.dispose());
     (this.rig?.mesh.material as THREE.Material | undefined)?.dispose();
     this.rig?.dispose();

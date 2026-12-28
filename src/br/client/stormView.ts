@@ -105,6 +105,17 @@ export class StormView {
     this.mesh.add(this.soonMesh, this.wallMesh);
   }
 
+  /** Temporarily show child meshes during shader warmup, then restore actual visibility without hiding the parent group permanently. */
+  warmup(on: boolean) {
+    if (on) {
+      this.mesh.visible = this.wallMesh.visible = this.soonMesh.visible = true;
+    } else {
+      this.wallMesh.visible = this.activeSegs.length > 0;
+      this.soonMesh.visible = (this.soonMesh.geometry.index?.count ?? 0) > 0;
+      this.mesh.visible = true;
+    }
+  }
+
   private buildWalls(z: Zone) {
     const pos: number[] = [];
     const u: number[] = [];
@@ -155,6 +166,7 @@ export class StormView {
     this.wallMesh.geometry.dispose();
     this.wallMesh.geometry = g;
     this.wallMesh.visible = pos.length > 0;
+    this.mesh.visible = this.wallMesh.visible || this.soonMesh.visible;
   }
 
   private buildSoon(z: Zone) {
@@ -193,6 +205,7 @@ export class StormView {
     this.soonMesh.geometry.dispose();
     this.soonMesh.geometry = g;
     this.soonMesh.visible = pos.length > 0;
+    this.mesh.visible = this.wallMesh.visible || this.soonMesh.visible;
   }
 
   update(z: Zone, cam: THREE.Vector3, t: number, dt: number, haze: THREE.Color, wind = 1, flash = 0) {
@@ -207,6 +220,7 @@ export class StormView {
       this.soonKey = sk;
       this.buildSoon(z);
     }
+    this.mesh.visible = this.wallMesh.visible || this.soonMesh.visible;
     const inStorm = (z.shut || z.k < 1) && stormOver(z, cam.x, cam.z);
     const d = districtAt(cam.x, cam.z);
     const inSoon = !inStorm && !!((z.soon >> d) & 1);

@@ -189,7 +189,7 @@ export class Horde {
       this.pts = this.scatter(st.n, false, 26);
       this.pts.forEach((q) => this.rise('nest', q));
     } else if (st.goal === 'hunt') this.brutes = st.n;
-    else if (st.goal === 'boss') this.boss = this.rise('boss');
+    else if (st.goal === 'boss') this.boss = this.rise('boss') ?? this.rise('boss', this.scatter(1, false, 0, 12)[0]);
     // whoever has not chosen gets one of the three
     for (const p of this.crew) if (this.offers.has(p.idx)) this.take(p, Math.floor(s.rng() * 3));
     this.s.say({ k: 'zst', s: i });
@@ -280,6 +280,9 @@ export class Horde {
       this.nav.flood(up);
     }
     const st = STAGES[this.stage];
+    if (st.goal === 'boss' && !this.boss && this.done < this.total) {
+      this.boss = this.rise('boss') ?? this.rise('boss', this.scatter(1, false, 0, 12)[0] ?? this.dark(0, 120) ?? { x: DEAD.x, y: s.world.groundAt(DEAD.x, DEAD.z, 20), z: DEAD.z });
+    }
     const alive = this.alive();
     const more = st.goal !== 'kill' || this.sent < this.total;
     const cap = Math.min(24, Math.round(st.cap * (0.8 + 0.2 * this.people()) * this.hard().n));
@@ -495,25 +498,24 @@ export class Horde {
     const px = p.x;
     const pz = p.z;
     stepMover(w, p, mx, mz, v, hop, dt);
-    if (p.y < -2) return this.fall(p, -1, 'zone', false);
+    if (p.y < -2) {
+      if (K.id === 'boss' || K.id === 'brute') {
+        this.relocate(p, Z);
+        return;
+      }
+      return this.fall(p, -1, 'zone', false);
+    }
     const went = Math.hypot(p.x - px, p.z - pz) / dt;
     Z.stuck = want && !Z.hitAt && t > Z.stun && went < v * 0.25 ? Z.stuck + dt : Math.max(0, Z.stuck - dt * 1.5);
     // hopelessly wedged and unseen: come back from somewhere else
     if (Z.stuck > 5 || Z.lost > 6 || t - Z.bestAt > 8) this.again(p, Z);
   }
-  private again(p: BrPlayer, Z: Zed) {
+  private relocate(p: BrPlayer, Z: Zed, at?: { x: number; y: number; z: number } | null): boolean {
     const s = this.s;
-    if (this.crew.some((q) => q.mode === 4 && Math.hypot(q.x - p.x, q.z - p.z) < 60 && s.world.clear(q.x, q.y + 1.6, q.z, p.x, p.y + 1.2, p.z))) {
-      Z.stuck = Math.min(Z.stuck, 3);
-      Z.lost = 0;
-      // in plain view and still going nowhere: it gives up the ghost
-      if (s.t - Z.bestAt > 22) this.fall(p, -1, 'zone', false);
-      return;
-    }
-    const at = this.dark(20);
-    if (!at) return;
+    const spot = at ?? this.dark(20) ?? this.dark(8, 100) ?? this.scatter(1, false, 0, 0)[0];
+    if (!spot) return false;
     const hp = p.hp;
-    s.standUp(p, at.x, at.y, at.z, p.yaw);
+    s.standUp(p, spot.x, spot.y, spot.z, p.yaw);
     p.guns = [null, null, null];
     p.cur = 3;
     p.inv = {};
@@ -523,6 +525,24 @@ export class Horde {
     Z.stuck = Z.lost = 0;
     Z.best = 1e9;
     Z.bestAt = s.t;
+    return true;
+  }
+  private again(p: BrPlayer, Z: Zed) {
+    const s = this.s;
+    const id = KINDS[p.zed].id;
+    if (this.crew.some((q) => q.mode === 4 && Math.hypot(q.x - p.x, q.z - p.z) < 60 && s.world.clear(q.x, q.y + 1.6, q.z, p.x, p.y + 1.2, p.z))) {
+      Z.stuck = Math.min(Z.stuck, 3);
+      Z.lost = 0;
+      // in plain view and still going nowhere: bosses/brutes relocate, ordinary infected give up the ghost
+      if (s.t - Z.bestAt > 22) {
+        if (id === 'boss' || id === 'brute') this.relocate(p, Z);
+        else this.fall(p, -1, 'zone', false);
+      }
+      return;
+    }
+    const at = this.dark(20);
+    if (!at) return;
+    this.relocate(p, Z, at);
   }
   private mind(p: BrPlayer, K: Kind, Z: Zed) {
     const s = this.s;
@@ -677,8 +697,8 @@ export class Horde {
     if (this.rest > 0) return;
     const g = STAGES[this.stage]?.goal;
     if (g === 'kill' && K.id !== 'nest') this.done++;
-    if (g === 'hunt' && K.id === 'brute') this.done++;
-    if (g === 'boss' && K.id === 'boss') this.done++;
+    if (g === 'hunt' && K.id === 'brute' && (by >= 0 || how !== 'zone')) this.done++;
+    if (g === 'boss' && K.id === 'boss' && (by >= 0 || how !== 'zone')) this.done++;
     if (g === 'nest' && K.id === 'nest') {
       this.done++;
       const q = this.pts.find((o) => Math.hypot(o.x - v.x, o.z - v.z) < 2);

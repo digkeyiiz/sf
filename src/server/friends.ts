@@ -232,6 +232,10 @@ export function createFriends(d: FriendDeps) {
       // If target already requested me, auto-accept immediately
       const revIdx = db.requests.findIndex((r) => r.from === target.accountId && r.to === me.accountId);
       if (revIdx >= 0) {
+        if (listOf(target.accountId).length >= MAX_FRIENDS) {
+          res.status(400).json({ ok: false, error: `รายชื่อเพื่อนของอีกฝ่ายเต็มแล้ว (สูงสุด ${MAX_FRIENDS} คน)` });
+          return;
+        }
         db.requests.splice(revIdx, 1);
         addLink(me.accountId, target.accountId);
         save();
@@ -271,15 +275,21 @@ export function createFriends(d: FriendDeps) {
         res.status(404).json({ ok: false, error: 'ไม่พบคำขอเป็นเพื่อนนี้' });
         return;
       }
-      db.requests.splice(idx, 1);
       if (accept) {
         if (listOf(me.accountId).length >= MAX_FRIENDS) {
           res.status(400).json({ ok: false, error: `รายชื่อเพื่อนเต็มแล้ว (สูงสุด ${MAX_FRIENDS} คน)` });
           return;
         }
+        if (listOf(from).length >= MAX_FRIENDS) {
+          res.status(400).json({ ok: false, error: `รายชื่อเพื่อนของอีกฝ่ายเต็มแล้ว (สูงสุด ${MAX_FRIENDS} คน)` });
+          return;
+        }
+        db.requests.splice(idx, 1);
         addLink(me.accountId, from);
         const fp = d.profiles.get(from);
         d.onEvent?.('friends:add', me.accountId, me.name, { friendId: from, friendName: fp?.name ?? from });
+      } else {
+        db.requests.splice(idx, 1);
       }
       save();
       emitTo(from, 'friends:update', { reason: accept ? 'accepted' : 'declined', by: me.name });

@@ -60,7 +60,17 @@ export const auth = {
 interface Gsi { accounts: { id: { initialize(o: object): void; renderButton(el: HTMLElement, o: object): void } } }
 let id: Promise<string> | null = null;
 /** The site's Google client id, or '' while Google sign-in is not set up. */
-export const googleId = () => (id ??= fetch(apiUrl('/api/auth/config')).then((r) => r.json()).then((d: { google?: string }) => d.google || '').catch(() => ''));
+export const googleId = () =>
+  (id ??= fetch(apiUrl('/api/auth/config'))
+    .then((r) => {
+      if (!r.ok) throw new Error(`config ${r.status}`);
+      return r.json();
+    })
+    .then((d: { google?: string }) => d.google || '')
+    .catch(() => {
+      id = null;
+      return '';
+    }));
 let script: Promise<Gsi> | null = null;
 const gsi = () => (script ??= new Promise((ok, no) => {
   const s = document.createElement('script');

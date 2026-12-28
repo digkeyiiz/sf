@@ -136,6 +136,8 @@ export function Chart({ h, game, touch, pick, canvas, onClose, children }: { h: 
         {s && <p><span>ยังแห้ง</span> <b className="num">{s.open}</b> <span>เขต</span></p>}
         <ul>
           <li><i style={{ background: 'repeating-linear-gradient(110deg, #1d3140 0 5px, #6f8796 5px 7px)' }} />พายุปิดแล้ว</li>
+          <li><i style={{ background: 'rgba(245, 148, 36, 0.35)', border: '1.5px dashed #ffba30' }} />เขตพายุกำลังจะเข้า</li>
+          <li><i style={{ background: 'repeating-linear-gradient(90deg, #4ae894 0 5px, transparent 5px 8px) center / 100% 3px no-repeat' }} />ทิศทางเขตปลอดภัย</li>
           <li><i style={{ background: 'linear-gradient(180deg, #2f9a63 0 45%, #f0b429 45%)' }} />รถพุ่มพวง ของดีท้ายรถ</li>
         </ul>
       </aside>

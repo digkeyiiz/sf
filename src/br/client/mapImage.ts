@@ -109,7 +109,7 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
       g.strokeStyle = 'rgba(74,232,148,.85)';
       g.lineWidth = (big ? 2.6 : 1.4) * u;
       g.setLineDash(big ? [7 * u, 6 * u] : [4 * u, 3 * u]);
-      g.lineDashOffset = -t * 28;
+      g.lineDashOffset = -t * 28 * u;
       g.stroke();
       const ang = Math.atan2(ty - sy, tx - sx);
       const ax = sx + Math.cos(ang) * Math.min(len, big ? 48 : 34);
@@ -120,7 +120,7 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
       g.lineTo(ax + Math.cos(ang + 2.4) * 5, ay + Math.sin(ang + 2.4) * 5);
       g.lineTo(ax + Math.cos(ang - 2.4) * 5, ay + Math.sin(ang - 2.4) * 5);
       g.closePath();
-      g.fillStyle = 'rgba(244,184,51,.78)';
+      g.fillStyle = 'rgba(74,232,148,.92)';
       g.fill();
       g.restore();
     }
