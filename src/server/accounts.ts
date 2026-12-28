@@ -5,13 +5,15 @@ import { promisify } from 'node:util';
 import type { Express, Request, Response } from 'express';
 import type { Server } from 'socket.io';
 import type { PlayerProfile } from '../shared/types.ts';
+import { sendLetter, siteUrl } from './mailer.ts';
 import { GIFTS, cleanAvatar, dayOf, freshDay, giftOf, jobsOf, levelOf, ownedAvatar, owns, shopItem } from '../br/shared/avatar.ts';
 
 /**
  * Who a player is. A guest gets an account and a secret for this device; later a user name with a password or a Google
  * account can be tied to the very same profile. Only hashes are written: scrypt for passwords, SHA-256 for device secrets.
  */
-interface Cred { u?: string; name?: string; h?: string; s?: string; r?: string; g?: string; at: number }
+/** e: verified email. pe/pt/pc/px/pn/ps: an email waiting for confirmation (address, link-token hash, code hash, expiry, wrong tries, last sent). */
+interface Cred { u?: string; name?: string; h?: string; s?: string; r?: string; g?: string; e?: string; pe?: string; pt?: string; pc?: string; px?: number; pn?: number; ps?: number; kind?: 'verify' | 'reset'; at: number }
 interface Session { id: string; at: number }
 interface Store { creds: Record<string, Cred>; sessions: Record<string, Session> }
 export interface AccountDeps {
@@ -79,9 +81,11 @@ export function createAccounts(d: AccountDeps) {
   }
   const byUser = new Map<string, string>();
   const byGoogle = new Map<string, string>();
+  const byEmail = new Map<string, string>();
   for (const [id, c] of Object.entries(db.creds)) {
     if (c.u) byUser.set(c.u, id);
     if (c.g) byGoogle.set(c.g, id);
+    if (c.e) byEmail.set(c.e, id);
   }
   let timer: ReturnType<typeof setTimeout> | null = null;
   const flush = () => {
@@ -121,7 +125,41 @@ export function createAccounts(d: AccountDeps) {
     }
     return s.id;
   }
-  const link = (id: string) => ({ user: db.creds[id]?.name ?? '', google: !!db.creds[id]?.g });
+  const mask = (e = '') => e.replace(/^(.{1,2})[^@]*(@.*)$/, '$1***$2');
+  const link = (id: string) => {
+    const c = db.creds[id];
+    return { user: c?.name ?? '', google: !!c?.g, email: mask(c?.e), pending: c?.kind === 'verify' && c.pe && (c.px ?? 0) > Date.now() ? mask(c.pe) : '' };
+  };
+  const EMAIL = /^[^\s@]{1,64}@[^\s@.]{1,100}(\.[^\s@.]{1,60}){1,4}$/;
+  const clearMail = (c: Cred) => {
+    delete c.pe; delete c.pt; delete c.pc; delete c.px; delete c.pn; delete c.ps; delete c.kind;
+  };
+  /** Mails a fresh link and 6-digit code; only their hashes are kept, for 30 minutes. */
+  async function mailTo(id: string, email: string, kind: 'verify' | 'reset'): Promise<boolean> {
+    const c = cred(id);
+    const token = crypto.randomBytes(24).toString('hex');
+    const code = String(crypto.randomInt(1_000_000)).padStart(6, '0');
+    Object.assign(c, { pe: email, pt: sha(token), pc: sha(code), px: Date.now() + 30 * 60_000, pn: 0, ps: Date.now(), kind });
+    save();
+    const ok = await sendLetter({ to: email, kind, name: d.profiles.get(id)?.name ?? '', code, link: kind === 'verify' ? `${siteUrl()}/?verify=${token}` : '' });
+    if (!ok) {
+      clearMail(c);
+      save();
+    }
+    return ok;
+  }
+  /** Makes a confirmed address the account's own, if nobody else holds it. */
+  function adopt(id: string, c: Cred): boolean {
+    const e = c.pe!;
+    const other = byEmail.get(e);
+    if (other && other !== id) return false;
+    if (c.e) byEmail.delete(c.e);
+    c.e = e;
+    byEmail.set(e, id);
+    clearMail(c);
+    save();
+    return true;
+  }
   /** Presents land in the wardrobe of whoever signs in, once and for good. Only ever adds. */
   const present = (p: PlayerProfile | undefined) => {
     if (!p) return;
@@ -204,9 +242,9 @@ export function createAccounts(d: AccountDeps) {
       give(res, id, now ? undefined : open(id), { recovery: code });
     });
     app.post('/api/auth/login', async (req, res) => {
-      const k = String(req.body?.username ?? '').trim().toLowerCase().slice(0, 40);
+      const k = String(req.body?.username ?? '').trim().toLowerCase().slice(0, 120);
       if (slow(req, res, 'login', 30) || !d.allow(`acc:try:${k}`, 10, 900_000)) return void (res.headersSent || fail(res, 429, 'ใส่รหัสผิดหลายครั้ง รอ 15 นาทีแล้วลองใหม่'));
-      const id = byUser.get(k);
+      const id = k.includes('@') ? byEmail.get(k) : byUser.get(k);
       const c = id ? db.creds[id] : undefined;
       // the same work for unknown names, so the answer time tells nothing
       const h = await hash(String(req.body?.password ?? '').slice(0, 72), c?.s ?? 'x'.repeat(32));
@@ -249,6 +287,82 @@ export function createAccounts(d: AccountDeps) {
       save();
       d.onEvent?.('auth:google', id, d.profiles.get(id)?.name ?? '', { linked: true, ip: req.ip || '' });
       give(res, id, now ? undefined : open(id));
+    });
+    // --- email: confirm an address (link + 6-digit code), sign in with it, set a new password through it
+    app.post('/api/me/email', async (req, res) => {
+      if (slow(req, res, 'email', 10, 3600_000)) return;
+      const id = check(tokenOf(req));
+      if (!id) return void fail(res, 401, 'เซสชันหมดอายุ เข้าสู่ระบบอีกครั้ง');
+      const email = String(req.body?.email ?? '').trim().toLowerCase();
+      if (email.length > 120 || !EMAIL.test(email)) return void fail(res, 400, 'รูปแบบอีเมลไม่ถูกต้อง');
+      const c = cred(id);
+      if (c.e === email) return void fail(res, 409, 'อีเมลนี้ยืนยันกับบัญชีนี้แล้ว');
+      if (Date.now() - (c.ps ?? 0) < 60_000) return void fail(res, 429, 'เพิ่งส่งไป รอ 1 นาทีแล้วกดส่งใหม่');
+      if (!d.allow(`acc:emailacc:${id}`, 6, 3600_000) || !d.allow(`acc:emailto:${email}`, 4, 3600_000)) return void fail(res, 429, 'ขอบ่อยเกินไป ลองใหม่ภายหลัง');
+      // an address held by someone else gets no mail and the same answer, so nobody can probe who has signed up
+      const other = byEmail.get(email);
+      if (!other || other === id) {
+        if (!(await mailTo(id, email, 'verify'))) return void fail(res, 503, 'ส่งอีเมลไม่สำเร็จ ลองใหม่ภายหลัง');
+      }
+      d.onEvent?.('auth:email-request', id, d.profiles.get(id)?.name ?? '', { ip: req.ip || '' });
+      give(res, id);
+    });
+    /** Link from the mail (any device, no session needed) or the code typed in the game. */
+    app.post('/api/auth/verify', (req, res) => {
+      if (slow(req, res, 'verify', 20, 600_000)) return;
+      const t = String(req.body?.token ?? '');
+      let id = '';
+      if (/^[a-f0-9]{48}$/.test(t)) {
+        const h = sha(t);
+        id = Object.keys(db.creds).find((k) => db.creds[k].kind === 'verify' && db.creds[k].pt && same(db.creds[k].pt!, h)) ?? '';
+        const c = id ? db.creds[id] : undefined;
+        if (!c || (c.px ?? 0) < Date.now() || !adopt(id, c)) return void fail(res, 400, 'ลิงก์ยืนยันนี้หมดอายุหรือใช้ไปแล้ว ขอส่งใหม่ในหน้าบัญชี');
+        d.onEvent?.('auth:email-verified', id, d.profiles.get(id)?.name ?? '', { via: 'link' });
+        return void res.json({ ok: true, email: mask(c.e) });
+      }
+      id = check(tokenOf(req));
+      const c = id ? db.creds[id] : undefined;
+      if (!id || !c) return void fail(res, 401, 'เซสชันหมดอายุ เข้าสู่ระบบอีกครั้ง');
+      const code = String(req.body?.code ?? '').replace(/\D/g, '');
+      if (c.kind !== 'verify' || !c.pc || (c.px ?? 0) < Date.now() || (c.pn ?? 0) >= 5) return void fail(res, 400, 'โค้ดหมดอายุ ขอส่งอีเมลใหม่');
+      if (code.length !== 6 || !same(sha(code), c.pc)) {
+        c.pn = (c.pn ?? 0) + 1;
+        save();
+        return void fail(res, 400, c.pn >= 5 ? 'ใส่โค้ดผิดเกินกำหนด ขอส่งอีเมลใหม่' : 'โค้ดไม่ถูกต้อง');
+      }
+      if (!adopt(id, c)) return void fail(res, 409, 'ผูกอีเมลนี้ไม่ได้ ลองอีเมลอื่น');
+      d.onEvent?.('auth:email-verified', id, d.profiles.get(id)?.name ?? '', { via: 'code' });
+      give(res, id);
+    });
+    /** Forgot the password: a code goes to the confirmed address. The answer is always the same. */
+    app.post('/api/auth/email-reset', async (req, res) => {
+      if (slow(req, res, 'emailreset', 6, 600_000)) return;
+      const email = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 120);
+      const id = byEmail.get(email);
+      const c = id ? db.creds[id] : undefined;
+      const code = String(req.body?.code ?? '').replace(/\D/g, '');
+      if (!code) {
+        if (id && c && Date.now() - (c.ps ?? 0) > 60_000 && d.allow(`acc:emailto:${email}`, 4, 3600_000)) void mailTo(id, email, 'reset');
+        return void res.json({ ok: true });
+      }
+      const bad = () => fail(res, 400, 'โค้ดไม่ถูกต้องหรือหมดอายุ');
+      if (!id || !c || c.kind !== 'reset' || !c.pc || (c.px ?? 0) < Date.now() || (c.pn ?? 0) >= 5) return void bad();
+      if (code.length !== 6 || !same(sha(code), c.pc)) {
+        c.pn = (c.pn ?? 0) + 1;
+        save();
+        return void bad();
+      }
+      if (!goodPass(req.body?.password)) return void fail(res, 400, 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
+      if (EASY.has(req.body.password.toLowerCase()) || req.body.password.toLowerCase() === c.u) return void fail(res, 400, 'รหัสผ่านนี้เดาง่ายเกินไป');
+      const s = crypto.randomBytes(16).toString('hex');
+      const rc = crypto.randomBytes(8).toString('hex').toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
+      const [p, r] = await Promise.all([hash(req.body.password, s), hash(rc, s)]);
+      Object.assign(c, { h: p, s, r });
+      clearMail(c);
+      for (const [t, v] of Object.entries(db.sessions)) if (v.id === id) delete db.sessions[t];
+      save();
+      d.onEvent?.('auth:email-reset', id, d.profiles.get(id)?.name ?? '', { ip: req.ip || '' });
+      give(res, id, open(id), { recovery: rc });
     });
     app.post('/api/auth/logout', (req, res) => {
       delete db.sessions[sha(tokenOf(req))];

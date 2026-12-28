@@ -56,7 +56,7 @@ export default function App() {
   // friend rooms: /?p=CODE goes straight to the room, asking for a name only the first time
   const [invite, setInvite] = useState(codeFromUrl);
   const [oldAccount, setOldAccount] = useState(false);
-  const [link, setLink] = useState<Links>({ user: '', google: false });
+  const [link, setLink] = useState<Links>({ user: '', google: false, email: '', pending: '' });
   /** one place for every answer that carries the player: signing in, shopping, changing clothes */
   const accept = (r: AuthReply) => {
     if (!r.ok || !r.profile) return false;
@@ -156,7 +156,7 @@ export default function App() {
     void auth.logout();
     forget();
     proveSocket();
-    setLink({ user: '', google: false });
+    setLink({ user: '', google: false, email: '', pending: '' });
     setProfile(null);
     setAuthError(null);
   };
