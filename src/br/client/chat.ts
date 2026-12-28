@@ -12,7 +12,7 @@ interface State {
   people: Talkmate[];
   blocked: Array<{ key: string; name: string }>;
 }
-let st: State = { on: false, lines: { team: [], room: [], dm: [] }, fresh: {}, people: [], blocked: [] };
+let st: State = { on: false, lines: { team: [], room: [], dm: [], world: [] }, fresh: {}, people: [], blocked: [] };
 const subs = new Set<() => void>();
 const ears = new Set<(l: Line) => void>();
 const put = (p: Partial<State>) => {
@@ -27,7 +27,11 @@ function wire() {
   if (wired) return;
   wired = true;
   const s = getSocket();
-  const knock = () => s.timeout(8000).emit('chat:who', { ch: 'room' }, (err: unknown) => st.on === !err || put({ on: !err }));
+  const knock = () =>
+    s.timeout(8000).emit('chat:who', { ch: 'room' }, (err: unknown) => {
+      if (st.on !== !err) put({ on: !err });
+      if (!err) void chat.look('world');
+    });
   s.on('connect', knock);
   if (s.connected) knock();
   s.on('chat:line', (l: ChatLine) => {
@@ -56,7 +60,7 @@ export const chat = {
     // a private talk replaces only its own lines, a team or room everything of the last one
     const rest = ch === 'dm' ? st.lines.dm.filter((l) => !old.some((o) => o.id === l.id)) : st.lines[ch].filter((l) => old.every((o) => o.id < l.id) && old.length > 0);
     const seen = new Map(st.lines[ch].map((l) => [l.id, l.seen]));
-    put({ people: r.people ?? [], blocked: r.blocked ?? [], lines: { ...st.lines, [ch]: [...old.map((l) => ({ ...l, seen: seen.get(l.id) ?? 0 })), ...rest].sort((a, b) => a.id - b.id).slice(-KEEP) } });
+    put({ ...(ch === 'world' ? {} : { people: r.people ?? [] }), blocked: r.blocked ?? [], lines: { ...st.lines, [ch]: [...old.map((l) => ({ ...l, seen: seen.get(l.id) ?? 0 })), ...rest].sort((a, b) => a.id - b.id).slice(-KEEP) } });
   },
   async hush(ch: Channel, key: string, how: 'mute' | 'block', on: boolean, to?: string) {
     const r = await ask('chat:hush', { ch, to, key, how, on });

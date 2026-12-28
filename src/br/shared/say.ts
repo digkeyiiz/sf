@@ -1,6 +1,6 @@
 /** Typed chat: what a line may hold, on both sides of the wire. */
 export const SAY_MAX = 120;
-export type Channel = 'team' | 'room' | 'dm';
+export type Channel = 'team' | 'room' | 'dm' | 'world';
 export interface ChatLine {
   id: number;
   ch: Channel;
