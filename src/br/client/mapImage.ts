@@ -54,8 +54,8 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
     const cy = Z(d.z);
     const r = (big ? S : S * 0.7) * (0.14 + prog * 0.24);
     const grad = g.createRadialGradient(cx, cy, r * 0.15, cx, cy, r * 1.4);
-    grad.addColorStop(0, `rgba(218,142,48,${0.08 + prog * 0.14})`);
-    grad.addColorStop(1, `rgba(42,66,86,${0.12 + prog * 0.18})`);
+    grad.addColorStop(0, `rgba(245,148,36,${0.22 + prog * 0.22})`);
+    grad.addColorStop(1, `rgba(180,82,24,${0.18 + prog * 0.22})`);
     g.fillStyle = grad;
     g.fillRect(0, 0, S, S);
     g.restore();
@@ -63,10 +63,10 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
     g.save();
     g.beginPath();
     path(i);
-    g.strokeStyle = `rgba(244,184,51,${0.42 + pulse * 0.34})`;
-    g.lineWidth = (big ? 2.4 : 0.8) * u;
-    g.setLineDash(big ? [7 * u, 6 * u] : [3 * u, 3 * u]);
-    g.lineDashOffset = -t * 14;
+    g.strokeStyle = `rgba(255,186,48,${0.68 + pulse * 0.30})`;
+    g.lineWidth = (big ? 3 : 1.4) * u;
+    g.setLineDash(big ? [8 * u, 5 * u] : [4 * u, 3 * u]);
+    g.lineDashOffset = -t * 18;
     g.stroke();
     g.restore();
   }
@@ -74,8 +74,8 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
   if (z.k < 1) {
     g.beginPath();
     for (let i = 0; i < DISTRICTS.length; i++) if (!((z.shut >> i) & 1)) path(i, z.k);
-    g.strokeStyle = 'rgba(132,202,224,.78)';
-    g.lineWidth = (big ? 2.4 : 1) * u;
+    g.strokeStyle = 'rgba(132,202,224,.88)';
+    g.lineWidth = (big ? 2.8 : 1.3) * u;
     g.stroke();
   } else if (z.shut) {
     g.save();
@@ -91,12 +91,12 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
         }
       });
     }
-    g.strokeStyle = 'rgba(128,198,220,.6)';
-    g.lineWidth = (big ? 2 : 0.9) * u;
+    g.strokeStyle = 'rgba(132,216,242,.82)';
+    g.lineWidth = (big ? 2.6 : 1.3) * u;
     g.stroke();
     g.restore();
   }
-  // Quiet Thai-gold dotted safe-direction whisper line when player stands inside a soon/shut zone
+  // High-contrast safe-direction guide line when player stands inside a soon/shut zone
   if (meX !== undefined && meZ !== undefined && safeX !== undefined && safeZ !== undefined) {
     const sx = X(meX); const sy = Z(meZ);
     const tx = X(safeX); const ty = Z(safeZ);
@@ -106,10 +106,10 @@ export function drawStorm(g: CanvasRenderingContext2D, X: (v: number) => number,
       g.beginPath();
       g.moveTo(sx, sy);
       g.lineTo(tx, ty);
-      g.strokeStyle = 'rgba(244,184,51,.52)';
-      g.lineWidth = (big ? 2 : 0.8) * u;
-      g.setLineDash(big ? [6 * u, 7 * u] : [3 * u, 3 * u]);
-      g.lineDashOffset = -t * 22;
+      g.strokeStyle = 'rgba(74,232,148,.85)';
+      g.lineWidth = (big ? 2.6 : 1.4) * u;
+      g.setLineDash(big ? [7 * u, 6 * u] : [4 * u, 3 * u]);
+      g.lineDashOffset = -t * 28;
       g.stroke();
       const ang = Math.atan2(ty - sy, tx - sx);
       const ax = sx + Math.cos(ang) * Math.min(len, big ? 48 : 34);

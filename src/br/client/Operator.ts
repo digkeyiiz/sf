@@ -249,6 +249,8 @@ export class Operator {
   private up = [0, 0];
   /** where each foot stands, and how far that is from where the stride would have it */
   private lock = [0, 1].map(() => ({ down: false, x: 0, z: 0, ox: 0, oz: 0 }));
+  /** hysteresis for backward locomotion so diagonal strafing never flips stride 180 deg in one frame */
+  private backWalk = false;
 
   /** red or blue on the bunker field: vest, helmet and pack wear the colour */
   side: -1 | 0 | 1 = -1;
@@ -737,7 +739,10 @@ export class Operator {
     const fz = -Math.cos(s.yaw);
     const fwd = speed > 0.3 ? (s.vx * fx + s.vz * fz) / speed : 1;
     const side = speed > 0.3 ? (s.vx * -fz + s.vz * fx) / speed : 0;
-    const back = fwd < -0.25 && !s.swim;
+    if (s.swim || speed <= 0.35) this.backWalk = false;
+    else if (fwd < -0.35) this.backWalk = true;
+    else if (fwd > -0.15) this.backWalk = false;
+    const back = this.backWalk;
     // a rifle is shot from a bladed stance: left shoulder forward, chest a third of the way to the right
     const blade = armed && !pistol && this.prone < 0.5 ? (s.ads ? -0.42 : -0.3) * (1 - 0.65 * clamp((speed - 4.8) / 1.4, 0, 1)) : 0;
     const moving = speed > 0.35;
@@ -875,10 +880,27 @@ export class Operator {
     // how much of the pose is a stride of our own
     const gaitW = own && !this.turning && this.prone < 0.3 && this.air < 0.5 ? ((this.W.walk + this.W.jog + this.W.sprint + this.W.sneak) / Math.max(0.001, sum)) * (1 - this.prone) * (1 - this.air) : 0;
     const upW = gaitW * (1 - cr);
-    if (upW > 0.01) for (const n of TRUNK) this.B[n].quaternion.slerp(this.rest[n], upW);
+    // keep partial clip shoulder/torso rhythm instead of flattening the entire upper body to the static rest pose
+    if (upW > 0.01) for (const n of TRUNK) this.B[n].quaternion.slerp(this.rest[n], upW * 0.45);
     if (moving) {
-      this.wayX = ((back ? -1 : 1) * s.vx) / speed;
-      this.wayZ = ((back ? -1 : 1) * s.vz) / speed;
+      const tx = ((back ? -1 : 1) * s.vx) / speed;
+      const tz = ((back ? -1 : 1) * s.vz) / speed;
+      if (init) {
+        this.wayX = tx;
+        this.wayZ = tz;
+      } else {
+        const wK = k(12);
+        const nx = this.wayX + (tx - this.wayX) * wK;
+        const nz = this.wayZ + (tz - this.wayZ) * wK;
+        const nl = Math.hypot(nx, nz);
+        if (nl > 1e-4) {
+          this.wayX = nx / nl;
+          this.wayZ = nz / nl;
+        } else {
+          this.wayX = tx;
+          this.wayZ = tz;
+        }
+      }
     }
     this.grade += ((moving && s.grounded && speed > 0.8 ? clamp(this.vy / speed, -0.6, 0.6) : 0) - this.grade) * k(5);
 
@@ -1027,18 +1049,20 @@ export class Operator {
               l.x = ax + l.ox;
               l.z = az + l.oz;
             }
-            l.ox = l.x - ax;
-            l.oz = l.z - az;
+            // softly damp residual lock offset so speed/direction changes never yank or trip the planted foot
+            const damp = Math.exp(-5.5 * dt);
+            l.ox = (l.x - ax) * damp;
+            l.oz = (l.z - az) * damp;
             const d = Math.hypot(l.ox, l.oz);
-            const free = moving ? 0.12 : 0.4;
+            const free = moving ? 0.08 : 0.28;
             if (d > free) {
               l.ox *= free / d;
               l.oz *= free / d;
-              l.x = ax + l.ox;
-              l.z = az + l.oz;
             }
+            l.x = ax + l.ox;
+            l.z = az + l.oz;
           } else {
-            const e2 = Math.exp(-14 * dt);
+            const e2 = Math.exp(-8 * dt);
             l.ox *= e2;
             l.oz *= e2;
           }
@@ -1072,10 +1096,10 @@ export class Operator {
         const v2 = mixing ? Math.hypot(f.x - F[i * 2], f.z - F[i * 2 + 1]) / Math.max(dt, 0.004) : 0;
         F[i * 2] = f.x;
         F[i * 2 + 1] = f.z;
-        this.up[i] += (Math.min(0.07, v2 * 0.035) * this.size - this.up[i]) * k(v2 > 0.3 ? 30 : 14);
+        this.up[i] += (Math.min(0.07, v2 * 0.035) * this.size - this.up[i]) * k(v2 > 0.3 ? 22 : 12);
         f.y += moving && this.stride.foot[i].down ? 0 : this.up[i];
       }
-      const lift = (f: THREE.Vector3) => (plant ? clamp(this.K.ground!(f.x, f.z, s.y) - s.y, -0.5, 0.5) : 0);
+      const lift = (f: THREE.Vector3) => (plant ? clamp(this.K.ground!(f.x, f.z, s.y) - s.y, -0.38, 0.38) : 0);
       const stepping = plant && moving && gaitW > 0.5;
       if (stepping) {
         const at = (i: number, f: THREE.Vector3) => {
@@ -1083,18 +1107,16 @@ export class Operator {
           const S2 = this.spot[i];
           if (g.down) return S2.y - s.y;
           const w = g.u * g.u * (3 - 2 * g.u);
-          let y = lerp(S2.from, S2.y, S2.y > S2.from ? Math.min(1, w * 1.6) : w);
-          // a leg that climbs is folded less than one that swings through on the flat
-          y -= 1.9 * Math.max(0, S2.y - S2.from) * g.u * g.u * (1 - g.u);
-          // over the edge of a step, not through it
-          if (Math.abs(S2.y - S2.from) > 0.09) y = Math.max(y, this.K.ground!(f.x + this.wayX * 0.14, f.z + this.wayZ * 0.14, s.y) + 0.03 - g.y + this.frame.ankle);
+          let y = lerp(S2.from, S2.y, S2.y > S2.from ? Math.min(1, w * 1.35) : w);
+          // over the edge of a step, not through it (gentle clearance so feet never pop upward)
+          if (S2.y - S2.from > 0.14) y = Math.max(y, this.K.ground!(f.x + this.wayX * 0.14, f.z + this.wayZ * 0.14, s.y) + 0.02 - g.y + this.frame.ankle);
           return y - s.y;
         };
-        // rises over an edge at a leg's own pace, and never lags behind the climb of the body itself
+        // smooth ground-height adaptation so uneven terrain never snaps or trips the legs
         const rise = s.y - this.gy;
-        const [w0, w1] = [clamp(at(0, fl), -0.6, 0.6), clamp(at(1, fr), -0.6, 0.6)];
-        this.gl += (w0 - (this.gl - rise)) * k(60) - rise;
-        this.gr += (w1 - (this.gr - rise)) * k(60) - rise;
+        const [w0, w1] = [clamp(at(0, fl), -0.38, 0.38), clamp(at(1, fr), -0.38, 0.38)];
+        this.gl += (w0 - (this.gl - rise)) * k(22) - rise;
+        this.gr += (w1 - (this.gr - rise)) * k(22) - rise;
       } else {
         this.gl += (lift(fl) - this.gl) * k(16);
         this.gr += (lift(fr) - this.gr) * k(16);
@@ -1168,7 +1190,8 @@ export class Operator {
           const d2 = (f.x - h.x - hrx * sg * jx) ** 2 + (f.z - h.z - hrz * sg * jx) ** 2;
           need = Math.min(need, f.y + gg + Math.sqrt(Math.max(0.01, far * far - d2)) - (h.y + this.frame.jy * this.size));
         }
-        this.sag += (need - this.sag) * k(need < this.sag ? 40 : 9);
+        need = Math.max(need, -0.18 * this.size);
+        this.sag += (need - this.sag) * k(need < this.sag ? 16 : 9);
         h.y += this.sag * gaitW;
       } else this.sag = 0;
       B.Hips.parent!.worldToLocal(h);
@@ -1202,8 +1225,12 @@ export class Operator {
       const kp = V();
       const footAxisR = V().set(hrx, 0, hrz);
       const footAxisF = V().set(hfx, 0, hfz);
+      // blend knee pole toward actual leg travel direction when moving so knees don't twist awkwardly on diagonal strafes
+      const kBlend = moving ? 0.5 * gaitW : 0;
+      const kfx = lerp(hfx, this.wayX, kBlend);
+      const kfz = lerp(hfz, this.wayZ, kBlend);
       for (const [sd, f, q, sg, ap, ar, flift] of [['Left', fl, ql, -1, this.glp, this.glr, leftLift], ['Right', fr, qr, 1, this.grp, this.grr, rightLift]] as const) {
-        kp.set(hfx, 0.22, hfz).addScaledVector(t1.set(hrx, 0, hrz), sg * (0.06 + 0.17 * cr));
+        kp.set(kfx, 0.22, kfz).addScaledVector(t1.set(hrx, 0, hrz), sg * (0.06 + 0.17 * cr));
         this.ik(sd + 'UpLeg', sd + 'Leg', sd + 'Foot', f, kp);
         const stepPitch = -flift * 0.22; // gentle natural toe-dip as foot lifts during a pivot step
         if (Math.abs(ap + stepPitch) > 0.005 || Math.abs(ar) > 0.005) {

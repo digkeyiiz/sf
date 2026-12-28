@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { angDiff } from '../shared/rng';
 import type { Look } from '../shared/avatar';
 import type { Reward } from '../shared/rank';
 import { useLang } from '../../i18n';
@@ -93,7 +94,7 @@ export function BrMatch(p: BrMatchProps) {
   const [hud, setHud] = useState<BrHud | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [hit, setHit] = useState<{ k: 'hit' | 'head' | 'kill'; t: number } | null>(null);
-  const [hurts, setHurts] = useState<Array<{ id: number; a: number; d: number }>>([]);
+  const [hurts, setHurts] = useState<Array<{ id: number; a: number; d: number; near?: boolean }>>([]);
   const seq = useRef(0);
   const [nums, setNums] = useState<Array<{ id: number; n: number; k: 'hit' | 'head' | 'kill' }>>([]);
   const [pic] = useState(() => takeStage() || coverUrl());
@@ -175,11 +176,16 @@ export function BrMatch(p: BrMatchProps) {
             setNums((l) => [...l.slice(-3), { id: t, n: Math.round(n), k }]);
             setTimeout(() => setNums((l) => l.filter((x) => x.id !== t)), 900);
           },
-          hurt: (a, d) => {
+          hurt: (a, d, near) => {
             if (Number.isNaN(a)) return;
-            const id = Math.random();
-            setHurts((h) => [...h.slice(-4), { id, a, d }]);
-            setTimeout(() => setHurts((h) => h.filter((x) => x.id !== id)), 1100);
+            const id = ++seq.current;
+            setHurts((prev) => {
+              // merge shots from roughly the same direction so rapid bursts stay clean and uncluttered
+              const kept = prev.filter((x) => Math.abs(angDiff(x.a, a)) > 0.35 || (!x.near && near));
+              if (near && prev.some((x) => !x.near && Math.abs(angDiff(x.a, a)) <= 0.35)) return prev;
+              return [...kept.slice(-3), { id, a, d, near }];
+            });
+            setTimeout(() => setHurts((h) => h.filter((x) => x.id !== id)), near ? 750 : 1200);
           },
           toast,
           killed: (n, head, d) => {
@@ -250,8 +256,8 @@ export function BrMatch(p: BrMatchProps) {
 
   useEffect(() => {
     if (!ui) setOpts(false);
-    if (ui !== 'menu') return;
-    // the first Esc releases the mouse and opens this page; the next one goes back a step
+    if (!ui) return;
+    // Esc closes settings first, then any open overlay (bag, map, menu, invite, etc.)
     const f = (e: KeyboardEvent) => {
       if (e.code !== 'Escape') return;
       if (opts) setOpts(false);
@@ -321,7 +327,7 @@ export function BrMatch(p: BrMatchProps) {
     <div className="fd fixed inset-0 z-50 bg-black overflow-hidden select-none" style={{ touchAction: 'none' }} onPointerDown={wakeUiSound}>
       <div ref={box} className="absolute inset-0" />
       {live && h.blind > 0.01 && h.mode !== MODE.dead && <div aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 24, pointerEvents: 'none', background: '#fff', opacity: h.blind, transition: h.blind > 0.98 ? 'none' : 'opacity 0.12s linear' }} />}
-      {live && h.scope > 0 && <Scope zoom={h.scope} breath={h.breath} winded={h.winded} touch={touch} />}
+      {live && h.scope > 0 && <Scope zoom={h.scope} dual={h.dualZoom} breath={h.breath} winded={h.winded} touch={touch} onToggle={() => game.current?.toggleZoom()} />}
       {live && h.mode !== MODE.dead && !result && <div className={`wd ${h.hp < 26 && h.hp > 0 ? 'beat' : ''}`} style={{ ['--o' as string]: h.hp < 45 && h.hp > 0 ? Math.min(1, (45 - h.hp) / 32) : 0 }} />}
       {live && !ui && <div className={`lb ${result && !showResult ? '' : 'off'}`} />}
 
@@ -331,7 +337,7 @@ export function BrMatch(p: BrMatchProps) {
           {onFoot && !g && calm && !h.car?.busy && <div className="left-1/2 top-1/2 w-1 h-1 -ml-0.5 -mt-0.5 rounded-full bg-white/80" />}
           {hit && !pf.bare && <HitMark key={hit.t} k={hit.k} />}
           {pf.numbers && !pf.bare && nums.map((x, i) => <div key={x.id} className="dn" style={{ marginTop: (nums.length - 1 - i) * -26, color: x.k === 'kill' ? '#ff6b4d' : x.k === 'head' ? '#f4b833' : '#fff' }}>{x.n}</div>)}
-          {hurts.map((x) => <HurtArc key={x.id} a={x.a} d={x.d} />)}
+          {hurts.map((x) => <HurtArc key={x.id} a={-angDiff(x.a, h.yaw)} d={x.d} near={x.near} />)}
 
           <div className="hu-tl">
             <Dial h={h} say={pf.compass || pf.bare} bare={pf.bare}><canvas ref={(c) => { mini.current = c; game.current?.setMini(c); }} width={416} height={416} /></Dial>
@@ -425,7 +431,8 @@ export function BrMatch(p: BrMatchProps) {
   );
 }
 
-function Scope({ zoom, breath, winded, touch }: { zoom: number; breath: number; winded: boolean; touch: boolean }) {
+function Scope({ zoom, dual, breath, winded, touch, onToggle }: { zoom: number; dual: boolean; breath: number; winded: boolean; touch: boolean; onToggle?: () => void }) {
+  const label = `${zoom >= 7 ? 8 : Math.round(zoom * 10) / 10}x`;
   return (
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at center, transparent 0, transparent 40.5vh, rgba(0,0,0,.75) 42.5vh, #000 43.5vh)' }} />
@@ -437,6 +444,15 @@ function Scope({ zoom, breath, winded, touch }: { zoom: number; breath: number; 
         </g>
         <circle r="0.9" fill="#ff3020" />
       </svg>
+      <div className="absolute left-1/2 top-[12vh] -translate-x-1/2 flex items-center gap-2 text-xs font-display tracking-wide text-amber-200/90 drop-shadow">
+        <span className="num px-2 py-0.5 rounded bg-black/55 border border-amber-300/30 font-semibold">{label}</span>
+        {dual && !touch && <span className="px-2 py-0.5 rounded bg-black/45 text-white/75">ลูกกลิ้ง / V สลับระยะ</span>}
+        {dual && touch && onToggle && (
+          <button type="button" onClick={onToggle} className="pointer-events-auto px-3 py-1 rounded-full bg-amber-500/25 border border-amber-300/60 text-amber-100 font-semibold active:scale-95">
+            สลับระยะ
+          </button>
+        )}
+      </div>
       {!touch && (
         <div className={`hu-breath ${winded ? 'out' : ''}`}>
           <span>{winded ? 'หอบ พักหายใจก่อน' : breath < 0.98 ? 'กลั้นหายใจ' : 'กด Shift ค้างเพื่อกลั้นหายใจ'}</span>

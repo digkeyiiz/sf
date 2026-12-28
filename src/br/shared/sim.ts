@@ -1260,14 +1260,29 @@ export class BrSim {
       // running people over
       if (sp > 4.5) for (const q of this.players) {
         if (q.mode !== MODE.ground || q.veh >= 0 || Math.abs(q.y - v.y) > 1.6 || Math.abs(q.x - v.x) > 4 || Math.abs(q.z - v.z) > 4) continue;
-        if (vehicleDistance(v, q.x, q.z) > 0.22 || this.t - (q.hitCar || -9) < 0.8) continue;
+        if (vehicleDistance(v, q.x, q.z) > 0.26 || this.t - (q.hitCar || -9) < 0.8) continue;
         if (d && q.team === d.team && q !== d) continue;
         q.hitCar = this.t;
         this.damage(q, (sp - 3) * 9, d ? d.idx : v.by, 'car', false, v.x, v.z);
-        if (q.bot && q.mode === MODE.ground) {
-          q.x += v.vx * 0.12;
-          q.z += v.vz * 0.12;
+        if (q.mode === MODE.ground) {
+          // knock victim forward & slightly upward along impact direction
+          const dx = q.x - v.x;
+          const dz = q.z - v.z;
+          const dl = Math.hypot(dx, dz) || 1;
+          const kick = clamp(sp * 0.72, 4.5, 13);
+          q.vx = v.vx * 0.65 + (dx / dl) * kick * 0.55;
+          q.vz = v.vz * 0.65 + (dz / dl) * kick * 0.55;
+          q.vy = Math.max(q.vy, clamp(sp * 0.32, 2.2, 5.2));
+          q.grounded = false;
+          if (q.bot) {
+            q.x += (v.vx / sp) * 0.65 + (dx / dl) * 0.35;
+            q.z += (v.vz / sp) * 0.65 + (dz / dl) * 0.35;
+          }
         }
+        // subtle momentum transfer so the driver feels the impact
+        v.vx *= 0.93;
+        v.vz *= 0.93;
+        v.v *= 0.93;
       }
     }
   }

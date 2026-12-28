@@ -88,11 +88,13 @@ export function stepMover(w: World, m: Mover, wx: number, wz: number, speed: num
     }
     m.x = clamp(nx, -1010, 1010);
     m.z = clamp(nz, -1010, 1010);
-    collide(w, m, H);
+    collide(w, m, H, m.stance === 2 ? 0.64 : STEP_UP);
   }
   const prevY = m.y;
   m.y += m.vy * dt;
-  const ground = w.groundAt(m.x, m.z, Math.max(prevY, m.y) + (wasGrounded || m.vy <= 0.5 ? STEP_UP : 0.05));
+  const stepUp = m.stance === 2 ? 0.64 : STEP_UP;
+  const probeR = m.stance === 2 ? 0.32 : 0.22;
+  const ground = w.groundAt(m.x, m.z, Math.max(prevY, m.y) + (wasGrounded || m.vy <= 0.5 ? stepUp : 0.05), probeR);
   if (m.vy > 0) {
     // ceilings
     let hit = false;
@@ -198,12 +200,12 @@ export function stepVault(m: Mover, v: Vault, dt: number): boolean {
   return p >= 1;
 }
 
-function collide(w: World, m: Mover, H: number) {
+function collide(w: World, m: Mover, H: number, stepUp = STEP_UP) {
   const B = w.box;
   for (let it = 0; it < 2; it++) {
     w.forBoxes(m.x - RADIUS, m.z - RADIUS, m.x + RADIUS, m.z + RADIUS, (i) => {
       const o = i * 6;
-      if (m.y + H <= B[o + 1] + 0.02 || m.y + STEP_UP >= B[o + 4]) return;
+      if (m.y + H <= B[o + 1] + 0.02 || m.y + stepUp >= B[o + 4]) return;
       const cx = clamp(m.x, B[o], B[o + 3]);
       const cz = clamp(m.z, B[o + 2], B[o + 5]);
       let dx = m.x - cx;
@@ -228,7 +230,7 @@ function collide(w: World, m: Mover, H: number) {
         const d = B[o + 5] - m.z;
         const mn = Math.min(a, b, c, d);
         // well underneath it, only the head touches: a low roof over a crate, not a wall to be pushed out of
-        if (mn > 0.42 && B[o + 1] > m.y + 1) return;
+        if (mn > 0.42 && B[o + 1] > m.y + (m.stance === 2 ? 0.38 : 1)) return;
         if (mn === a) m.x = B[o] - RADIUS;
         else if (mn === b) m.x = B[o + 3] + RADIUS;
         else if (mn === c) m.z = B[o + 2] - RADIUS;
@@ -239,7 +241,7 @@ function collide(w: World, m: Mover, H: number) {
   const C = w.cyl;
   w.forCyls(m.x - RADIUS, m.z - RADIUS, m.x + RADIUS, m.z + RADIUS, (i) => {
     const o = i * 6;
-    if (m.y + H <= C[o + 3] || m.y + STEP_UP >= C[o + 4]) return;
+    if (m.y + H <= C[o + 3] || m.y + stepUp >= C[o + 4]) return;
     const R = C[o + 2] + RADIUS;
     const dx = m.x - C[o];
     const dz = m.z - C[o + 1];
