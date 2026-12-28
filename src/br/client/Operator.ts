@@ -46,12 +46,22 @@ export interface OperatorState {
   limp?: boolean;
   /** on foot: fit the feet to the slope */
   plant?: boolean;
-  /** hands on the bars of a motorcycle; `up` keeps the rider square to a tilted machine */
-  ride?: { yaw: number; steer: number; type: number } | null;
+  /** hands on the bars of a motorcycle, sidecar, or tuk-tuk; pitch/roll align the rider with a tilted machine */
+  ride?: {
+    yaw: number;
+    pitch?: number;
+    roll?: number;
+    steer: number;
+    speed?: number;
+    accel?: number;
+    type: number;
+    leftGrip?: { x: number; y: number; z: number };
+    rightGrip?: { x: number; y: number; z: number };
+  } | null;
   /** on a passenger's bench or pillion */
   sit?: Sit | null;
-  /** world point of a tiller held behind the back */
-  tiller?: { x: number; y: number; z: number } | null;
+  /** world point of a tiller held behind the back, with optional boat motion for skipper lean */
+  tiller?: { x: number; y: number; z: number; steer?: number; roll?: number; pitch?: number; yaw?: number } | null;
   /** menu pose: weapon carried low across the body */
   rest?: boolean;
   /** head turn on top of the aim, radians */
@@ -251,6 +261,15 @@ export class Operator {
   private lock = [0, 1].map(() => ({ down: false, x: 0, z: 0, ox: 0, oz: 0 }));
   /** hysteresis for backward locomotion so diagonal strafing never flips stride 180 deg in one frame */
   private backWalk = false;
+  /** 0..1 motorcycle left foot-down blend when stopped/idling */
+  private footDown = 0;
+  /** smoothed vehicle pitch & roll applied to pivot in root local frame */
+  private vehPitch = 0;
+  private vehRoll = 0;
+  /** smoothed upper-body cornering lean, forward tuck, and look-into-turn yaw while riding */
+  private rideLean = 0;
+  private rideTuck = 0;
+  private rideHeadYaw = 0;
 
   /** red or blue on the bunker field: vest, helmet and pack wear the colour */
   side: -1 | 0 | 1 = -1;
@@ -676,6 +695,7 @@ export class Operator {
       this.lastVz = s.vz;
       this.wasGround = s.grounded;
       this.landY = this.landV = this.stanceDip = this.stanceDipV = this.accF = this.accR = this.crouchVel = this.proneVel = this.turnVel = this.turnStep = this.turnPhase = this.turnDir = 0;
+      this.footDown = this.vehPitch = this.vehRoll = this.rideLean = this.rideTuck = this.rideHeadYaw = 0;
       this.crouch = this.crouchPrev = s.stance === 1 ? 1 : 0;
       this.prone = this.pronePrev = s.stance === 2 ? 1 : 0;
       this.lastStance = s.stance;
@@ -747,7 +767,11 @@ export class Operator {
     const blade = armed && !pistol && this.prone < 0.5 ? (s.ads ? -0.42 : -0.3) * (1 - 0.65 * clamp((speed - 4.8) / 1.4, 0, 1)) : 0;
     const moving = speed > 0.35;
     let hipStep = 0;
-    if (moving || this.prone > 0.3 || !foot) {
+    if (s.ride) {
+      this.hipYaw = s.ride.yaw;
+      this.turning = 0;
+      this.turnStep = 0;
+    } else if (moving || this.prone > 0.3 || !foot) {
       const w = !moving ? 0 : s.swim ? Math.atan2(-side, fwd) : clamp(Math.atan2(-side * (back ? -1 : 1), Math.abs(fwd)), -1.15, 1.15) * (1 - this.prone);
       const goal = s.yaw + w + (Math.abs(side) < 0.4 ? blade * 0.3 : 0);
       this.hipYaw += angDiff(goal, this.hipYaw) * k(s.swim ? 4 : 9);
@@ -939,10 +963,51 @@ export class Operator {
       this.roll += (clamp(Math.atan2(G2(0, 0.3) - G2(0, -0.3), 0.6), -0.5, 0.5) - this.roll) * k(8);
       boots = -Math.sin(this.slope) * 0.9;
     } else this.slope = this.roll = 0;
+    // align rider/passenger pivot with live vehicle pitch & roll (damped slightly for passengers for organic weight)
+    let wantVPitch = 0;
+    let wantVRoll = 0;
+    let vehRate = 14;
+    if (s.ride) {
+      wantVPitch = clamp(s.ride.pitch ?? 0, -0.7, 0.7);
+      wantVRoll = clamp(s.ride.roll ?? 0, -0.75, 0.75);
+      vehRate = 18;
+    } else if (s.sit) {
+      const q = s.sit;
+      const spec = q.type !== undefined ? VEHICLES[q.type] : null;
+      const vehYaw = spec?.bench?.side && q.seat !== undefined && spec.seats[q.seat]
+        ? q.yaw - Math.sign(spec.seats[q.seat][0]) * Math.PI * 0.5
+        : q.yaw;
+      const dYaw = angDiff(this.root.rotation.y, vehYaw);
+      const cd = Math.cos(dYaw);
+      const sd = Math.sin(dYaw);
+      const damp = q.type === 5 ? 0.90 : 0.82;
+      const qp = clamp(q.pitch ?? 0, -0.65, 0.65) * damp;
+      const qr = clamp(q.roll ?? 0, -0.72, 0.72) * damp;
+      wantVPitch = qp * cd - qr * sd;
+      wantVRoll = qp * sd + qr * cd;
+      vehRate = 11;
+    } else if (s.tiller && (s.tiller.pitch !== undefined || s.tiller.roll !== undefined)) {
+      const dYaw = angDiff(this.root.rotation.y, s.tiller.yaw ?? this.root.rotation.y);
+      const cd = Math.cos(dYaw);
+      const sd = Math.sin(dYaw);
+      const qp = clamp(s.tiller.pitch ?? 0, -0.6, 0.6) * 0.85;
+      const qr = clamp(s.tiller.roll ?? 0, -0.65, 0.65) * 0.85;
+      wantVPitch = qp * cd - qr * sd;
+      wantVRoll = qp * sd + qr * cd;
+      vehRate = 10;
+    }
+    this.vehPitch += (wantVPitch - this.vehPitch) * k(vehRate);
+    this.vehRoll += (wantVRoll - this.vehRoll) * k(vehRate);
     // keep ankles mostly planted: only ~22% of lean tilts from the ground (negated bank matches +Z vs -Z forward)
-    this.pivot.rotation.set(tilt - this.surge * 0.22 + this.slope * this.prone, 0, -this.bank * 0.24 + this.roll * this.prone);
-    this.pivot.position.set(0, boots * this.prone + 0.10 * proneTilt - 0.06 * proneMid * (1 - this.crouch) + 0.12 * this.dead + SWIM_Y * this.swim, 0.9 * proneTilt + 0.14 * proneMid + 0.8 * this.dead);
-    this.model.rotation.y = FLIP + legs * (1 - this.prone);
+    if (s.ride) {
+      this.pivot.rotation.set(this.vehPitch, 0, this.vehRoll);
+      this.pivot.position.set(0, 0, 0);
+      this.model.rotation.y = FLIP;
+    } else {
+      this.pivot.rotation.set(tilt - this.surge * 0.22 + this.slope * this.prone + this.vehPitch, 0, -this.bank * 0.24 + this.roll * this.prone + this.vehRoll);
+      this.pivot.position.set(0, boots * this.prone + 0.10 * proneTilt - 0.06 * proneMid * (1 - this.crouch) + 0.12 * this.dead + SWIM_Y * this.swim, 0.9 * proneTilt + 0.14 * proneMid + 0.8 * this.dead);
+      this.model.rotation.y = FLIP + legs * (1 - this.prone);
+    }
     this.root.updateMatrixWorld(true);
     this.fresh = true;
     this.first = false;
@@ -958,7 +1023,7 @@ export class Operator {
     }
     const B = this.B;
     if (s.ride) {
-      this.ridePose(s, fx, fz);
+      this.ridePose(s, dt, fx, fz);
       this.gearUp(s);
       return;
     }
@@ -1290,6 +1355,42 @@ export class Operator {
         const lat = (this.lean * 0.62 + bankSpine) * [0.25, 0.35, 0.40][i] + poiseRoll + sRoll * [0.45, 0.35, 0.2][i];
         if (Math.abs(lat) > 0.002) this.spin(n, fwdV, lat);
       });
+      // passengers feel cornering/centrifugal forces; motorcycle pillion leans harmoniously with the bike
+      if (s.sit) {
+        const q = s.sit;
+        const spec = q.type !== undefined ? VEHICLES[q.type] : null;
+        const vehYaw = spec?.bench?.side && q.seat !== undefined && spec.seats[q.seat]
+          ? q.yaw - Math.sign(spec.seats[q.seat][0]) * Math.PI * 0.5
+          : q.yaw;
+        const vFwd = V().set(-Math.sin(vehYaw), 0, -Math.cos(vehYaw));
+        const vRight = V().set(Math.cos(vehYaw), 0, -Math.sin(vehYaw));
+        const spK = clamp(Math.abs(q.speed ?? 0) / 14, 0, 1);
+        const wantSitLean = q.type === 5
+          ? clamp((q.steer ?? 0) * spK * 0.14 - (q.roll ?? 0) * 0.18, -0.26, 0.26)
+          : clamp(-(q.steer ?? 0) * spK * 0.14, -0.18, 0.18);
+        this.rideLean += (wantSitLean - this.rideLean) * k(7);
+        const pillionTuck = q.type === 5 && !s.ads ? clamp((Math.abs(q.speed ?? 0) - 6) / 18, 0, 1) * 0.16 : 0;
+        this.rideTuck += (pillionTuck - this.rideTuck) * k(6);
+        SPINE.forEach((n, i) => {
+          const w = [0.28, 0.34, 0.38][i];
+          if (Math.abs(this.rideLean) > 0.002) this.spin(n, vFwd, this.rideLean * w);
+          if (this.rideTuck > 0.002) this.spin(n, vRight, -this.rideTuck * w);
+        });
+      } else if (s.tiller) {
+        // boat skipper leans subtly with tiller steering and boat roll, torso turned slightly toward the stern grip
+        const tSteer = s.tiller.steer ?? 0;
+        const tRoll = s.tiller.roll ?? 0;
+        const wantSkipLean = clamp(-tSteer * 0.15 - tRoll * 0.20, -0.24, 0.24);
+        this.rideLean += (wantSkipLean - this.rideLean) * k(6.5);
+        SPINE.forEach((n, i) => {
+          const w = [0.28, 0.34, 0.38][i];
+          if (Math.abs(this.rideLean) > 0.002) this.spin(n, fwdV, this.rideLean * w);
+          if (i > 0) this.spin(n, UP, -0.16 * w);
+        });
+      } else {
+        this.rideLean += (0 - this.rideLean) * k(8);
+        this.rideTuck += (0 - this.rideTuck) * k(8);
+      }
       // arms that carry a rifle do not swing: the shoulders keep their line while the hips turn under them
       if (armed && lp < 0.5 && !s.rest) {
         B.LeftArm.getWorldPosition(b);
@@ -1392,8 +1493,13 @@ export class Operator {
     else if (armed) this.holdGun(s, dt, run * go, right, blade);
     else {
       if (this.gunId) this.sling();
-      if (s.tiller) this.ik('RightArm', 'RightForeArm', 'RightHand', V().set(s.tiller.x, s.tiller.y, s.tiller.z), V().copy(right).add(t1.set(-fx * 0.6, -0.4, -fz * 0.6)));
-      else if (lp > 0.4 && !s.using) {
+      if (s.tiller) {
+        const tgt = V().set(s.tiller.x, s.tiller.y, s.tiller.z);
+        this.ik('RightArm', 'RightForeArm', 'RightHand', tgt, V().copy(right).add(t1.set(-fx * 0.6, -0.4, -fz * 0.6)));
+        const ax = this.K.axes;
+        this.hand('RightHand', ax.rf, ax.rp, V().set(-fx, -0.25, -fz), V().copy(right).multiplyScalar(-0.7).addScaledVector(UP, -0.6));
+        for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 1; i <= 3; i++) B[`RightHand${f}${i}`]?.quaternion.setFromAxisAngle(t1.set(0, 0, 1), 0.92);
+      } else if (lp > 0.4 && !s.using) {
         // crawling without a gun: forearms reach out in turn
         for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) {
           B[sd + 'Arm'].getWorldPosition(a);
@@ -1510,40 +1616,130 @@ export class Operator {
   private seat(q: Sit) {
     const B = this.B;
     const w = q.yaw + clamp(angDiff(this.hipYaw, q.yaw), -0.8, 0.8);
+    // compute hip & foot IK targets in the vehicle's tilted local frame (respecting pitch & roll)
+    this.pivot.getWorldQuaternion(q1);
+    const u = V().set(0, 1, 0).applyQuaternion(q1).normalize();
     const f = V().set(-Math.sin(w), 0, -Math.cos(w));
-    const r = V().set(Math.cos(w), 0, -Math.sin(w));
-    const at = (x: number, y: number, z: number) => V().copy(this.root.position).addScaledVector(r, x).addScaledVector(f, z).addScaledVector(UP, y);
-    const h = at(0, q.h, -0.04);
+    f.addScaledVector(u, -f.dot(u)).normalize();
+    const r = V().crossVectors(f, u).normalize();
+    const at = (x: number, y: number, z: number) => V().copy(this.root.position).addScaledVector(r, x).addScaledVector(f, z).addScaledVector(u, y);
+    const isPillion = q.type === 5;
+    const h = at(0, q.h, isPillion ? -0.02 : -0.04);
     B.Hips.parent!.worldToLocal(h);
     B.Hips.position.copy(h);
     B.Hips.updateMatrixWorld(true);
-    for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) this.ik(sd + 'UpLeg', sd + 'Leg', sd + 'Foot', at(sg * q.w, q.y, q.feet), V().copy(f).addScaledVector(UP, 0.7).addScaledVector(r, sg * 0.25));
+    const kneeUp = isPillion ? 0.45 : 0.7;
+    const kneeSpread = isPillion ? 0.34 : 0.25;
+    for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) {
+      this.ik(sd + 'UpLeg', sd + 'Leg', sd + 'Foot', at(sg * q.w, q.y, q.feet), V().copy(f).addScaledVector(u, kneeUp).addScaledVector(r, sg * kneeSpread));
+    }
   }
 
-  /** Seated on the bike: hips on the saddle, feet on the pegs, both hands on the grips. */
-  private ridePose(s: OperatorState, fx: number, fz: number) {
+  /** Seated on the bike/sidecar/tuk-tuk: hips on the saddle, feet on the pegs (or left foot planted at stop), hands on the grips. */
+  private ridePose(s: OperatorState, dt: number, _fx: number, _fz: number) {
     const B = this.B;
-    const right = V().set(-fz, 0, fx);
-    const at = (r: number, y: number, f: number) => V().copy(this.root.position).addScaledVector(right, r).add(t1.set(fx * f, y, fz * f));
-    const m = VEHICLES[s.ride!.type].helm;
+    const ride = s.ride!;
+    const isBike = ride.type === 5;
+    const vSpeed = ride.speed ?? 0;
+    const vAccel = ride.accel ?? 0;
+    const vRoll = ride.roll ?? 0;
+    const vSteer = ride.steer;
+    const k = (r: number) => (dt <= 0 ? 1 : 1 - Math.exp(-r * dt));
+
+    // orthonormal basis of the tilted vehicle frame (pivot already holds R_y(yaw) * R_x(vehPitch) * R_z(vehRoll))
+    this.pivot.getWorldQuaternion(q1);
+    const vRight = V().set(1, 0, 0).applyQuaternion(q1).normalize();
+    const vUp = V().set(0, 1, 0).applyQuaternion(q1).normalize();
+    const vFwd = V().set(0, 0, -1).applyQuaternion(q1).normalize();
+    const at = (r: number, y: number, f: number) => V().copy(this.root.position).addScaledVector(vRight, r).addScaledVector(vUp, y).addScaledVector(vFwd, f);
+
+    // motorcycle left foot-down at idle/stop
+    const wantFootDown = isBike && Math.abs(vSpeed) < 1.3 ? 1 : 0;
+    this.footDown += (wantFootDown - this.footDown) * k(wantFootDown ? 7 : 10);
+
+    const m = VEHICLES[ride.type].helm;
     const h = at(0, m ? m.hip[0] : 0.66, m ? m.hip[1] : -0.12);
     B.Hips.parent!.worldToLocal(h);
     B.Hips.position.copy(h);
     B.Hips.updateMatrixWorld(true);
-    for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) this.ik(sd + 'UpLeg', sd + 'Leg', sd + 'Foot', m ? at(sg * m.foot[0], m.foot[1], m.foot[2]) : at(sg * 0.19, 0.19, 0.06), V().set(fx, 0.35, fz).addScaledVector(right, sg * 0.35));
-    for (const n of ['Spine', 'Spine1', 'Spine2']) {
-      const bn = B[n];
-      bn.getWorldQuaternion(q2);
-      q2.premultiply(q1.setFromAxisAngle(right, -0.07));
-      bn.parent!.getWorldQuaternion(q1).invert();
-      bn.quaternion.copy(q1.multiply(q2));
-      bn.updateMatrixWorld(true);
-    }
-    const st = s.ride!.steer * 0.12;
+
+    // feet on pegs, with left foot-down blend on stopped motorcycle & inside knee open into high-speed corners
+    const cornerK = clamp(Math.abs(vSpeed) / 14, 0, 1);
     for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) {
-      this.ik(sd + 'Arm', sd + 'ForeArm', sd + 'Hand', m ? at(sg * m.hand[0], m.hand[1], m.hand[2] - sg * st) : at(sg * 0.31, 0.885, 0.44 - sg * st), V().copy(right).multiplyScalar(sg * 0.8).add(t1.set(0, -0.6, 0)));
-      const ax = this.K.axes;
-      this.hand(sd + 'Hand', sd === 'Left' ? ax.lf : ax.rf, sd === 'Left' ? ax.lp : ax.rp, V().set(fx, -0.35, fz), V().set(fx * -0.35, -1, fz * -0.35));
+      const footTgt = m ? at(sg * m.foot[0], m.foot[1], m.foot[2]) : at(sg * 0.19, 0.19, 0.06);
+      if (isBike && sg < 0 && this.footDown > 0.005) {
+        const gFoot = at(-0.34, 0.04, 0.04);
+        if (this.K.ground) {
+          const gy = this.K.ground(gFoot.x, gFoot.z, this.root.position.y + 0.2);
+          gFoot.y = Math.max(gy + 0.08, Math.min(gFoot.y, gy + 0.14));
+        }
+        footTgt.lerp(gFoot, this.footDown);
+        // subtle lift arc as the foot swings out between peg and tarmac
+        footTgt.addScaledVector(vUp, Math.sin(this.footDown * Math.PI) * 0.05);
+      }
+      const insideOpen = isBike ? clamp((sg * vSteer * 0.65 + sg * -vRoll * 1.15) * cornerK, 0, 1) : 0;
+      const footDownOut = isBike && sg < 0 ? this.footDown * 0.35 : 0;
+      const kp = V().copy(vFwd).addScaledVector(vUp, 0.35).addScaledVector(vRight, sg * (0.35 + insideOpen * 0.62 + footDownOut));
+      this.ik(sd + 'UpLeg', sd + 'Leg', sd + 'Foot', footTgt, kp);
+    }
+
+    // upper spine cornering lean, high-speed sporty tuck, and braking brace
+    const baseTuck = isBike ? 0.21 : 0.12;
+    const speedTuck = isBike ? clamp((Math.abs(vSpeed) - 10) / 16, 0, 1) * 0.26 : 0;
+    const accelLean = isBike ? clamp(vAccel * 0.018, -0.14, 0.12) : clamp(vAccel * 0.012, -0.09, 0.08);
+    this.rideTuck += (baseTuck + speedTuck + accelLean - this.rideTuck) * k(7);
+
+    const wantLean = isBike
+      ? clamp(-vRoll * 0.36 + vSteer * cornerK * 0.16, -0.32, 0.32)
+      : clamp(vSteer * cornerK * 0.14, -0.18, 0.18);
+    this.rideLean += (wantLean - this.rideLean) * k(8);
+
+    SPINE.forEach((n, i) => {
+      const w = [0.28, 0.34, 0.38][i];
+      this.spin(n, vRight, -this.rideTuck * w);
+      if (Math.abs(this.rideLean) > 0.002) this.spin(n, vFwd, this.rideLean * w);
+    });
+
+    // look into the turn & counter-roll head so rider's eyes stay level with the horizon
+    const wantHeadYaw = clamp(-vSteer * (isBike ? 0.32 : 0.24) + (isBike ? vRoll * 0.18 : 0), -0.45, 0.45);
+    this.rideHeadYaw += (wantHeadYaw - this.rideHeadYaw) * k(10);
+    const headUp = this.rideTuck * 0.72;
+    const headLevelRoll = isBike
+      ? clamp(-(-this.vehRoll * 0.74 + this.rideLean * 0.68), -0.48, 0.48)
+      : clamp(-(-this.vehRoll * 0.55 + this.rideLean * 0.5), -0.32, 0.32);
+    this.spin('Neck', vUp, this.rideHeadYaw * 0.42);
+    this.spin('Neck', vRight, headUp * 0.48);
+    this.spin('Neck', vFwd, headLevelRoll * 0.40);
+    this.spin('Head', vUp, this.rideHeadYaw * 0.58);
+    this.spin('Head', vRight, headUp * 0.52);
+    this.spin('Head', vFwd, headLevelRoll * 0.60);
+
+    // handlebar grip IK (world grips from rotating fork mesh, or circular arc fallback) + wrist tangent & throttle twist
+    const steerAng = -vSteer * 0.42;
+    const cs = Math.cos(steerAng);
+    const sn = Math.sin(steerAng);
+    const barFwd = V().copy(vFwd).multiplyScalar(cs).addScaledVector(vRight, -sn).normalize();
+    const hx = m ? m.hand[0] : 0.31;
+    const hy = m ? m.hand[1] : 0.885;
+    const hz = m ? m.hand[2] : 0.44;
+    const sweep = 0.06;
+    const ax = this.K.axes;
+    for (const [sd, sg] of [['Left', -1], ['Right', 1]] as const) {
+      const worldGrip = sg < 0 ? ride.leftGrip : ride.rightGrip;
+      let gripTgt: THREE.Vector3;
+      if (worldGrip) {
+        gripTgt = V().set(worldGrip.x, worldGrip.y, worldGrip.z);
+      } else {
+        const ox = sg * hx;
+        const oz = -sweep;
+        gripTgt = at(ox * cs - oz * sn, hy, hz + sweep + ox * sn + oz * cs);
+      }
+      const elbowPole = V().copy(vRight).multiplyScalar(sg * 0.82).addScaledVector(vUp, -0.62).addScaledVector(vFwd, -0.18);
+      this.ik(sd + 'Arm', sd + 'ForeArm', sd + 'Hand', gripTgt, elbowPole);
+      const throttle = sg > 0 ? clamp(vAccel * 0.06 + clamp(Math.abs(vSpeed) / 25, 0, 1) * 0.24, 0, 0.45) : 0;
+      const wf = V().copy(barFwd).addScaledVector(vUp, -0.35 + throttle * 0.72).normalize();
+      const wp = V().copy(vUp).multiplyScalar(-1).addScaledVector(barFwd, -0.35 - throttle * 0.62).normalize();
+      this.hand(sd + 'Hand', sg < 0 ? ax.lf : ax.rf, sg < 0 ? ax.lp : ax.rp, wf, wp);
       for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 1; i <= 3; i++) B[`${sd}Hand${f}${i}`]?.quaternion.setFromAxisAngle(t1.set(0, 0, 1), 0.95);
     }
   }

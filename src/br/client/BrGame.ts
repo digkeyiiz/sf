@@ -1271,17 +1271,38 @@ export class BrGame {
   }
   private rideOf(veh: number, seat: number): OperatorState['ride'] {
     const c = veh >= 0 && seat === 0 ? this.cars.cars[veh] : null;
-    return c && VEHICLES[c.type].open && !VEHICLES[c.type].boat ? { yaw: c.yaw, steer: c.steer, type: c.type } : null;
+    if (!c || !VEHICLES[c.type].open || VEHICLES[c.type].boat) return null;
+    const vp = this.cars.pose(veh);
+    const lg = { x: 0, y: 0, z: 0 };
+    const rg = { x: 0, y: 0, z: 0 };
+    const leftGrip = this.cars.gripWorld(veh, -1, lg) ? lg : undefined;
+    const rightGrip = this.cars.gripWorld(veh, 1, rg) ? rg : undefined;
+    return vp
+      ? { yaw: vp.yaw, pitch: vp.pitch, roll: vp.roll, steer: vp.steer, speed: vp.speed, accel: vp.accel, type: c.type, leftGrip, rightGrip }
+      : { yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, speed: c.v, accel: 0, type: c.type, leftGrip, rightGrip };
   }
   private sitOf(veh: number, seat: number): OperatorState['sit'] {
     const c = veh >= 0 ? this.cars.cars[veh] : null;
-    return c ? seatOf(c.type, seat, c.yaw) : null;
+    if (!c) return null;
+    const vp = this.cars.pose(veh);
+    return vp
+      ? seatOf(c.type, seat, vp.yaw, vp.pitch, vp.roll, vp.steer, vp.speed)
+      : seatOf(c.type, seat, c.yaw, c.pitch, c.roll, c.steer, c.v);
   }
   private tillerOf(veh: number, seat: number): OperatorState['tiller'] {
     const c = veh >= 0 && seat === 0 ? this.cars.cars[veh] : null;
     if (!c || !VEHICLES[c.type].boat) return null;
-    const a = c.steer * 0.5;
-    return vehicleToWorld(c, 0.05 - Math.sin(a) * 1.1, 0.98, 3.72 - Math.cos(a) * 1.1, { x: 0, y: 0, z: 0 });
+    const vp = this.cars.pose(veh);
+    const steer = vp ? vp.steer : c.steer;
+    const a = steer * 0.5;
+    const pos = vehicleToWorld(
+      vp ? { x: c.x, y: c.y, z: c.z, yaw: vp.yaw, pitch: vp.pitch, roll: vp.roll } : c,
+      0.05 - Math.sin(a) * 1.1,
+      0.98,
+      3.72 - Math.cos(a) * 1.1,
+      { x: 0, y: 0, z: 0 },
+    );
+    return { x: pos.x, y: pos.y, z: pos.z, steer, pitch: vp ? vp.pitch : c.pitch, roll: vp ? vp.roll : c.roll, yaw: vp ? vp.yaw : c.yaw };
   }
   private carKey(c: string): boolean {
     const seat = this.me!.seat;

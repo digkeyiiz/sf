@@ -359,6 +359,60 @@ function grocer(P: THREE.BufferGeometry[], D: number) {
   }, f ? [0.3, 0.3, 0.31] : [0.52, 0.53, 0.54], 0.45, 0.4, !f));
   P.push(finish(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 12).applyMatrix4(T(0.3, 2.0, 0.06, Math.PI / 2)), [0.3, 0.3, 0.31], 0.5, 0.4), box(0.05, 0.14, 0.05, T(0.3, 1.87, 0.0), BLACK, 0.6, 0.2));
 }
+interface BarSpec {
+  /** Steering stem pivot in vehicle-body coordinates */
+  pivot: C3;
+  /** Steering stem rake tilt around +X (radians, tilting +Y toward +Z) */
+  rake: number;
+  /** Right (+1) grip position in bar-local coordinates (pre-rotated by -rake; negate x for left -1) */
+  gripLocal: C3;
+}
+function makeBarSpec(pivot: C3, rake: number, rightGripBody: C3): BarSpec {
+  const dx = rightGripBody[0] - pivot[0];
+  const dy = rightGripBody[1] - pivot[1];
+  const dz = rightGripBody[2] - pivot[2];
+  const co = Math.cos(rake);
+  const si = Math.sin(rake);
+  return {
+    pivot,
+    rake,
+    gripLocal: [dx, dy * co + dz * si, -dy * si + dz * co],
+  };
+}
+const BAR_SPEC: Partial<Record<number, BarSpec>> = {
+  // Sidecar (type 2): bike centre line X = 0.4, grip at (0.4 ± 0.29, 1.055, -0.325)
+  2: makeBarSpec([0.4, 0.96, -0.49], Math.atan2(0.25, 0.67), [0.69, 1.055, -0.325]),
+  // Tuk-tuk (type 4): centre line X = 0, grip at (±0.285, 1.006, -0.627)
+  4: makeBarSpec([0, 0.98, -0.80], Math.atan2(0.20, 0.53), [0.285, 1.006, -0.627]),
+  // Motorcycle (type 5): centre line X = 0, grip at (±0.29, 1.055, -0.325)
+  5: makeBarSpec([0, 0.96, -0.49], Math.atan2(0.25, 0.67), [0.29, 1.055, -0.325]),
+};
+
+function finishBars(P: THREE.BufferGeometry[], spec: BarSpec): THREE.BufferGeometry {
+  const g = mergeGeometries(P, false)!;
+  P.forEach((x) => x.dispose());
+  fixNormals(g);
+  g.translate(-spec.pivot[0], -spec.pivot[1], -spec.pivot[2]);
+  g.rotateX(-spec.rake);
+  // offset +1 in Y so carMaterial's height-based mud splash treats upper bars/mirrors as clean (compensated by child mesh y = -1)
+  g.translate(0, 1, 0);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Pivoting front fork, mudguard, steering column, handlebars and dash pod for the tuk-tuk. */
+function tukBars(type: number, D: number): THREE.BufferGeometry {
+  const S = VEHICLES[type];
+  const P: THREE.BufferGeometry[] = [];
+  const n = (v: number) => Math.max(3, Math.round(v * D));
+  const CHROME: C3 = [0.55, 0.56, 0.57];
+  for (const s of [-1, 1]) P.push(tube([[s * 0.07, S.wheel, S.axF], [s * 0.07, 0.5, -1.06], [s * 0.05, 0.62, -0.98]], 0.02, CHROME, 0.2, 0.9, n(6)));
+  for (const f of [false, true]) P.push(sheet(range(-1, 1, 4), range(0.2, 2.6, n(14)), (u, a) => [u * 0.075, S.wheel + Math.sin(a) * (S.wheel + 0.045 - 0.02 * u * u - (f ? 0.006 : 0)), S.axF - Math.cos(a) * (S.wheel + 0.045 - 0.02 * u * u - (f ? 0.006 : 0))], PAINT, 0.3, 0.1, f));
+  P.push(tube([[0, 0.45, -1.0], [0, 0.98, -0.8]], 0.024, BLACK, 0.5, 0.4, 3), tube([[-0.31, 1.0, -0.6], [-0.18, 1.03, -0.74], [0.18, 1.03, -0.74], [0.31, 1.0, -0.6]], 0.013, CHROME, 0.2, 0.9, n(12)));
+  P.push(box(0.2, 0.1, 0.08, T(0, 1.0, -0.86, 0.4), BLACK, 0.4, 0.1, 0.02), box(0.1, 0.05, 0.004, T(0, 1.02, -0.815, 0.4), [0.5, 0.53, 0.5], 0.2, 0.1));
+  return finishBars(P, BAR_SPEC[type]!);
+}
+
 /** Three-wheeled taxi: blunt nose, canvas-lined roof on bent tube, a wide bench for two at the back. */
 function tukBody(type: number, D: number): THREE.BufferGeometry {
   const S = VEHICLES[type];
@@ -377,11 +431,6 @@ function tukBody(type: number, D: number): THREE.BufferGeometry {
   P.push(sheet(range(-1, 1, n(18)), [0.6, 0.64], (u, y) => nose(u, y, 0.006), GOLD, 0.4, 0.1), sheet(range(-1, 1, n(18)), [0.95, 0.985], (u, y) => nose(u, y, 0.01), CHROME, 0.2, 0.9));
   const lamp = (x: number, y: number, z: number, r: number, c: C3) => P.push(finish(new THREE.CylinderGeometry(r * 1.16, r, 0.07, n(18)).applyMatrix4(T(x, y, z, Math.PI / 2)), CHROME, 0.15, 0.9), finish(new THREE.SphereGeometry(r, n(14), n(8), 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).applyMatrix4(T(x, y, z - 0.034, -Math.PI / 2)), c, 0.08, 0.3));
   for (const s of [-1, 1]) lamp(s * 0.26, 0.77, -1.16, 0.075, [0.82, 0.84, 0.86]), lamp(s * 0.4, 0.77, -1.08, 0.036, [0.75, 0.3, 0.02]);
-  // front fork, mudguard and the bars
-  for (const s of [-1, 1]) P.push(tube([[s * 0.07, S.wheel, S.axF], [s * 0.07, 0.5, -1.06], [s * 0.05, 0.62, -0.98]], 0.02, CHROME, 0.2, 0.9, n(6)));
-  for (const f of [false, true]) P.push(sheet(range(-1, 1, 4), range(0.2, 2.6, n(14)), (u, a) => [u * 0.075, S.wheel + Math.sin(a) * (S.wheel + 0.045 - 0.02 * u * u - (f ? 0.006 : 0)), S.axF - Math.cos(a) * (S.wheel + 0.045 - 0.02 * u * u - (f ? 0.006 : 0))], PAINT, 0.3, 0.1, f));
-  P.push(tube([[0, 0.45, -1.0], [0, 0.98, -0.8]], 0.024, BLACK, 0.5, 0.4, 3), tube([[-0.31, 1.0, -0.6], [-0.18, 1.03, -0.74], [0.18, 1.03, -0.74], [0.31, 1.0, -0.6]], 0.013, CHROME, 0.2, 0.9, n(12)));
-  P.push(box(0.2, 0.1, 0.08, T(0, 1.0, -0.86, 0.4), BLACK, 0.4, 0.1, 0.02), box(0.1, 0.05, 0.004, T(0, 1.02, -0.815, 0.4), [0.5, 0.53, 0.5], 0.2, 0.1));
   // screen frame and roof
   P.push(tube([[-0.52, 0.95, -0.94], [-0.53, 1.5, -0.8], [-0.44, 1.68, -0.74], [0.44, 1.68, -0.74], [0.53, 1.5, -0.8], [0.52, 0.95, -0.94]], 0.02, CHROME, 0.2, 0.9, n(26)));
   P.push(tube([[-0.2, 1.0, -0.95], [0.12, 1.3, -0.87]], 0.006, BLACK, 0.5, 0.3, 2));
@@ -422,30 +471,20 @@ function tukBody(type: number, D: number): THREE.BufferGeometry {
   return g;
 }
 
-/** Underbone motorcycle welded to a steel sidecar tray, the everyday delivery rig of a Thai market. */
-function salengBody(type: number, D: number): THREE.BufferGeometry {
+/** Pivoting front fork, front fender, headlight cowl, handlebars, grips, levers and mirrors for motorcycle & sidecar. */
+function salengBars(type: number, D: number): THREE.BufferGeometry {
   const S = VEHICLES[type];
   const P: THREE.BufferGeometry[] = [];
-  const X = S.bike ? 0 : 0.4; // the bike's centre line
+  const X = S.bike ? 0 : 0.4;
   const n = (v: number) => Math.max(4, Math.round(v * D));
   const cyl = (r0: number, r1: number, h: number, m: THREE.Matrix4, col: C3 | typeof PAINT, ro: number, me: number, k = 16) => P.push(finish(new THREE.CylinderGeometry(r0, r1, h, n(k)).applyMatrix4(m), col, ro, me));
   const CHROME: C3 = [0.55, 0.56, 0.57];
   const ALU: C3 = [0.24, 0.245, 0.25];
-  // --- front end: fork, fender, headlight, bars
   for (const s of [-1, 1]) {
     P.push(tube([[X + s * 0.075, S.wheel, S.axF], [X + s * 0.075, 0.55, -0.64], [X + s * 0.07, 0.94, -0.5]], 0.021, CHROME, 0.18, 0.9, n(8)));
     P.push(tube([[X + s * 0.075, S.wheel + 0.02, S.axF - 0.01], [X + s * 0.075, 0.5, -0.665]], 0.029, ALU, 0.35, 0.7, 4));
   }
-  const arch = (z0: number, R: number, a0: number, a1: number, w: number, col: C3 | typeof PAINT) => {
-    for (const f of [false, true]) P.push(sheet(range(-1, 1, n(6)), range(a0, a1, n(14)), (u, a) => [X + u * w, S.wheel + Math.sin(a) * (R - 0.028 * u * u + (f ? -0.006 : 0)), z0 - Math.cos(a) * (R - 0.028 * u * u + (f ? -0.006 : 0))], col, 0.26, 0.1, f));
-  };
-  arch(S.axF, S.wheel + 0.05, 0.35, 2.55, 0.075, PAINT);
-  arch(S.axR, S.wheel + 0.06, 0.9, 3.0, 0.085, BLACK);
-  // leg shield sweeps down from the headstock
-  for (const f of [false, true]) P.push(sheet(range(-1, 1, n(12)), range(0, 1, n(12)), (u, v) => {
-    const w = lerp(0.12, 0.27, sm(0, 0.35, v)) * (1 - 0.42 * sm(0.55, 1, v));
-    return [X + u * w, lerp(0.95, 0.3, v), lerp(-0.47, -0.3, Math.pow(v, 0.8)) + 0.12 * u * u + (f ? 0.012 : 0)];
-  }, PAINT, 0.22, 0.12, f));
+  for (const f of [false, true]) P.push(sheet(range(-1, 1, n(6)), range(0.35, 2.55, n(14)), (u, a) => [X + u * 0.075, S.wheel + Math.sin(a) * (S.wheel + 0.05 - 0.028 * u * u + (f ? -0.006 : 0)), S.axF - Math.cos(a) * (S.wheel + 0.05 - 0.028 * u * u + (f ? -0.006 : 0))], PAINT, 0.26, 0.1, f));
   P.push(box(0.24, 0.17, 0.2, T(X, 1.0, -0.5, 0.18), PAINT, 0.22, 0.12, 0.055));
   cyl(0.078, 0.078, 0.03, T(X, 1.0, -0.605, Math.PI / 2 + 0.12), CHROME, 0.12, 0.9, 20);
   cyl(0.068, 0.068, 0.034, T(X, 1.0, -0.609, Math.PI / 2 + 0.12), [0.85, 0.87, 0.9], 0.05, 0.3, 20);
@@ -458,6 +497,25 @@ function salengBody(type: number, D: number): THREE.BufferGeometry {
     P.push(tube([[X + s * 0.19, 1.07, -0.38], [X + s * 0.25, 1.2, -0.4], [X + s * 0.31, 1.27, -0.38]], 0.006, BLACK, 0.4, 0.4, 6));
     P.push(box(0.11, 0.075, 0.018, T(X + s * 0.33, 1.3, -0.37, 0.1, s * -0.15), BLACK, 0.4, 0.2, 0.008), box(0.094, 0.06, 0.004, T(X + s * 0.33, 1.3, -0.359, 0.1, s * -0.15), [0.5, 0.53, 0.56], 0.04, 0.9));
   }
+  return finishBars(P, BAR_SPEC[type]!);
+}
+
+/** Underbone motorcycle welded to a steel sidecar tray, the everyday delivery rig of a Thai market. */
+function salengBody(type: number, D: number): THREE.BufferGeometry {
+  const S = VEHICLES[type];
+  const P: THREE.BufferGeometry[] = [];
+  const X = S.bike ? 0 : 0.4; // the bike's centre line
+  const n = (v: number) => Math.max(4, Math.round(v * D));
+  const cyl = (r0: number, r1: number, h: number, m: THREE.Matrix4, col: C3 | typeof PAINT, ro: number, me: number, k = 16) => P.push(finish(new THREE.CylinderGeometry(r0, r1, h, n(k)).applyMatrix4(m), col, ro, me));
+  const CHROME: C3 = [0.55, 0.56, 0.57];
+  const ALU: C3 = [0.24, 0.245, 0.25];
+  // rear fender
+  for (const f of [false, true]) P.push(sheet(range(-1, 1, n(6)), range(0.9, 3.0, n(14)), (u, a) => [X + u * 0.085, S.wheel + Math.sin(a) * (S.wheel + 0.06 - 0.028 * u * u + (f ? -0.006 : 0)), S.axR - Math.cos(a) * (S.wheel + 0.06 - 0.028 * u * u + (f ? -0.006 : 0))], BLACK, 0.26, 0.1, f));
+  // leg shield sweeps down from the headstock
+  for (const f of [false, true]) P.push(sheet(range(-1, 1, n(12)), range(0, 1, n(12)), (u, v) => {
+    const w = lerp(0.12, 0.27, sm(0, 0.35, v)) * (1 - 0.42 * sm(0.55, 1, v));
+    return [X + u * w, lerp(0.95, 0.3, v), lerp(-0.47, -0.3, Math.pow(v, 0.8)) + 0.12 * u * u + (f ? 0.012 : 0)];
+  }, PAINT, 0.22, 0.12, f));
   // --- spine, seat, tail
   P.push(sheet(range(-Math.PI, Math.PI, n(16)), range(0, 1, n(10)), (a, v) => [X + Math.cos(a) * lerp(0.075, 0.1, v), lerp(0.62, 0.56, Math.sin(v * Math.PI)) + 0.06 * v + Math.sin(a) * 0.085, lerp(-0.38, 0.1, v)], PAINT, 0.24, 0.12, true));
   for (const s of [-1, 1]) for (const f of [false, true]) P.push(sheet(range(0, 1, n(14)), range(0, 1, 5), (u, v) => {
@@ -673,6 +731,7 @@ function tailGeometry(D: number): THREE.BufferGeometry {
   return g;
 }
 const bodyFor = (type: number, D: number) => (VEHICLES[type].boat ? boatBody(D) : type === 4 ? tukBody(type, D) : VEHICLES[type].open ? salengBody(type, D) : truckBody(type, D));
+const barsFor = (type: number, D: number) => (type === 4 ? tukBars(type, D) : type === 2 || type === 5 ? salengBars(type, D) : undefined);
 
 function wheelGeometry(R: number, D: number, w = 0.13): THREE.BufferGeometry {
   const P: THREE.BufferGeometry[] = [];
@@ -732,7 +791,7 @@ const LIVERY: Record<number, number[]> = {
 };
 const paintOf = (type: number, paint: number) => (LIVERY[type] ?? COLORS)[paint % 5];
 
-export interface VehicleSkin { near: THREE.BufferGeometry; far: THREE.BufferGeometry; wheel: THREE.BufferGeometry }
+export interface VehicleSkin { near: THREE.BufferGeometry; far: THREE.BufferGeometry; wheel: THREE.BufferGeometry; bars?: THREE.BufferGeometry }
 
 /** Repaint, road dirt and burnt-out state live in one shader so every truck shares a program. */
 function carMaterial(color: number, noise: THREE.Texture, adopt: (m: THREE.Material) => void, burnt = false) {
@@ -819,10 +878,13 @@ export interface Car {
   dust: number;
   g: THREE.Group | null;
   body: THREE.Mesh | null;
+  bars: THREE.Object3D | null;
   wheels: THREE.Mesh[];
   sus: Springs;
   /** smoothed visual steering angle (-1..1) so front wheels & outboard motors turn smoothly */
   visSteer: number;
+  /** smoothed longitudinal acceleration in m/s² */
+  accel: number;
 }
 
 /** The body on its springs: height, nose and lean away from the wheels, their speeds, and what the vehicle did a frame ago. */
@@ -836,6 +898,7 @@ const SUSP_D = [10.5, 10.2, 12.8, 9.5, 11.4, 14.5, 11.0];
 const TRAVEL = [0.13, 0.135, 0.085, 0, 0.095, 0.11, 0.11];
 
 const P0 = { x: 0, y: 0, z: 0 };
+const V0 = new THREE.Vector3();
 export class VehicleView {
   group = new THREE.Group();
   cars: Car[] = [];
@@ -850,14 +913,26 @@ export class VehicleView {
     VEHICLES.forEach((s, t) => {
       const tyre = t === 4 ? 0.075 : s.open ? 0.062 : 0.13;
       const near = bodyFor(t, detail);
+      const bars = barsFor(t, detail);
       const wheel = s.boat ? tailGeometry(detail) : wheelGeometry(s.wheel, detail, tyre);
       const low = bodyFor(t, 0.4);
       const lw = s.boat ? tailGeometry(0.4) : wheelGeometry(s.wheel, 0.4, tyre);
       const parts = [low];
+      const spec = BAR_SPEC[t];
+      const lowBars = barsFor(t, 0.4);
+      if (lowBars && spec) {
+        lowBars.translate(0, -1, 0);
+        lowBars.rotateX(spec.rake);
+        lowBars.translate(spec.pivot[0], spec.pivot[1], spec.pivot[2]);
+        parts.push(lowBars);
+      }
       for (const [x, z] of wheelSpots(s)) parts.push(lw.clone().translate(x, s.wheel, z));
       const mid = mergeGeometries(parts, false)!;
+      parts.forEach((p) => p.dispose());
+      lw.dispose();
       mid.computeBoundingSphere();
-      this.skins[t] = { near, wheel, far: coarse(mid, 0.075) };
+      this.skins[t] = { near, wheel, bars, far: coarse(mid, 0.075) };
+      mid.dispose();
       this.skins[t].far.computeBoundingSphere();
     });
   }
@@ -870,7 +945,7 @@ export class VehicleView {
   }
   init(list: Vehicle[]) {
     for (const c of this.cars) c.g?.removeFromParent();
-    this.cars = list.map((v) => ({ id: v.id, type: v.type, paint: v.paint, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, v: 0, steer: 0, slip: 0, hp: 100, dead: false, driver: -1, mask: 0, flat: 0, deadAt: 0, buf: [], spin: 0, smoke: 0, dust: 0, g: null, body: null, wheels: [], sus: springs(), visSteer: 0 }));
+    this.cars = list.map((v) => ({ id: v.id, type: v.type, paint: v.paint, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, v: 0, steer: 0, slip: 0, hp: 100, dead: false, driver: -1, mask: 0, flat: 0, deadAt: 0, buf: [], spin: 0, smoke: 0, dust: 0, g: null, body: null, bars: null, wheels: [], sus: springs(), visSteer: 0, accel: 0 }));
   }
   rows(t: number, a: number[]) {
     for (let o = 0; o + VROW <= a.length; o += VROW) {
@@ -895,6 +970,20 @@ export class VehicleView {
     c.body = new THREE.Mesh(this.skins[c.type].near, this.mats.get(paintOf(c.type, c.paint)));
     c.body.castShadow = c.body.receiveShadow = true;
     c.g.add(c.body);
+    const barGeo = this.skins[c.type].bars;
+    const spec = BAR_SPEC[c.type];
+    if (barGeo && spec) {
+      const grp = new THREE.Group();
+      grp.rotation.order = 'XYZ';
+      grp.position.set(spec.pivot[0], spec.pivot[1], spec.pivot[2]);
+      grp.rotation.set(spec.rake, 0, 0);
+      const bm = new THREE.Mesh(barGeo, c.body.material);
+      bm.position.y = -1;
+      bm.castShadow = bm.receiveShadow = true;
+      grp.add(bm);
+      c.body.add(grp);
+      c.bars = grp;
+    }
     for (const [x, z] of wheelSpots(S)) {
       const w = new THREE.Mesh(this.skins[c.type].wheel, c.body.material);
       w.castShadow = true;
@@ -909,6 +998,7 @@ export class VehicleView {
   /** t: render time on the server clock. `own` is the truck this client is driving. */
   update(t: number, time: number, dt: number, cam: THREE.Vector3, zoom: number, own: Vehicle | null) {
     for (const c of this.cars) {
+      const prevV = c.v;
       if (own && own.id === c.id) {
         c.x = own.x; c.y = own.y; c.z = own.z;
         c.yaw = own.yaw; c.pitch = own.pitch; c.roll = own.roll;
@@ -934,6 +1024,10 @@ export class VehicleView {
         }
         c.v = lerp(A.r.v, B.r.v, k); c.steer = lerp(A.r.steer, B.r.steer, k);
         c.slip = 0;
+      }
+      if (dt > 0) {
+        const rawAccel = c.dead ? 0 : clamp((c.v - prevV) / Math.max(dt, 1 / 240), -18, 18);
+        c.accel += (rawAccel - c.accel) * (1 - Math.exp(-10 * dt));
       }
       const d = Math.hypot(c.x - cam.x, c.z - cam.z) / zoom;
       const vis = d < this.far;
@@ -961,6 +1055,7 @@ export class VehicleView {
       if (c.body!.material !== mat) {
         c.body!.material = mat;
         c.wheels.forEach((w) => (w.material = mat));
+        if (c.bars) (c.bars.children[0] as THREE.Mesh).material = mat;
       }
       if (c.dead && !c.deadAt) c.deadAt = time;
       if (near && !S.boat) this.spring(c, dt);
@@ -979,6 +1074,12 @@ export class VehicleView {
       // smooth visual steering-rack response so front wheels turn naturally instead of snapping
       c.visSteer += (c.steer - c.visSteer) * (1 - Math.exp(-13 * Math.max(dt, 0.001)));
       const steerAng = S.boat ? c.visSteer * 0.5 : -c.visSteer * lerp(0.58, 0.17, clamp(Math.abs(c.v) / 26, 0, 1));
+      if (c.bars) {
+        c.bars.visible = near;
+        const spec = BAR_SPEC[c.type]!;
+        c.bars.rotation.set(spec.rake, steerAng, 0);
+        (c.bars.children[0] as THREE.Mesh).castShadow = d < 160;
+      }
       const speedNorm = clamp(Math.abs(c.v) / 10, 0, 1);
       for (let i = 0; i < c.wheels.length; i++) {
         const w = c.wheels[i];
@@ -1061,8 +1162,33 @@ export class VehicleView {
     else vehicleToWorld(c, s[0], s[1], s[2], out);
     return true;
   }
+  /** Live vehicle attitude, steering, speed and longitudinal acceleration for rider pose animation. */
+  pose(id: number): { yaw: number; pitch: number; roll: number; steer: number; speed: number; accel: number } | null {
+    const c = this.cars[id];
+    if (!c) return null;
+    return {
+      yaw: c.yaw,
+      pitch: c.pitch + (c.sus.on ? c.sus.p : 0),
+      roll: c.roll + (c.sus.on ? c.sus.r : 0),
+      steer: c.visSteer,
+      speed: c.v,
+      accel: c.accel,
+    };
+  }
+  /** Exact world-space position of the left (-1) or right (+1) handlebar grip for bikes, sidecars and tuk-tuks. */
+  gripWorld(id: number, side: -1 | 1, out: { x: number; y: number; z: number }): boolean {
+    const c = this.cars[id];
+    const spec = c ? BAR_SPEC[c.type] : undefined;
+    if (!c || !c.g || !c.bars || !spec) return false;
+    c.g.updateMatrixWorld(true);
+    V0.set(side * spec.gripLocal[0], spec.gripLocal[1], spec.gripLocal[2]).applyMatrix4(c.bars.matrixWorld);
+    out.x = V0.x;
+    out.y = V0.y;
+    out.z = V0.z;
+    return true;
+  }
   dispose() {
-    this.skins.forEach((s) => (s.near.dispose(), s.far.dispose(), s.wheel.dispose()));
+    this.skins.forEach((s) => (s.near.dispose(), s.far.dispose(), s.wheel.dispose(), s.bars?.dispose()));
     this.mats.forEach((m) => m.dispose());
     this.burnt.dispose();
     this.group.removeFromParent();
