@@ -132,6 +132,7 @@ export function Settings({ s, onS, inMatch = false }: { s: ControlSettings; onS:
           <h3>ไมค์และเสียงคุยทีม</h3>
           {Row('เสียงเพื่อนในทีม', 'ระดับเสียงของเพื่อนร่วมทีมที่พูดผ่านไมค์ในแมตช์ออนไลน์', <Slider name="เสียงเพื่อนในทีม" value={s.audioMix.voice} min={0} max={100} step={1} show={(v) => `${v}%`} onChange={(v) => mix('voice', v)} />)}
           {Row('ระดับเสียงไมค์', 'ความดังของไมโครโฟนคุณที่ส่งไปหาเพื่อนในทีม (ปรับเพิ่มได้ถึง 200% ถ้าไมค์เบา)', <Slider name="ระดับเสียงไมค์" value={s.audioMix.mic ?? 100} min={0} max={200} step={5} show={(v) => `${v}%`} onChange={(v) => mix('mic', v)} />)}
+          {Row('เครดิตเสียง', 'ชื่อผู้อัดเสียงจริงที่ใช้ในเกม', <a className="lk" href="/assets/br/snd-credits.txt" target="_blank" rel="noreferrer">เปิดดู</a>)}
         </>}
         {tab === 'hud' && <>
           <h3>เป้าเล็ง</h3>

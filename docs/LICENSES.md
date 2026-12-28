@@ -1,6 +1,6 @@
 # หลักฐานสิทธิ์ใช้งานของทุกอย่างในเกม
 
-ปรับปรุงล่าสุด 25 ธันวาคม 2026 ไฟล์ที่แจกให้ผู้เล่นอยู่ใน `public/` และ `src/br/ui/fonts/`
+ปรับปรุงล่าสุด 28 ธันวาคม 2026 ไฟล์ที่แจกให้ผู้เล่นอยู่ใน `public/` และ `src/br/ui/fonts/`
 กติกา: ใช้เฉพาะของที่ทำเอง CC0 สาธารณสมบัติ หรือสัญญาที่ให้ใช้เชิงพาณิชย์ได้ ไม่ใช้ของที่ห้ามขาย (NC) หรือบังคับเปิดซอร์สตาม (SA, GPL)
 ไม่มีเสียง โมเดล ภาพ หรือเพลงจาก PUBG, Special Force หรือเกมอื่น
 
@@ -14,7 +14,7 @@
 | เขาหินปูน น้ำ ฝน ไฟ ควัน | `karst.ts`, `materials.ts`, `stormView.ts`, `fx.ts` |
 | ชุดซานต้า หมวก เครา ช่อฮอลลี่ สีปืนลูกกวาด การ์ดของขวัญ | `src/br/client/festive.ts`, `guns.ts` (`candy`), `src/br/ui/Gift.tsx` |
 | ลายผ้า ป้ายร้าน ป้ายถนน แผนที่เดินเรือ | `avatar.ts`, `signs.ts`, `mapImage.ts` |
-| เครื่องยนต์และแตรของรถทุกคันและเรือ | `src/br/client/motor.ts` คำนวณเอง (กระบะกับสองแถวผสมเสียงเครื่องรถจริงในข้อ 4) |
+| เสียงเครื่องที่คำนวณเอง | `src/br/client/motor.ts` ผสมใต้เสียงจริงของเรือหางยาว และใช้แทนเมื่อโหลดเสียงจริงไม่ได้ |
 | ไก่ขัน เพลงรถพุ่มพวง เสียงเมนู | `src/br/client/thai.ts`, `uiSound.ts`, `audio.ts` |
 | คลื่นและฟองท้ายเรือ | `src/br/client/wake.ts` |
 | กระสุนแฉลบ ไฟไหม้ | `tools/br-snd/build.py` ฟังก์ชัน `ricochet`, `blaze` |
@@ -49,6 +49,34 @@
 | ระเบิด เศษหิน โคลน น้ำกระเซ็น ผู้ติดเชื้อ | ชุด CC0 ของ rubberduck และ Kenney (kenney.nl) | CC0 1.0 | `Robj1925/free-sfx-library` commit 813cc8a ไฟล์ `LICENSE-NOTES.md` | 24 ธ.ค. 2026 |
 | เสียงคำรามของระเบิด | explosion2.wav โดย IdkMrGarcia (freesound.org) | CC0 1.0 | ผ่าน `Deases/GunLib` commit 4725b02 | 24 ธ.ค. 2026 |
 | ลม | felix.blume (freesound.org 217506 และ 711106) | CC0 1.0 | ผ่าน `rafaelmardojai/blanket` commit 88127f2 และ `funcoder/omarchy-ambient` commit 2686c86 | 24 ธ.ค. 2026 |
+
+### เครื่องยนต์ แตร และน้ำข้างเรือ (`snd-mot.bin` สร้างด้วย `tools/br-snd/motor.py`)
+เปิดหน้าสัญญาของทุกไฟล์แล้วเมื่อ 28 ธ.ค. 2026 ไฟล์ดึงผ่าน repo ที่ระบุ: M = `bendyline/molen` ee680d55 (ทั้งชุดอุทิศเป็น CC0), H = `KartikLabhshetwar/honk-saigon` 71c7817 (Apache 2.0 เสียงเป็น CC0), E = `karolpiczak/ESC-50` (ใช้เฉพาะไฟล์ที่ผู้อัดให้ CC0 หรือ CC BY ตามหน้าต้นทาง ไม่ได้ใช้ตัวชุดข้อมูล)
+
+| ใช้กับ | ที่มา | สัญญา | หลักฐาน | ผ่าน |
+|---|---|---|---|---|
+| มอเตอร์ไซค์ และซาเล้งตอนเดินเบา | Suzuki_Gixxer_150cc โดย Singular_Estudio | CC0 1.0 | https://freesound.org/people/Singular_Estudio/sounds/510227/ | H |
+| มอเตอร์ไซค์ และซาเล้งรอบสูง | Single Cylinder Motorcycle โดย richwise | CC0 1.0 | https://freesound.org/people/richwise/sounds/361407/ | H |
+| ซาเล้ง | Jerry Honda 125 slow follow & ride off โดย 3bagbrew | CC0 1.0 | https://freesound.org/people/3bagbrew/sounds/574325/ | H |
+| เสียงสตาร์ตเท้า | Jerry Honda 125 Kickstart & ride off โดย 3bagbrew | CC0 1.0 | https://freesound.org/people/3bagbrew/sounds/574322/ | H |
+| ตุ๊กตุ๊กรอบต่ำ อัดบนตุ๊กตุ๊กในไทย | Thailand tuk tuk motorcycle taxi on board โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/177755/ | M |
+| ตุ๊กตุ๊กรอบกลาง | Vespa Driving โดย derjuli | CC0 1.0 | https://freesound.org/people/derjuli/sounds/448130/ | H |
+| ตุ๊กตุ๊กรอบสูง | kinetic honda โดย rsn267 | CC0 1.0 | https://freesound.org/people/rsn267/sounds/277266/ | H |
+| กระบะเดินเบา | engine idle van diesel exhaust โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/453995/ | M |
+| กระบะรอบต่ำ | Diesel-drive2 โดย fastson | CC0 1.0 | https://freesound.org/people/fastson/sounds/243773/ | E |
+| สองแถวและรถพุ่มพวงเดินเบา | school bus old rattly idle โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/450808/ | M |
+| กระบะ สองแถว รถพุ่มพวง รอบกลางถึงสูง | Diesel bus pulling away โดย pnwheeler | CC0 1.0 | https://freesound.org/people/pnwheeler/sounds/831721/ | M |
+| **เรือหางยาวรอบต่ำ (ต้องให้เครดิต)** | samurai_tailpipe โดย tim.kahn (Corsica_S) | **CC BY 4.0** | https://freesound.org/people/Corsica_S/sounds/106015/ | E |
+| เรือหางยาวรอบสูง | outboard motor boat onboard high speed โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/637744/ | M |
+| น้ำข้างเรือ | Sailing boat, bow wave โดย Pfannkuchn | CC0 1.0 | https://freesound.org/people/Pfannkuchn/sounds/360631/ | M |
+| แตรกระบะ | Recent Car Horn #2 โดย Denis Chardonnet | CC0 | https://bigsoundbank.com/recent-car-horn-2-s0258.html | M |
+| แตรสองแถว | Recent Car Horn #7 โดย Joseph Sardin | CC0 | https://bigsoundbank.com/recent-car-horn-7-s0969.html | M |
+| แตรตุ๊กตุ๊ก | Car horn #4 โดย Denis Chardonnet | CC0 | https://bigsoundbank.com/car-horn-4-s0260.html | M |
+| แตรมอเตอร์ไซค์ | simson klakson โดย 13FPanska_Mikova_Adela | CC0 1.0 | https://freesound.org/people/13FPanska_Mikova_Adela/sounds/378351/ | M |
+| แตรซาเล้ง | jawa klakson โดย 13FPanska_Mikova_Adela | CC0 1.0 | https://freesound.org/people/13FPanska_Mikova_Adela/sounds/378336/ | M |
+
+CC BY 4.0 ต้องบอกชื่อผู้อัด สัญญา และว่าแก้อะไร เกมบอกไว้ใน `snd-credits.txt` ซึ่งเปิดได้จาก ตั้งค่า > เสียง > เครดิตเสียง ห้ามเอาลิงก์นี้ออกตราบที่ยังใช้ไฟล์นี้
+ตัดออกเพราะที่มาไม่ชัด: engine2_up (freesound 186962 ตัดมาจากไฟล์คนอื่นที่ไม่บอกชื่อ) และ Kèn Xe Xưa Ngắn (615566 ตัดมาจากไฟล์ของคนอื่น)
 
 ก่อนหน้านี้มีเสียงระเบิด กระสุนแฉลบ ไฟ และลมหนาวบางส่วนจากเกมเปิดซอร์ส Warfork กับ Red Eclipse แม้จะเป็น CC0 ก็ถอดออกแล้วเมื่อ 25 ธ.ค. 2026 ตามกติกาว่าไม่ใช้เสียงจากเกมอื่น แล้วสังเคราะห์เองแทน
 วิธีผสมเสียงอยู่ใน `tools/br-snd/build.py` และ `fetch.sh` รายชื่อผู้อัดแนบไปกับเกมที่ `public/assets/br/snd-credits.txt`

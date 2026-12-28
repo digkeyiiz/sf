@@ -222,6 +222,9 @@ QR สำหรับเข้าห้อง|QR code to join
 ไปด้วยกัน {0} คน|{0} going together
 เพื่อนยังเล่นรอบนี้อยู่|Friends are still playing
 รอ {0} กดเริ่ม|Waiting for {0} to start
+เครดิตเสียง|Sound credits
+ชื่อผู้อัดเสียงจริงที่ใช้ในเกม|The people who recorded the sounds in the game
+เปิดดู|Open
 เตรียมเกม {0}%|Preparing {0}%
 พร้อมแล้ว ที่ว่างในทีมเติมด้วยบอท|Ready. Bots fill the empty seats
 พบแมตช์แล้ว|Match found

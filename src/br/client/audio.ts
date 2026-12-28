@@ -4,7 +4,7 @@ import { angDiff, clamp, lerp } from '../shared/rng';
 import type { Car } from './vehicles';
 import type { GunId } from '../shared/items';
 import { Ears, type Ground } from './sound3d';
-import { clip, decodeBank, pick } from './bank';
+import { clip, decodeBank, pick, type Clip } from './bank';
 import { grocer, rooster } from './thai';
 import { MAKES, MAKE_OF, hornOf, revolve, type Make } from './motor';
 import { VEHICLES } from '../shared/vehicle';
@@ -36,8 +36,12 @@ export interface AudioScene {
   eerie?: number;
 }
 interface Loop { src: AudioScheduledSourceNode[]; f: BiquadFilterNode; g: GainNode; p: StereoPannerNode; rec: boolean }
-interface Engine { car: number; make: Make | null; loops: Array<{ s: AudioBufferSourceNode; g: GainNode; rpm: number }>; lo: { s: AudioBufferSourceNode; g: GainNode } | null; hi: { s: AudioBufferSourceNode; g: GainNode } | null; n: AudioBufferSourceNode; f: BiquadFilterNode; nf: BiquadFilterNode; ng: GainNode; g: GainNode; p: StereoPannerNode; rpm: number; gear: number; cut: number; load: number; d: number; dop: number }
+interface Engine { car: number; make: Make | null; loops: Array<{ s: AudioBufferSourceNode; g: GainNode; rpm: number; own: number }>; lo: { s: AudioBufferSourceNode; g: GainNode } | null; hi: { s: AudioBufferSourceNode; g: GainNode } | null; n: AudioBufferSourceNode; f: BiquadFilterNode; nf: BiquadFilterNode; ng: GainNode; g: GainNode; p: StereoPannerNode; rpm: number; gear: number; cut: number; load: number; d: number; dop: number; wet: number }
+/** One engine speed: `rpm` when played as it is, `own` where it is at its most natural. */
+interface Ring { b: AudioBuffer; rpm: number; own: number }
 const MOTOR = 32000;
+/** Idle and flat out, turns a minute. */
+const REVS: Record<Make, [number, number]> = { truck: [850, 3900], bus: [790, 3700], cub: [1400, 6300], bike: [1350, 7000], tuk: [1250, 5000], tail: [1000, 4150] };
 
 /** Everything that keeps the island from being silent: wind, leaves, surf, insects, birds, roosters and engines. Recorded where the bank has it, synthesised until then. */
 export class BrAudio {
@@ -60,8 +64,8 @@ export class BrAudio {
   private skid!: Loop;
   private speaker!: { g: GainNode; f: BiquadFilterNode; p: StereoPannerNode; s: AudioBufferSourceNode };
   private own: { cock: AudioBuffer } | null = null;
-  /** engines and horns, built in a worker while the match loads */
-  private parts = new Map<Make, { loops: AudioBuffer[]; horn: AudioBuffer | null }>();
+  /** engines and horns: recorded, or built in a worker where the recordings did not come through */
+  private parts = new Map<Make, { loops: Ring[]; horn: Clip | null; rec: boolean }>();
   private forge: Worker | null = null;
   private cock = 9;
   private engines: Engine[] = [];
@@ -161,13 +165,31 @@ export class BrAudio {
   }
   private build() {
     const ctx = this.ctx!;
+    void decodeBank(ctx, ['mot']).then(() => {
+      if (this.dead) return;
+      for (const kind of Object.keys(MAKES) as Make[]) {
+        const loops: Ring[] = [];
+        for (let i = 0; ; i++) {
+          const c = clip(`mot.${kind}.${i}`);
+          if (!c?.turn) break;
+          loops.push({ b: c.buf, rpm: c.turn[0], own: c.turn[1] });
+        }
+        if (loops.length > 1) this.parts.set(kind, { loops, horn: clip(`horn.${kind}`), rec: true });
+      }
+      if (this.parts.size < Object.keys(MAKES).length) this.compute();
+    });
+  }
+  private compute() {
+    const ctx = this.ctx!;
     const keep = (m: { kind: Make; loops: Float32Array[]; horn: Float32Array | null }) => {
       const b = (d: Float32Array) => {
         const x = ctx.createBuffer(1, d.length, MOTOR);
         x.copyToChannel(d as Float32Array<ArrayBuffer>, 0);
         return x;
       };
-      this.parts.set(m.kind, { loops: m.loops.map(b), horn: m.horn && b(m.horn) });
+      if (this.parts.has(m.kind)) return;
+      const horn = m.horn && b(m.horn);
+      this.parts.set(m.kind, { loops: m.loops.map((l, i) => ({ b: b(l), rpm: MAKES[m.kind].rpm[i], own: MAKES[m.kind].rpm[i] })), horn: horn && { buf: horn, off: 0, sec: horn.duration }, rec: false });
     };
     // no workers here: one kind per idle moment
     const here = () => {
@@ -360,13 +382,14 @@ export class BrAudio {
       const vr = own || dt <= 0 ? 0 : clamp((q.d - e.d) / dt, -45, 45);
       e.d = q.d;
       e.dop += (340 / (340 + vr) - e.dop) * Math.min(1, dt * 6);
-      const B = MAKES[kind].rpm;
-      const n = B[0] + (B[3] * 1.06 - B[0]) * e.rpm + Math.sin(this.t * 7.3 + q.c.id) * 16 * (1 - load) + Math.sin(this.t * 2.1) * 10;
+      const [low, top] = REVS[kind];
+      const n = low + (top - low) * e.rpm + Math.sin(this.t * 7.3 + q.c.id) * 16 * (1 - load) + Math.sin(this.t * 2.1) * 10;
       const rec = e.lo && e.hi && (kind === 'truck' || kind === 'bus');
       // from loop to loop, each bent only as far as it stays natural
       let at = 0;
-      while (at < 2 && n > B[at + 1]) at++;
-      const x = clamp(Math.log(n / B[at]) / Math.log(B[at + 1] / B[at]), 0, 1);
+      const L = e.loops;
+      while (at < L.length - 2 && n > L[at + 1].own) at++;
+      const x = L.length > 1 ? clamp(Math.log(n / L[at].own) / Math.log(L[at + 1].own / L[at].own), 0, 1) : 0;
       e.loops.forEach((l, i) => {
         const g = i === at ? Math.cos((x * Math.PI) / 2) : i === at + 1 ? Math.sin((x * Math.PI) / 2) : 0;
         this.to(l.g.gain, g * (rec ? 0.75 : 1.25), 0.04);
@@ -374,7 +397,7 @@ export class BrAudio {
       });
       if (e.lo && e.hi) {
         // the recorded car engine carries the two trucks together with their own diesel
-        const m = (n / B[3]) * 5400;
+        const m = (n / top) * 5700;
         const k = clamp((m - 2500) / 1700, 0, 1);
         this.to(e.lo.s.playbackRate, clamp(m / 2010, 0.4, 2.2) * e.dop, 0.03);
         this.to(e.hi.s.playbackRate, clamp(m / 5040, 0.4, 2.2) * e.dop, 0.03);
@@ -387,7 +410,7 @@ export class BrAudio {
       this.to(e.f.frequency, clamp((420 + bright * (0.22 + 0.78 * load) * (0.45 + 0.55 * e.rpm)) * air, 180, 16000), 0.06);
       this.to(e.nf.frequency, boat ? 900 + e.rpm * 1500 : 500 + e.rpm * 900, 0.08);
       // water torn up by the propeller, or the fan and the intake
-      this.to(e.ng.gain, boat ? 0.12 + 0.55 * clamp(v / 12, 0, 1) + 0.2 * load : 0.02 + 0.06 * load * e.rpm, 0.1);
+      this.to(e.ng.gain, boat ? (0.12 + 0.55 * clamp(v / 12, 0, 1) + 0.2 * load) * e.wet : 0.02 + 0.06 * load * e.rpm, 0.1);
       const LOUD = { truck: 0.32, bus: 0.36, cub: 0.32, bike: 0.34, tuk: 0.4, tail: 0.6 }[kind];
       const vol = own ? LOUD * 0.62 : (LOUD * 1.25) / (1 + (q.d / (boat ? 34 : 24)) ** 1.7);
       this.to(e.g.gain, vol * (0.42 + 0.33 * load + 0.25 * e.rpm) * (s.indoor && !own ? 0.6 : 1) * clamp((230 - q.d) / 40, 0, 1), 0.08);
@@ -415,7 +438,19 @@ export class BrAudio {
       l.g.disconnect();
     }
     e.make = kind;
-    e.loops = P.loops.map((b, i) => ({ ...this.turning(b, e.f), rpm: MAKES[kind].rpm[i] }));
+    e.loops = P.loops.map((l) => ({ ...this.turning(l.b, e.f), rpm: l.rpm, own: l.own }));
+    // under a boat's stern the water itself, not noise shaped like it
+    const wash = kind === 'tail' ? clip('mot.wash') : null;
+    if (e.n.buffer !== (wash?.buf ?? this.noise)) {
+      e.n.stop();
+      e.n.disconnect();
+      e.n = this.ctx!.createBufferSource();
+      e.n.buffer = wash?.buf ?? this.noise;
+      e.n.loop = true;
+      e.n.connect(e.nf);
+      e.n.start(0, Math.random() * 4);
+    }
+    e.wet = wash ? 1.8 : 1;
   }
   private turning(b: AudioBuffer, to: AudioNode) {
     const ctx = this.ctx!;
@@ -451,7 +486,7 @@ export class BrAudio {
     n.connect(nf).connect(ng).connect(g);
     f.connect(g).connect(p).connect(this.sfx);
     n.start();
-    return { car: -1, make: null, loops: [], lo: rec('eng.lo'), hi: rec('eng.hi'), n, f, nf, ng, g, p, rpm: 0.2, gear: 0, cut: 0, load: 0.2, d: 0, dop: 1 };
+    return { car: -1, make: null, loops: [], lo: rec('eng.lo'), hi: rec('eng.hi'), n, f, nf, ng, g, p, rpm: 0.2, gear: 0, cut: 0, load: 0.2, d: 0, dop: 1, wet: 1 };
   }
 
   // ------------------------------------------------------------ one-shots
@@ -672,9 +707,11 @@ export class BrAudio {
   /** `at`: somebody else's engine, somewhere else. */
   starter(type = 0, at?: { x: number; y: number; z: number }) {
     if (!this.boot()) return;
-    const c = clip('car.start');
-    // a small engine spins up faster and higher
-    if (c) return this.ears()?.play(c, at ? 0.42 / (1 + (Math.hypot(at.x - this.cam.x, at.z - this.cam.z) / 16) ** 1.4) : 0.5, at ? at.x : null, at?.y ?? 0, at?.z ?? 0, { wet: at ? 0.14 : 0.05, delay: 0.25, rate: { truck: 1, bus: 0.92, cub: 1.55, bike: 1.6, tuk: 1.4, tail: 0.86 }[MAKE_OF[type] ?? 'truck'] });
+    const kind = MAKE_OF[type] ?? 'truck';
+    // the two motorcycles are kicked to life, the others turned over by a starter; a small one spins faster and higher
+    const kick = kind === 'cub' || kind === 'bike' ? clip('kick') : null;
+    const c = kick ?? clip('car.start');
+    if (c) return this.ears()?.play(c, at ? 0.42 / (1 + (Math.hypot(at.x - this.cam.x, at.z - this.cam.z) / 16) ** 1.4) : 0.5, at ? at.x : null, at?.y ?? 0, at?.z ?? 0, { wet: at ? 0.14 : 0.05, delay: 0.25, rate: kick ? (kind === 'cub' ? 0.94 : 1.04) : { truck: 1, bus: 0.92, cub: 1.55, bike: 1.6, tuk: 1.4, tail: 0.86 }[kind] });
     if (at) return;
     const t = this.ctx!.currentTime + 0.18;
     for (let i = 0; i < 4; i++) this.tone(t + i * 0.09, 0.08, 'sawtooth', 95, 120, 0.12);
@@ -687,7 +724,7 @@ export class BrAudio {
     if (!b) return;
     const d = x === null ? 0 : Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z);
     if (d > 320) return;
-    this.ears()?.play({ buf: b, off: 0, sec: b.duration }, x === null ? 0.34 : 0.7 / (1 + (d / 34) ** 1.5), x, y + 0.6, z, { cut: x === null ? 6500 : 700 + 12000 / (1 + (d / 60) ** 1.5), wet: x === null ? 0.12 : 0.2 + Math.min(0.4, d / 300), far: d > 80, tag: 'horn', most: 3, rate: 0.99 + ((type * 7) % 5) * 0.005 });
+    this.ears()?.play(b, x === null ? 0.34 : 0.7 / (1 + (d / 34) ** 1.5), x, y + 0.6, z, { cut: x === null ? 6500 : 700 + 12000 / (1 + (d / 60) ** 1.5), wet: x === null ? 0.12 : 0.2 + Math.min(0.4, d / 300), far: d > 80, tag: 'horn', most: 3, rate: 0.99 + ((type * 7) % 5) * 0.005 });
   }
   /** A tyre lets go: a flat bang and the air behind it. */
   flat(x: number, y: number, z: number) {

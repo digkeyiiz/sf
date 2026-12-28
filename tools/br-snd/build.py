@@ -523,6 +523,11 @@ if __name__ == '__main__':
         out[g] = {'size': len(blob), 'clips': idx}
     # the browser keeps the big files for days: a new mix gets a new address
     out['v'] = hashlib.sha1(b''.join(mp3[k] for k in sorted(mp3))).hexdigest()[:8]
+    # engines and horns are made by motor.py and stay as they are
+    old = json.load(open(f'{OUT}/snd.json'))
+    if 'mot' in old:
+        out['mot'] = old['mot']
+        out['v'] += '.' + old['v'].split('.')[-1]
     json.dump(out, open(f'{OUT}/snd.json', 'w'), separators=(',', ':'))
     print(size, sum(size.values()))
     if '--wav' in sys.argv:
