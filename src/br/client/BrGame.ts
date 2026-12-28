@@ -1671,7 +1671,7 @@ export class BrGame {
     this.hurt *= Math.exp(-2.2 * dt);
     this.audio.update(dt, {
       cam: this.cam.position, yaw: this.yaw, height: this.cam.position.y - Math.max(0, this.world.heightAt(this.cam.position.x, this.cam.position.z)), mode: this.mode, fall: Math.hypot(this.M.vx, this.M.vy, this.M.vz),
-      forest: this.world.maskAt(this.cam.position.x, this.cam.position.z, 1), sea: this.seaNear(), indoor: this.roofed, rain: rainAmt, van: this.nearVan(), yard: this.nearYard(), cars: this.cars.cars, own: this.me?.veh ?? -1, gas: this.drive ? Math.abs(this.wish()[1]) : 0,
+      forest: this.world.maskAt(this.cam.position.x, this.cam.position.z, 1), sea: this.seaNear(), indoor: this.roofed, built: this.built, rain: rainAmt, van: this.nearVan(), yard: this.nearYard(), cars: this.cars.cars, own: this.me?.veh ?? -1, gas: this.drive ? Math.abs(this.wish()[1]) : 0,
       gust: gustAt(this.cam.position.x, this.cam.position.z, this.time) * (1 + stormK * 0.9), night: this.zom ? 1 : 0, eerie: this.zom ? 1 : 0, under: this.cam.position.y < -0.05 && this.world.heightAt(this.cam.position.x, this.cam.position.z) < -0.3,
     });
     const out = this.mode === MODE.ground && this.snap && this.snap.ph === 'play' && stormOver(this.snap.z, this.M.x, this.M.z);
@@ -1722,6 +1722,7 @@ export class BrGame {
   private roofed = 0;
   private iris = 1;
   private seaD = 400;
+  private built = 0;
   private envT = 0;
   /** Cheap, slow probes that only feed the soundscape. */
   private seaNear() {
@@ -1732,6 +1733,13 @@ export class BrGame {
       let d = 400;
       for (let k = 0; k < 8 && d > 40; k++) for (const r of [30, 70, 130, 220]) if (r < d && this.world.heightAt(c.x + Math.cos(k * 0.785) * r, c.z + Math.sin(k * 0.785) * r) < -0.2) d = r;
       this.seaD = d;
+      // houses that throw a shot back, by the angle they fill
+      let b = 0;
+      for (const h of this.world.buildings) {
+        const r = Math.hypot(h.x - c.x, h.z - c.z);
+        if (r < 48) b += (Math.max(h.hw, h.hd) * 2) / Math.max(8, r);
+      }
+      this.built = Math.min(1, b / 1.6);
     }
     return this.seaD;
   }

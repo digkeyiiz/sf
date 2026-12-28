@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Builds the recorded sound bank of the open world: public/assets/br/snd.bin (MP3 clips back to back) and snd.json (index).
-Sources are CC0 / public-domain recordings, listed in CREDITS.txt next to this file; fetch.sh collects them into $RAW.
+Sources are CC0 / public-domain recordings, or CC BY recordings, listed in docs/LICENSES.md; fetch.sh collects them into $RAW.
 Guns are mixed from several microphones of the same shot, the way the big shooters do it: behind the shooter + near,
 near + mid for others, far for the hills.
 """
@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy.signal import butter, sosfilt, resample_poly
 
-RAW = os.environ.get('RAW', '/home/claude/snd/raw')
+RAW = os.environ.get('RAW', '/home/claude/snd/lib/raw')
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/assets/br')
 SR = 44100
 rng = np.random.default_rng(7)
@@ -170,43 +170,59 @@ G = {
     'lm5': dict(b=['D_29', 'D_27', 'D_29'], n=['C_25', 'D_31', 'C_28'], m=['D_24', 'C_31'], f=['D_26', 'C_17'], r=.93, s=(138, 52, .065, .6), d=2.1, L=.8),
     'hm7': dict(b=['U_15', 'W_26', 'U_13'], n=['U_14', 'W_27', 'U_12'], m=['U_19', 'W_22'], f=['U_18', 'W_23'], r=.86, s=(106, 38, .11, .85), d=2.5, L=1.),
 }
-IDX = [0, 0, 1]  # which take of the file each variation uses
+
+
+def muzzle(f, i, dur):
+    """
+    The blast alone. In front of the shooter the round's own crack comes first and the muzzle 12 to 18 ms later; the
+    game plays the crack by itself, when a round really goes past.
+    """
+    x = load(f)
+    o = onsets(x)
+    s = o[i % len(o)]
+    low = np.abs(flt(mono(x[:, s:s + int(.04 * SR)]), 'low', 500))
+    k = int(np.flatnonzero(low > low.max() * .3)[0])
+    s = max(0, s + (k - int(.0022 * SR) if k > .008 * SR else 0) - int(.0015 * SR))
+    y = x[:, s:s + int(dur * SR)].copy()
+    return np.pad(y, ((0, 0), (0, int(dur * SR) - y.shape[1])))
 
 
 def guns():
     for g, c in G.items():
-        L = c['L']
+        L = c['L'] * .82
+        bs, ns = list(dict.fromkeys(c['b'])), list(dict.fromkeys(c['n']))
+        q = c['s']
+        # five different shots: a long burst must not sound like one shot copied
+        for i in range(5):
+            b = take(bs[i % len(bs)] + '.wav', i // len(bs), L * 1.2)
+            n = take(ns[i % len(ns)] + '.wav', i // len(ns), L * 1.2)
+            x = norm(b) * .85 + norm(n) * .55
+            x = pitch(x, c['r'] * [1., 1.012, .99, 1.006, .995][i])[:, :int(L * SR)]
+            x = flt(x, 'high', 30)
+            # the place it is fired in answers with its own sound (tail.*), so the shot itself stays short and hard
+            x = lift(norm(punch(x, .7, 7)), .3, .62, 30)
+            x = body(norm(x), q[2] * .8, .6)
+            x = air(shelf(x, 150, 2.5), 4200, 2.) + sub(x.shape[1], q[0] * 1.1, q[1] * 1.12, q[2] * .85, q[3] * .62)
+            put(f'own.{g}.{i}', norm(fade(sat(norm(x), c['d'] * .78), .4 * L)), 104, 'gun')
         for i in range(3):
-            j = IDX[i]
-            b = take(c['b'][i] + '.wav', j, L * 1.2)
-            n = take(c['n'][i] + '.wav', j, L * 1.2)
-            x = norm(b) * .85 + norm(n) * .5
-            x = pitch(x, c['r'])[:, :int(L * SR)]
-            x = flt(x, 'high', 32)
-            x = lift(norm(punch(x, .5, 9)), .3, .72, 48)
-            x = body(norm(x), c['s'][2] * .8, .62)
-            q = c['s']
-            x = air(shelf(x, 160, 2.5), 4200, 1.5) + sub(x.shape[1], q[0], q[1], q[2] * .8, q[3] * .55)
-            put(f'own.{g}.{i}', norm(fade(sat(norm(x), c['d']), .28 * L)), 112, 'gun')
+            n = mono(norm(take(ns[i % len(ns)] + '.wav', i // len(ns) + 1, 1.1)))
+            m = mono(norm(muzzle(c['m'][i % 2] + '.wav', i // 2, 1.1)))
+            x = pitch(n * .8 + m * .45, c['r'])[:int(min(.8, L) * SR)]
+            x = lift(norm(punch(flt(x, 'high', 34), .5, 7)), .28, .58, 20)
+            x = body(norm(x), q[2] * .7, .5)
+            x = shelf(x, 150, 2.) + sub(len(x), *q) * .35
+            put(f'near.{g}.{i}', norm(fade(sat(norm(x), c['d'] * .72), .35 * L)), 72, 'gun')
         for i in range(2):
-            n = mono(norm(take(c['n'][i] + '.wav', 1 - IDX[i], 1.1)))
-            m = mono(norm(take(c['m'][i % 2] + '.wav', i, 1.1)))
-            x = pitch(n * .8 + m * .45, c['r'])[:int(min(1., L * 1.15) * SR)]
-            x = lift(norm(punch(flt(x, 'high', 36), .35, 8)), .28, .62, 22)
-            x = body(norm(x), c['s'][2] * .7, .5)
-            x = shelf(x, 150, 2.) + sub(len(x), *c['s']) * .3
-            put(f'near.{g}.{i}', norm(fade(sat(norm(x), c['d'] * .85), .3 * L)), 80, 'gun')
+            m = mono(muzzle(c['m'][i % 2] + '.wav', 1 - i, 1.5))
+            f = mono(muzzle(c['f'][i % 2] + '.wav', i, 1.5))
+            x = pitch(norm(m) * .7 + norm(f) * .7, c['r'])[:int(1.2 * SR)]
+            x = lift(norm(flt(x, 'high', 38)), .3, .6, 24)
+            x = body(norm(x), q[2] * .9, .4)
+            put(f'mid.{g}.{i}', norm(fade(sat(norm(flt(x, 'low', 8000, 1)), 1.5), .55)), 60, 'gun')
         for i in range(2):
-            m = mono(take(c['m'][i % 2] + '.wav', 1 - i, 1.7))
-            f = mono(take(c['f'][i % 2] + '.wav', i, 1.7))
-            x = pitch(norm(m) * .7 + norm(f) * .7, c['r'])[:int(1.45 * SR)]
-            x = lift(norm(flt(x, 'high', 40)), .3, .62, 26)
-            x = body(norm(x), c['s'][2] * .9, .4)
-            put(f'mid.{g}.{i}', norm(fade(sat(norm(flt(x, 'low', 9000, 1)), 1.7), .6)), 64, 'gun')
-        for i in range(2):
-            f = mono(take(c['f'][i] + '.wav', 1 - i, 2.6))
+            f = mono(muzzle(c['f'][i] + '.wav', 1 - i, 2.6))
             x = pitch(f, c['r'] * .97)
-            x = lift(norm(flt(flt(x, 'high', 38), 'low', 2600, 1)), .5, .62, 22)
+            x = lift(norm(flt(flt(x, 'high', 34), 'low', 2400, 1)), .5, .62, 22)
             # over the hills the crack is gone and the blast is smeared by every slope it met
             y = x.copy()
             for dl, a in ((.031, .5), (.083, .42), (.19, .36), (.37, .26), (.61, .17)):
@@ -220,6 +236,106 @@ def guns():
         a = take('X_29.wav', [1, 4, 7][i], .8)
         x = lift(norm(flt(a, 'high', 70)), .3, .4, 5)
         put(f'hush.p.{i}', norm(fade(sat(norm(shelf(x, 200, 2)), 1.5)[:, :int(.5 * SR)], .2)), 96, 'gun')
+
+
+def wide(x, sec=.012, amt=.6):
+    """Two different ears for a one-microphone recording: everything after the first instant is smeared another way on each side."""
+    from scipy.signal import fftconvolve
+    n = int(sec * 4 * SR)
+    t = np.arange(n) / SR
+    k = int(.03 * SR)
+    ch = []
+    for _ in range(2):
+        ir = rng.normal(0, 1, n) * np.exp(-t / sec)
+        ir /= np.sqrt((ir ** 2).sum())
+        w = fftconvolve(x, ir)[:len(x)]
+        g = np.minimum(1, np.arange(len(x)) / k) * amt
+        ch.append(x * np.sqrt(1 - g ** 2 * .999) + w * g)
+    return np.stack(ch)
+
+
+def place(hits, diffuse, n):
+    """What walls around a listener do to a clap: `hits` (seconds, level, side, dullness Hz), then `diffuse` (decay, level) in three bands."""
+    ir = np.zeros((2, n))
+    t = np.arange(n) / SR
+    for at, a, side, hz in hits:
+        k = int(at * SR)
+        m = int(.004 * SR)
+        d = flt(np.r_[1., np.zeros(m - 1)], 'low', hz, 1)
+        ir[0, k:k + m] += d[:n - k] * a * np.sqrt(.5 - side * .45)
+        ir[1, k:k + m] += d[:n - k] * a * np.sqrt(.5 + side * .45)
+    for (dec, lv), (lo, hi) in zip(diffuse, ((40, 300), (300, 1800), (1800, 7000))):
+        for c in range(2):
+            y = band(rng.normal(0, 1, n), lo, hi) * np.exp(-t / dec) * np.minimum(1, t / .012)
+            ir[c] += y * lv / np.sqrt((y ** 2).sum())
+    return ir
+
+
+def tails():
+    """
+    The answer of the place a shot is fired in. Out in the woods it is the recording's own: behind the shooter there is
+    nothing for 60 ms, then the tree line of the range comes back and rolls away for two seconds. Other places are the
+    same real shots sent against walls, and for the hills the roll of a real blast in the mountains.
+    """
+    from scipy.signal import fftconvolve
+    roll = load('gates/blast_0.ogg')[0]
+    for size, takes in (('big', [('B_18', 0), ('W_26', 1)]), ('small', [('D_29', 0), ('A_35', 1)])):
+        for i, (f, k) in enumerate(takes):
+            x = flt(take(f + '.wav', k, 3.2), 'high', 45)
+            a = int(.062 * SR)
+            wood = lift(norm(x[:, a:a + int(1.9 * SR)]), .4, .35, 5)
+            low = pitch(roll[int(.11 * SR):], .85)[:wood.shape[1]]
+            wood = norm(wood) + norm(wide(flt(np.pad(low, (0, wood.shape[1] - len(low))), 'low', 420), .02, .7)) * (.55 if size == 'big' else .25)
+            put(f'tail.wood.{size}.{i}', norm(fade(wood, .9, .012), .85), 72, 'gun')
+            shot = x[:, :int(.045 * SR)] * np.cos(np.linspace(0, np.pi / 2, int(.045 * SR))) ** 2
+            shot = np.stack([mono(shot)] * 2)
+            conv = lambda ir, sec: np.stack([fftconvolve(shot[c], ir[c])[:int(sec * SR)] for c in range(2)])
+            # over open ground: thin at first, then the hills
+            n = int(2.9 * SR)
+            r = pitch(roll[int(.11 * SR):], 1. if i else .9)[:n]
+            r = wide(np.pad(r, (0, n - len(r))), .02, .75)
+            y = norm(r) * (.9 if size == 'big' else .6)
+            y[:, :wood.shape[1]] += norm(flt(wood, 'low', 1500, 1)) * .45
+            put(f'tail.open.{size}.{i}', norm(fade(lift(norm(y), .35, .3, 4), 1.4, .02), .8), 64, 'gun')
+            # between houses: single hard slaps from left and right, then a short rattle
+            R = np.random.default_rng(40 + i)
+            hits = [(d * (1 + .1 * R.random()), a_, s_, hz) for d, a_, s_, hz in ((.028, .9, -.8, 7000), (.047, .75, .9, 6000), (.071, .6, -.3, 5000), (.098, .55, .6, 4500), (.139, .42, -.95, 3800), (.187, .34, .8, 3000), (.262, .24, -.5, 2400), (.35, .16, .4, 1800))]
+            y = conv(place(hits, ((.32, 1.1), (.2, .8), (.1, .4)), int(1.3 * SR)), 1.5)
+            y = norm(y)
+            y += norm(flt(wood, 'low', 2200, 1))[:, :y.shape[1]] * .3
+            put(f'tail.town.{size}.{i}', norm(fade(norm(y), .7, .001), .85), 72, 'gun')
+            # under a roof the walls are there within a few thousandths of a second
+            L = (5.2, 3.9, 2.8)
+            src, ear = np.array((2.7, 1.5, 1.45)), np.array((2.5, 1.8, 1.6))
+            hits = []
+            for q in np.ndindex(5, 5, 5):
+                m = np.array(q) - 2
+                if not m.any():
+                    continue
+                im = np.where(m % 2 == 0, m * L + src, (m + 1) * L - src)
+                v = im - ear
+                d = np.linalg.norm(v)
+                b = np.abs(m).sum()
+                hits.append((d / 343, .8 ** b * 1.4 / d, np.clip(v[0] / d, -1, 1), 9000 * .72 ** b))
+            y = conv(place(hits, ((.17, 1.6), (.12, .9), (.06, .4)), int(.6 * SR)), .75)
+            put(f'tail.room.{size}.{i}', norm(fade(sat(norm(shelf(y, 180, 3)), 1.3), .35, .0005), .9), 80, 'gun')
+
+
+def cracks():
+    """Rounds going past: the crack of supersonic ones cut from the far microphones, and slow ones off the USC tapes."""
+    for i, f in enumerate(('D_25', 'W_23', 'B_21', 'C_17', 'U_17')):
+        x = mono(take(f + '.wav', i % 2, .7, .0008))
+        k = int(.0125 * SR)
+        y = np.zeros(int(.5 * SR))
+        y[:k] = x[:k] * np.cos(np.linspace(0, np.pi / 2, k)) ** .5
+        # what the trees gave back of it
+        t = lift(norm(x[int(.07 * SR):int(.07 * SR) + len(y) - k // 2]), .4, .3, 4)
+        y[k // 2:k // 2 + len(t)] += flt(fade(t, .3, .01), 'high', 700) * .2 * np.abs(x[:k]).max()
+        y = flt(y, 'high', 260)
+        put(f'snap.{i}', norm(fade(sat(norm(air(y, 3000, 4)), 1.5), .25, .0003), .95), 72, 'gun')
+    for i in range(4):
+        x = mono(load(f'gates/flyby_{i}.ogg'))
+        put(f'by.{i}', norm(fade(sat(norm(air(flt(x, 'high', 250), 3500, 5)), 1.3), .15, .002), .9), 64, 'gun')
 
 
 def mech():
@@ -329,8 +445,9 @@ def hits():
         mat(f'hit.water.{i}', [(f'splash_{[3, 8, 14][i]:02d}.ogg', 1., 1.1, 0)], .5, drive=1.2)
         mat(f'hit.blood.{i}', [(f'FGHTImpt_PunchHarder_OS_0{i + 2}.ogg', 1., 1.05, 0), (f'GORESqsh_BloodSquishSlimy_OS_0{i + 1}.ogg', .5, 1.2, .01)], .34, lo=5200, drive=1.5)
         mat(f'hit.glass.{i}', [(f'impactGlass_heavy_00{i}.ogg', .8, 1., 0), (f'bfh1_glass_falling_0{i + 1}.ogg', .6, 1., .05)], .7)
-    for i in range(2):
-        put(f'ric.{i}', ricochet(i), 64, 'hit')
+    for i, q in enumerate((2, 3, 4, 6, 8, 9)):
+        x = mono(load(f'tac/ricy_{q:02d}.ogg'))
+        put(f'ric.{i}', norm(fade(sat(norm(flt(x, 'high', 420)), 1.3), .12, .002), .85), 64, 'hit')
     clip('glass', 'GLASBrk_WindowPaneSmallBreak_OS_01.ogg', 'hit', .9, 72, .95, lft=.3)
     for i in range(3):
         clip(f'punch.{i}', f'FGHTImpt_PunchRegular_OS_0{i + 1}.ogg', 'hit', .5, 56, .85)
@@ -355,13 +472,57 @@ def booms():
         y = lift(norm(flt(y, 'high', 24)), .35, .35, 4)
         y = norm(fade(sat(norm(y), drive), dur * .45))
         put(key, y if stereo else mono(y), kbps, grp)
-    for i in range(2):
-        c = ['cannon_02.ogg', 'bang_06.ogg'][i]
-        rock = [f'bfh1_rock_falling_0{i * 2 + q}.ogg' for q in (5, 6)]
-        lay(f'boom.near.{i}', [(c, .9, .8, 0), ('cannon_04.ogg', .75, .70 + i * .07, .004), ('gl_explosion.ogg', .55, .9 - i * .08, .01), ('lowFrequency_explosion_000.ogg', .7, 1. - i * .12, .012),
-                                (rock[0], .22, .9, .32), (rock[1], .2, .8, .55), ('bfh1_rock_falling_09.ogg', .16, .8, .85)], 2.5, 2.6, True, 112)
-        lay(f'boom.mid.{i}', [('gl_explosion.ogg', .8, .72, 0), ('M_23.wav', .8, .7, .0), ('lowFrequency_explosion_000.ogg', .7, .8, .01), ('cannon_04.ogg', .4, .55, .01)], 2.6, 2.2, False, 56, lo=3600)
-    lay('boom.far', [('B_21.wav', 1., .55, 0), ('M_23.wav', .7, .5, .11), ('lowFrequency_explosion_000.ogg', .6, .7, .02)], 3.4, 2., False, 40, lo=900)
+    # real charges: a power station chimney, a brick factory, four kilos of TNT and one with rocks coming down;
+    # the first instant is a rifle beside the microphone, slowed to the size of a blast
+    def blast(key, main, crack, more, dur, grp='hit', kbps=104):
+        n = int(dur * SR)
+        def bring(f, r, pre=30):
+            x = mono(load(f))
+            o = onsets(x[None], .3, .2)
+            return pitch(norm(x[max(0, o[0] - pre):]), r)
+        y = np.zeros(n)
+        def add(x, a, at=0.):
+            k = int(at * SR)
+            m = min(n - k, len(x))
+            y[k:k + m] += x[:m] * a
+        f, r = main
+        x = bring(f, r)
+        add(lift(norm(punch(x, 1.1, 60)), .3, .25, 3.5), 1.)
+        c = pitch(mono(take(crack + '.wav', 0, .6)), .52)
+        add(norm(punch(c, .6, 14)), .95)
+        t = np.arange(n) / SR
+        # the push of air: what a chest feels before the ears are done
+        y += sub(n, 82, 31, .36, .62) + flt(rng.normal(0, 1, n), 'low', 140) * np.exp(-t / .34) * np.minimum(1, t / .01) * .9
+        y = body(norm(y), .11, .55)
+        y = norm(sat(norm(flt(y, 'high', 22)), 1.7))
+        z = wide(y, .016, .6)
+        for f, a, r, at, side in more:
+            x = pitch(norm(mono(load(f))), r)
+            k = int(at * SR)
+            m = min(n - k, len(x))
+            x = x[:m] * np.minimum(1, np.arange(m) / (.05 * SR))
+            z[0, k:k + m] += x * a * np.sqrt(.5 - side * .4)
+            z[1, k:k + m] += x * a * np.sqrt(.5 + side * .4)
+        return put(key, norm(fade(sat(norm(z), 1.25), dur * .42)), kbps, grp)
+    blast('boom.near.0', ('gates/blast_2.ogg', .92), 'B_23', [('gates/collapse_1.ogg', .34, .95, .38, .5), ('bfh1_rock_falling_09.ogg', .16, .8, 1.1, -.7)], 3.)
+    blast('boom.near.1', ('tac/boomnear_01.ogg', .95), 'M_19', [('gates/collapse_0.ogg', .26, 1.05, .5, -.5), ('bfh1_rock_falling_05.ogg', .16, .9, 1.3, .7)], 3.)
+    blast('boom.near.2', ('gates/blast_1.ogg', 1.08), 'W_27', [('tac/boomtnt_01.ogg', .4, .9, .1, .2), ('bfh1_rock_falling_06.ogg', .18, .85, .8, -.6)], 3.)
+    blast('boom.near.3', ('tac/boomtnt_01.ogg', .84), 'O_19', [('gates/collapse_1.ogg', .24, .85, .6, -.4), ('bfh1_rock_falling_07.ogg', .16, .85, 1.2, .6)], 3.)
+    def away(key, parts, dur, lo, kbps, drive=1.8, low=(70, 28, .4, .5)):
+        n = int(dur * SR)
+        y = np.zeros(n)
+        for f, a, r, at in parts:
+            x = pitch(norm(mono(load(f))), r)
+            k = int(at * SR)
+            m = min(n - k, len(x))
+            y[k:k + m] += x[:m] * a
+        y = flt(flt(y, 'low', lo, 1), 'high', 24) + sub(n, *low)
+        put(key, norm(fade(sat(norm(lift(norm(y), .35, .4, 5)), drive), dur * .5, .002)), kbps, 'hit')
+    away('boom.mid.0', [('gates/blast_1.ogg', 1., .9, 0), ('gates/blast_0.ogg', .5, .9, .02)], 3., 3200, 60)
+    away('boom.mid.1', [('tac/boomtnt_01.ogg', 1., .72, 0), ('gates/blast_2.ogg', .6, .8, .01)], 3., 3000, 60)
+    away('boom.mid.2', [('tac/shellhit_02.ogg', 1., .8, 0), ('gates/blast_2.ogg', .7, .7, .03)], 2.8, 3000, 60)
+    away('boom.far.0', [('gates/blast_0.ogg', 1., .72, 0)], 4.2, 900, 40, 1.6, (52, 26, .6, .45))
+    away('boom.far.1', [('gates/blast_1.ogg', .8, .55, 0), ('gates/blast_0.ogg', .8, .62, .12)], 4.2, 800, 40, 1.6, (48, 25, .6, .45))
     clip('smoke', 'thrusterFire_002.ogg', 'hit', 2.4, 40, .6, hp=900, lo=6000)
 
 
@@ -432,54 +593,42 @@ def bed(key, f, at, dur, kbps=48, pk=None, rms=-24, hp=60, lo=0, r=1.):
     put(key, y, kbps, 'amb', False)
 
 
-def ricochet(i):
-    """A slug knocked off its path: a tick on stone, then a whine that tumbles and sinks as it flies away."""
-    R = np.random.default_rng(90 + i)
-    n = int(.62 * SR)
-    t = np.arange(n) / SR
-    f = [3100, 2350][i] * np.exp(-t * [1.5, 1.05][i]) + 260 * np.exp(-t * 26)
-    f *= 1 + .018 * np.sin(2 * np.pi * [31, 23][i] * t + 4 * t)
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    tumble = .62 + .38 * np.sin(2 * np.pi * np.cumsum([118, 87][i] * np.exp(-t * .9)) / SR)
-    whine = (np.sin(ph) + .38 * np.sin(2.004 * ph + .6) + .16 * np.sin(3.01 * ph)) * tumble
-    air = flt(R.standard_normal(n), 'high', 1800) * .22 * tumble
-    y = (whine * .5 + air) * np.minimum(1, t / .006) * np.exp(-t * [6.2, 5.0][i])
-    k = int(.03 * SR)
-    y[:k] += flt(R.standard_normal(k), 'high', 1500) * np.exp(-np.arange(k) / SR * 190) * 1.1
-    return norm(fade(y, .12, .001), .8)
-
-
 def blaze(sec):
-    """Wood on fire: a breathing low roar with sap popping in it. Ends where it begins."""
+    """Wood on fire: recorded crackles end to end over a low roar. Ends where it begins."""
     R = np.random.default_rng(77)
     n = int(sec * SR)
     f = np.fft.rfftfreq(n, 1 / SR)
     spec = lambda a: np.fft.irfft(np.fft.rfft(R.standard_normal(n)) * a, n)
-    roar = spec(np.where((f > 45) & (f < 900), 1 / np.maximum(f, 90) ** .9, 0))
-    hiss = spec(np.where((f > 1500) & (f < 9000), 1 / f ** .35, 0))
+    roar = spec(np.where((f > 45) & (f < 500), 1 / np.maximum(f, 90), 0))
     slow = spec(np.where((f > .3) & (f < 7), 1., 0))
-    slow = 1 + .38 * slow / slow.std()
-    y = roar / roar.std() * np.clip(slow, .25, 2.2) * .13 + hiss / hiss.std() * .014 * np.clip(slow, .3, 2)
-    for _ in range(int(sec * 34)):
-        at, m = R.integers(n), int(R.uniform(.0015, .011) * SR)
-        pop = R.standard_normal(m) * np.exp(-np.arange(m) / m * 5) * min(1.1, .035 * R.pareto(1.35) + .03)
-        y[(at + np.arange(m)) % n] += pop
-    return norm(np.tanh(y * 1.4), .82)
+    y = roar / roar.std() * np.clip(1 + .4 * slow / slow.std(), .2, 2.4) * .1
+    at = 0
+    for q in list(R.permutation(8)) * 3:
+        if at > n - int(.3 * SR):
+            break
+        x = norm(mono(load(f'gates/fire_crackle_{q}.ogg')))
+        m, k = len(x), int(.1 * SR)
+        w = np.minimum(1, np.minimum(np.arange(m), m - 1 - np.arange(m)) / k)
+        y[(at + np.arange(m)) % n] += x * np.sin(w * np.pi / 2) * .6
+        at += m - k
+    return norm(np.tanh(y * 1.3), .82)
 
 
 def beds():
     bed('amb.wood', 'WINDVege_LightWindTreesBirds_LOOP_01.ogg', 4, 22, 56, rms=-22)
     bed('amb.leaf', 'om_wind.ogg', 40, 18, 48, rms=-22, hp=180)
     bed('amb.wind', 'bl_wind.ogg', .4, 13.6, 40, rms=-20, hp=45)
-    bed('amb.birds', 'AMBForst_Forest_LOOP_01.ogg', 12, 24, 48, rms=-26, hp=900)
     bed('amb.sea', 'WATRWave_OceanWaves_LOOP_01.ogg', 1, 26, 48, rms=-20)
-    bed('amb.shore', 'WATRLap_WaterLapping_LOOP_01.ogg', 5, 14, 40, rms=-24, hp=150)
     bed('amb.night', 'AMBForst_Night_LOOP_01.ogg', 24, 16, 48, rms=-24, hp=200)
     bed('amb.rain', 'RAINVege_ForestRain_LOOP_01.ogg', 6, 14, 48, rms=-20, hp=200)
     bed('amb.roof', 'RAINInt_ForestCabinRain_LOOP_01.ogg', 6, 12, 40, rms=-22)
     bed('amb.under', 'AMBUndwtr_Underwater_LOOP_01.ogg', 5, 10, 32, rms=-18, hp=30)
     bed('amb.eerie', 'bl_wind.ogg', .4, 13.6, 40, rms=-22, hp=70, lo=1500, r=.62)
-    put('fire', blaze(3.), 56, 'amb', False)
+    put('fire', blaze(5.), 48, 'amb', False)
+    for i in range(3):
+        x = wide(mono(load(f'gates/thunder_{i}.ogg')), .02, .7)
+        x = lift(norm(shelf(x, 90, 4)), .3, .3, 4)
+        put(f'thunder.{i}', norm(fade(sat(norm(x), 1.4), 2.4, .004)), 48, 'amb')
     bed('eng.lo', 'VEHCar_CarEngineSlow_LOOP_01.ogg', 0, 4.1, 80, rms=-14, hp=28)
     bed('eng.hi', 'VEHCar_CarEngineHigh_LOOP_01.ogg', 0, 3.9, 80, rms=-14, hp=28)
     for i in range(3):
@@ -503,7 +652,7 @@ def encode(a):
 
 ORDER = ['gun', 'step', 'hit', 'voice', 'amb', 'dead']
 if __name__ == '__main__':
-    for f in (guns, mech, steps, hits, booms, voices, beds, dead):
+    for f in (guns, tails, cracks, mech, steps, hits, booms, voices, beds, dead):
         f()
         _cache.clear()
         print(f.__name__, len(BANK), flush=True)

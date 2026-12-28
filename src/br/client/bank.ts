@@ -9,7 +9,7 @@ type Entry = [at: number, size: number, sec: number, onset: number, kept?: numbe
 type Index = Record<Group, { size: number; clips: Record<string, Entry> }> & { v: string };
 export interface Clip { buf: AudioBuffer; off: number; sec: number; turn?: [kept: number, own: number] }
 
-const HARD = /^(own|near|mid|hush|hit|boom\.near|case|step\.(stone|wood|metal))\./;
+const HARD = /^(own|near|mid|hush|hit|snap|boom\.near|case|step\.(stone|wood|metal))\./;
 const BASE = '/assets/br/';
 let index: Promise<Index | null> | null = null;
 const files = new Map<Group, Promise<ArrayBuffer | null>>();

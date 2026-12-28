@@ -17,7 +17,7 @@ const S = new Synth(RATE);
 type Echoes = Record<'room' | 'valley', [Sample, Sample]>;
 const echoes: Promise<Echoes> = new Promise((done) => {
   const here = () => {
-    done({ room: [S.echo(0.55, 0.5, 0), S.echo(0.55, 0.5, 0)], valley: [S.echo(2.4, 0.16, 1), S.echo(2.4, 0.16, 1)] });
+    done({ room: [S.echo(0.55, 0.5, 0), S.echo(0.55, 0.5, 0)], valley: [S.echo(1.5, 0.16, 1), S.echo(1.5, 0.16, 1)] });
     // no workers: one sample per idle moment
     const all = S.all();
     const next = () => !all.next().done && void setTimeout(next, 30);
@@ -44,6 +44,15 @@ fetchBank();
 const ACT: Record<GunId, 'ar' | 'ak' | 'pi'> = { ac5: 'ar', rf5: 'ar', dm7: 'ar', sn8: 'ar', ac7: 'ak', sm9: 'pi', sl9: 'pi', sg12: 'pi', pt9: 'pi', lm5: 'ak', hm7: 'ak' };
 const SHORT: Partial<Record<GunId, 1>> = { sm9: 1, sl9: 1, pt9: 1 };
 
+/** What stands around the listener and throws a shot back: rooms, houses, trees, or nothing before the hills. */
+export type Place = 'room' | 'town' | 'wood' | 'open';
+/** How much of the answer each place gives against the shot itself. */
+const ANSWER: Record<Place, number> = { room: 0.95, town: 0.62, wood: 0.58, open: 0.5 };
+const SMALL: Partial<Record<GunId, 1>> = { sm9: 1, sl9: 1, pt9: 1 };
+
+/** The listener's own guns against each other: a rifle that can cross the island is not as loud as a pistol. */
+const OWN: Record<GunId, number> = { sl9: 0.58, sm9: 0.62, pt9: 0.66, ac5: 0.75, lm5: 0.77, rf5: 0.83, ac7: 0.83, hm7: 0.89, dm7: 0.96, sg12: 1, sn8: 1.12 };
+
 interface Voice { lp: BiquadFilterNode; g: GainNode; p: PannerNode; send: GainNode; src: AudioBufferSourceNode | null; until: number; v: number; at: number; tag: string }
 
 /**
@@ -58,6 +67,12 @@ export class Ears {
   private valley!: GainNode;
   private bus!: GainNode;
   private lastCrack = -1;
+  private spot: Place = 'open';
+  /** the stereo answers of the place still ringing: own shots, those of others, blasts */
+  private rolls: Array<{ s: AudioBufferSourceNode; g: GainNode; at: number; mine: boolean }> = [];
+  /** a loud event leaves the ears less open for a moment; quiet things started then are quieter still */
+  private hitAt = -9;
+  private hitK = 0;
   constructor(private ctx: AudioContext, private out: AudioNode, private at: () => { x: number; y: number; z: number }) {
     this.bus = ctx.createGain();
     this.bus.connect(out);
@@ -109,6 +124,55 @@ export class Ears {
     this.room.gain.setTargetAtTime(k * 0.8, t, 0.2);
     this.valley.gain.setTargetAtTime(0.5 * (1 - k * 0.8), t, 0.2);
   }
+  around(p: Place) {
+    this.spot = p;
+  }
+  /** Something loud went off: `k` 0 to 1. */
+  startle(k: number) {
+    const t = this.ctx.currentTime;
+    this.hitK = Math.max(k, 1 - this.open(t));
+    this.hitAt = t;
+  }
+  /** How open the ears are right now, 1 when nothing has happened. */
+  private open(t = this.ctx.currentTime) {
+    return 1 - this.hitK * Math.exp(-Math.max(0, t - this.hitAt) / 0.4);
+  }
+  /** The place answers a shot or a blast, in stereo and from everywhere. A long burst lets its oldest answers go. */
+  private answer(big: boolean, v: number, mine: boolean, o: { cut?: number; rate?: number; delay?: number; at?: Place } = {}) {
+    const c = pick(`tail.${o.at ?? this.spot}.${big ? 'big' : 'small'}`);
+    if (!c || v < 0.004) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const same = this.rolls.filter((r) => r.mine === mine);
+    if (same.length >= (mine ? 3 : 4)) {
+      const r = same[0];
+      this.rolls.splice(this.rolls.indexOf(r), 1);
+      r.g.gain.setTargetAtTime(0, t, 0.05);
+      r.s.stop(t + 0.3);
+    }
+    const s = ctx.createBufferSource();
+    s.buffer = c.buf;
+    s.playbackRate.value = o.rate ?? 1;
+    const g = ctx.createGain();
+    g.gain.value = v;
+    let f: BiquadFilterNode | null = null;
+    if (o.cut && o.cut < 9000) {
+      f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = o.cut;
+      s.connect(f).connect(g).connect(this.bus);
+    } else s.connect(g).connect(this.bus);
+    const me = { s, g, at: t, mine };
+    this.rolls.push(me);
+    s.onended = () => {
+      s.disconnect();
+      f?.disconnect();
+      g.disconnect();
+      const i = this.rolls.indexOf(me);
+      if (i >= 0) this.rolls.splice(i, 1);
+    };
+    s.start(t + (o.delay ?? 0), c.off);
+  }
   level(v: number) {
     this.bus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
   }
@@ -124,9 +188,10 @@ export class Ears {
     return { buf: b, off: 0, sec: b.duration };
   }
   /** Plays a sound at a point; `null` puts it inside the listener's head. */
-  play(a: Sample | Clip, v: number, x: number | null, y = 0, z = 0, o: { cut?: number; rate?: number; wet?: number; delay?: number; far?: boolean; tag?: string; most?: number; sec?: number; soft?: number } = {}) {
+  play(a: Sample | Clip, v: number, x: number | null, y = 0, z = 0, o: { cut?: number; rate?: number; wet?: number; delay?: number; far?: boolean; tag?: string; most?: number; sec?: number; soft?: number; low?: boolean } = {}) {
     if (v < 0.0025) return;
     const t = this.ctx.currentTime;
+    if (o.low) v *= x === null ? this.open(t) : 0.45 + 0.55 * this.open(t);
     const c0 = o.far ? 20 : 0;
     const c1 = o.far ? this.pool.length : 20;
     let best = this.pool[c0];
@@ -221,13 +286,13 @@ export class Ears {
     const slab = x !== null && Math.abs(y + 1.6 - c.y) > 2.2 ? 1 : 0;
     const w = Math.max(wall, slab * 0.8);
     const k = (1 - d / R) ** 1.35 / (1 + d / 14);
-    const v = K.v * k * (1 - w * 0.5) * (x === null ? 0.32 : 1.25);
+    const v = K.v * k * (1 - w * 0.5) * (x === null ? 0.27 : 1.25);
     this.foot = (this.foot + 1) % 6;
     const soft = gait === 'crouch' || gait === 'crawl';
     const kind = gait === 'crawl' && ground !== 'water' ? 'dirt' : ground;
     const rec = pick(`step.${kind}.${soft || gait === 'walk' ? 'w' : 'r'}`) ?? pick(`step.${kind}.r`);
-    this.play(rec ?? S.stepSample(kind === 'dirt' ? 'sand' : kind, this.foot), rec ? v * 1.15 : v, x, y + 0.05, z, { rate: (soft ? 0.86 : gait === 'sprint' ? 1.06 : 0.97) + Math.random() * 0.08, cut: (soft ? 2600 : 9500) * (1 - w * 0.88) * (1 - 0.6 * (d / R)), wet: 0.12 });
-    if (gait === 'sprint' || gait === 'run') this.play(pick('gear') ?? S.gear(this.foot % 3), v * 0.28, x, y + 1.1, z, { rate: 0.95 + Math.random() * 0.1, cut: 7000 * (1 - w * 0.8), wet: 0.05, delay: 0.05 });
+    this.play(rec ?? S.stepSample(kind === 'dirt' ? 'sand' : kind, this.foot), rec ? v * 1.15 : v, x, y + 0.05, z, { rate: (soft ? 0.86 : gait === 'sprint' ? 1.06 : 0.97) + Math.random() * 0.08, cut: (soft ? 2600 : 9500) * (1 - w * 0.88) * (1 - 0.6 * (d / R)), wet: 0.12, low: true });
+    if (gait === 'sprint' || gait === 'run') this.play(pick('gear') ?? S.gear(this.foot % 3), v * 0.28, x, y + 1.1, z, { rate: 0.95 + Math.random() * 0.1, cut: 7000 * (1 - w * 0.8), wet: 0.05, delay: 0.05, low: true });
   }
   /** Panting after a run. `k` 0 to 1 is how spent the lungs are; close by it gives a hiding player away. */
   pant(k: number, wall: number, x: number | null, y = 0, z = 0) {
@@ -337,7 +402,10 @@ export class Ears {
     const c = quiet ? pick(SHORT[id] ? 'hush.p' : 'hush.r') : pick('own.' + id);
     const rate = 0.985 + Math.random() * 0.03;
     if (!c) return this.play(quiet ? S.hushed(id) : S.report(id), 0.86, null, 0, 0, { wet: inside ? 0.6 : 0.3, rate });
-    this.self(c, quiet ? 0.5 : 0.92, inside ? 0.85 : quiet ? 0.1 : 0.3, rate, inside ? 0.09 : 0);
+    const told = !quiet && !!clip('tail.wood.big.0');
+    this.self(c, quiet ? 0.42 : OWN[id], told ? (inside ? 0.16 : 0.04) : inside ? 0.85 : quiet ? 0.1 : 0.3, rate, inside && !told ? 0.09 : 0);
+    if (!quiet) this.startle(0.55);
+    if (told) this.answer(!SMALL[id], OWN[id] * ANSWER[inside ? 'room' : this.spot] * (SMALL[id] ? 0.72 : id === 'sn8' || id === 'sg12' || id === 'dm7' ? 1.15 : 1), true, { at: inside ? 'room' : this.spot === 'room' ? 'open' : this.spot, rate: 0.96 + Math.random() * 0.08 });
   }
   /**
    * A report heard from where it was fired. Three microphone distances are blended: the snap and weight of one close by,
@@ -367,9 +435,19 @@ export class Ears {
       const cos = (k: number) => Math.cos((k * Math.PI) / 2);
       const sin = (k: number) => Math.sin((k * Math.PI) / 2);
       const open = (1200 + 17000 * air) * (1 - wall * 0.84);
-      if (m < 1) this.play(A, loud * cos(m) * (1 - wall * 0.42), x, y, z, { cut: open, wet: 0.3, rate, tag: 'n' + id, most: 7 });
-      if (m > 0 && f < 1) this.play(B, loud * 1.5 * sin(m) * cos(f) * (1 - wall * 0.36), x, y, z, { cut: open, wet: 0.35, rate, far: d > 70, tag: 'm' + id, most: 5 });
-      if (f > 0) this.play(C, loud * 2.9 * sin(f) * T.boom ** 0.35 * (1 - wall * 0.3), x, y, z, { cut: (700 + 3600 * air) * (1 - wall * 0.5), wet: 0.4, rate, far: true, tag: 'f' + id, most: 4 });
+      // the place around the listener answers by itself, so the echo unit only adds a trace
+      const told = !!clip('tail.wood.big.0');
+      const wet = told ? 0.08 : 0.3;
+      if (m < 1) this.play(A, loud * cos(m) * (1 - wall * 0.42), x, y, z, { cut: open, wet, rate, tag: 'n' + id, most: 7 });
+      if (m > 0 && f < 1) this.play(B, loud * 1.7 * sin(m) * cos(f) * (1 - wall * 0.36), x, y, z, { cut: open, wet, rate, far: d > 70, tag: 'm' + id, most: 5 });
+      if (f > 0) this.play(C, loud * 4.4 * sin(f) * T.boom ** 0.8 * (1 - wall * 0.3), x, y, z, { cut: (700 + 3600 * air) * (1 - wall * 0.5), wet, rate, far: true, tag: 'f' + id, most: 4 });
+      if (told) {
+        // the farther the gun, the more of what arrives has been round the island first
+        const inside = this.spot === 'room';
+        const v = 0.6 * T.boom ** 0.4 * (1 - d / R) ** 0.8 / (1 + d / 190) * (0.35 + 0.65 * clamp(d / 45, 0, 1)) * (inside ? 0.4 : 1) * (1 - wall * 0.25);
+        this.answer(!SMALL[id], v, false, { at: inside ? 'open' : d > 160 && this.spot === 'town' ? 'open' : this.spot, cut: (1100 + 9000 * Math.exp(-d / 170)) * (inside ? 0.35 : 1), rate: 0.94 + Math.random() * 0.1, delay: 0.01 });
+        if (d < 45) this.startle(0.45 * (1 - d / 45));
+      }
       return;
     }
     const near = 1.05 / (1 + (d / 26) ** 1.25);
@@ -386,10 +464,11 @@ export class Ears {
     const d = this.d(x, y, z);
     const R = 1000 * Math.sqrt(k);
     if (d > R) return;
-    const loud = (1.25 * Math.sqrt(k) * (1 - d / R) ** 0.7) / (1 + (d / (42 * Math.sqrt(k))) ** 1.05);
+    const loud = (2.5 * Math.sqrt(k) * (1 - d / R) ** 0.7) / (1 + (d / (46 * Math.sqrt(k))) ** 1.05);
+    if (d < 130) this.startle(0.92 * (1 - d / 130));
     const N = pick('boom.near');
     const M = pick('boom.mid');
-    const F = clip('boom.far');
+    const F = pick('boom.far');
     const rate = (0.94 + Math.random() * 0.1) / k ** 0.12;
     if (!N || !M || !F) return this.play(S.roll('sn8'), loud, x, y, z, { cut: 900 + 9000 * Math.exp(-d / 80), wet: 0.6, rate: 0.6 });
     const m = clamp((d - 25) / 70, 0, 1);
@@ -397,11 +476,13 @@ export class Ears {
     const cos = (q: number) => Math.cos((q * Math.PI) / 2);
     const sin = (q: number) => Math.sin((q * Math.PI) / 2);
     if (m < 1) {
-      if (d < 9) this.self(N, loud * 0.95 * (1 - wall * 0.35), 0.4, rate);
-      else this.play(N, loud * cos(m) * (1 - wall * 0.4), x, y, z, { cut: (2500 + 16000 * Math.exp(-d / 60)) * (1 - wall * 0.85), wet: 0.45, rate });
+      // a wall takes the edge off a blast, not its weight: that comes through the floor
+      if (d < 9 && !wall) this.self(N, loud * 0.95, 0.12, rate);
+      else this.play(N, loud * 1.15 * cos(m) * (1 - wall * 0.2), x, y, z, { cut: (2500 + 16000 * Math.exp(-d / 60)) * (1 - wall * 0.82), wet: 0.15, rate });
     }
-    if (m > 0 && f < 1) this.play(M, loud * 1.15 * sin(m) * cos(f) * (1 - wall * 0.3), x, y, z, { cut: (900 + 6000 * Math.exp(-d / 150)) * (1 - wall * 0.6), wet: 0.5, rate, far: d > 60 });
-    if (f > 0) this.play(F, loud * 2.2 * sin(f), x, y, z, { cut: 1100, wet: 0.5, rate, far: true });
+    if (m > 0 && f < 1) this.play(M, loud * 1.35 * sin(m) * cos(f) * (1 - wall * 0.3), x, y, z, { cut: (900 + 6000 * Math.exp(-d / 150)) * (1 - wall * 0.6), wet: 0.2, rate, far: d > 60 });
+    if (f > 0) this.play(F, loud * 3 * sin(f), x, y, z, { cut: 1300, wet: 0.2, rate, far: true });
+    this.answer(true, 0.75 * Math.min(1.1, loud) ** 0.6 * (1 - d / R), false, { at: this.spot === 'room' ? 'room' : this.spot === 'town' && d < 120 ? 'town' : 'open', cut: 700 + 6000 * Math.exp(-d / 120), rate: 0.8 + Math.random() * 0.08, delay: 0.03 });
   }
   /** The round itself going past: a whip for supersonic ones, a hiss for slow ones, on the side it passed. */
   crack(x: number, y: number, z: number, miss: number, supersonic: boolean) {
@@ -409,16 +490,19 @@ export class Ears {
     if (t - this.lastCrack < 0.02) return;
     this.lastCrack = t;
     const v = clamp(1.05 - miss / 17, 0, 1) ** 1.4;
-    if (supersonic) this.play(S.whip(), v * 0.85, x, y, z, { rate: 0.92 + Math.random() * 0.2, wet: 0.35 });
-    if (miss < 5) this.play(S.hiss(), v * 0.5, x, y, z, { rate: 0.9 + Math.random() * 0.25, wet: 0.05 });
+    const near = clamp(1 - miss / 6, 0, 1);
+    if (supersonic) this.play(pick('snap') ?? S.whip(), v * (0.24 + 0.32 * near), x, y, z, { rate: 0.94 + Math.random() * 0.14, wet: 0.12, cut: 5000 + 13000 * near });
+    // the air closing behind it: only from right beside the ear
+    if (miss < 5) this.play(pick('by') ?? S.hiss(), v * (supersonic ? 0.3 : 0.55), x, y, z, { rate: 0.9 + Math.random() * 0.25, wet: 0.05, delay: supersonic ? 0.008 : 0 });
+    if (miss < 3) this.startle(0.3);
   }
   strike(k: 'dirt' | 'stone' | 'wood' | 'metal' | 'water' | 'blood' | 'glass', x: number, y: number, z: number) {
     const d = this.d(x, y, z);
-    const v = (0.7 * clamp(1 - d / 70, 0, 1) ** 1.2) / (1 + d / 12);
+    const v = (0.85 * clamp(1 - d / 70, 0, 1) ** 1.2) / (1 + d / 12);
     this.play(pick('hit.' + k) ?? S.hit(k === 'glass' ? 'stone' : k), v, x, y, z, { rate: 0.9 + Math.random() * 0.2, wet: 0.2, cut: 15000 / (1 + d / 40), tag: 'hit', most: 7 });
     if ((k === 'metal' || k === 'stone') && Math.random() < 0.24) {
       const r = pick('ric');
-      if (r) this.play(r, v * 0.8, x, y, z, { rate: 0.8 + Math.random() * 0.5, wet: 0.5, delay: 0.015, tag: 'ric', most: 2 });
+      if (r) this.play(r, v * 0.7, x, y, z, { rate: 0.82 + Math.random() * 0.36, wet: 0.5, delay: 0.015, tag: 'ric', most: 2 });
     }
   }
   tyre(x: number, y: number, z: number) {
@@ -428,7 +512,7 @@ export class Ears {
   casing(x: number, y: number, z: number, big: boolean, on: 'stone' | 'grass' | 'metal') {
     const d = this.d(x, y, z);
     const soft = on === 'grass';
-    this.play(pick('case.' + on) ?? S.tink(big, soft), (soft ? 0.06 : 0.17) / (1 + d / 3), x, y, z, { rate: (big ? 0.78 : 1) * (0.92 + Math.random() * 0.2), wet: 0.1, tag: 'case', most: 4 });
+    this.play(pick('case.' + on) ?? S.tink(big, soft), (soft ? 0.06 : 0.17) / (1 + d / 3), x, y, z, { rate: (big ? 0.78 : 1) * (0.92 + Math.random() * 0.2), wet: 0.1, tag: 'case', most: 4, low: true });
   }
   /** A human voice: struck, dying, straining. */
   voice(kind: 'hurt' | 'die' | 'jump', woman: boolean, wall: number, x: number | null, y = 0, z = 0) {
@@ -449,6 +533,7 @@ export class Ears {
 
   // ------------------------------------------------------------ samples
   dispose() {
+    for (const r of this.rolls) r.s.stop();
     for (const q of this.pool) {
       try {
         q.src?.stop();

@@ -14,10 +14,10 @@
 | เขาหินปูน น้ำ ฝน ไฟ ควัน | `karst.ts`, `materials.ts`, `stormView.ts`, `fx.ts` |
 | ชุดซานต้า หมวก เครา ช่อฮอลลี่ สีปืนลูกกวาด การ์ดของขวัญ | `src/br/client/festive.ts`, `guns.ts` (`candy`), `src/br/ui/Gift.tsx` |
 | ลายผ้า ป้ายร้าน ป้ายถนน แผนที่เดินเรือ | `avatar.ts`, `signs.ts`, `mapImage.ts` |
-| เสียงเครื่องที่คำนวณเอง | `src/br/client/motor.ts` ผสมใต้เสียงจริงของเรือหางยาว และใช้แทนเมื่อโหลดเสียงจริงไม่ได้ |
+| เสียงเครื่องที่คำนวณเอง | `src/br/client/motor.ts` ใช้แทนเมื่อโหลดเสียงจริงไม่ได้ |
 | ไก่ขัน เพลงรถพุ่มพวง เสียงเมนู | `src/br/client/thai.ts`, `uiSound.ts`, `audio.ts` |
 | คลื่นและฟองท้ายเรือ | `src/br/client/wake.ts` |
-| กระสุนแฉลบ ไฟไหม้ | `tools/br-snd/build.py` ฟังก์ชัน `ricochet`, `blaze` |
+| เสียงก้องในหมู่บ้านและในห้อง เสียงครางต่ำใต้กองไฟ | `tools/br-snd/build.py` ฟังก์ชัน `tails`, `blaze` (ใช้เสียงปืนและไฟที่อัดจริงเป็นต้นเสียง) |
 | ลายวัสดุอาคารทั้ง 8 ชั้น (`struct_color*.jpg`, `struct_normal*.jpg`) | `tools/br-bake/struct_tex.py` |
 | ระลอกน้ำ กอหญ้า | `tools/br-bake/bake_own.py` |
 | ปูน คอนกรีต กระเบื้อง สังกะสี เหล็ก ถนน ทางดิน เปลือกและใบมะพร้าว ใบกล้วย ก้อนหิน | `tools/br-bake/bake_tex.py`, `bake.js` |
@@ -46,12 +46,31 @@
 |---|---|---|---|---|
 | ปืนทุกกระบอก | The Free Firearm Sound Library, Ben Jaszczak และทีม Still North Media | CC0 1.0 | `buddingmonkey/FreeFirearmsSFXLibrary` commit beb2f40 | 24 ธ.ค. 2026 |
 | ฝีเท้า ปลอกกระสุน เสียงคน ผ้า รถ อากาศ สัตว์ | Oculus Audio Pack ใน Meta Open Sound | CC0 1.0 | `facebookincubator/Meta-open-sound` commit a35af6c | 24 ธ.ค. 2026 |
-| ระเบิด เศษหิน โคลน น้ำกระเซ็น ผู้ติดเชื้อ | ชุด CC0 ของ rubberduck และ Kenney (kenney.nl) | CC0 1.0 | `Robj1925/free-sfx-library` commit 813cc8a ไฟล์ `LICENSE-NOTES.md` | 24 ธ.ค. 2026 |
-| เสียงคำรามของระเบิด | explosion2.wav โดย IdkMrGarcia (freesound.org) | CC0 1.0 | ผ่าน `Deases/GunLib` commit 4725b02 | 24 ธ.ค. 2026 |
+| เศษหินร่วง โคลน น้ำกระเซ็น ผู้ติดเชื้อ | ชุด CC0 ของ rubberduck และ Kenney (kenney.nl) | CC0 1.0 | `Robj1925/free-sfx-library` commit 813cc8a ไฟล์ `LICENSE-NOTES.md` | 24 ธ.ค. 2026 |
 | ลม | felix.blume (freesound.org 217506 และ 711106) | CC0 1.0 | ผ่าน `rafaelmardojai/blanket` commit 88127f2 และ `funcoder/omarchy-ambient` commit 2686c86 | 24 ธ.ค. 2026 |
 
+### ระเบิด กระสุนเฉียด กระสุนแฉลบ ฟ้าผ่า และไฟ (อยู่ใน `snd-gun.bin`, `snd-hit.bin`, `snd-amb.bin`)
+เปิดหน้าสัญญาของทุกไฟล์แล้วเมื่อ 28 ธ.ค. 2026 ไฟล์ที่ตัดแล้วดึงผ่าน repo ที่ระบุ: G = `AnthonE/Gates` bdc4be9f (MIT) T = `bghryct/TacticalCommand` eb903fc5 (ใช้เฉพาะท่อนที่ตัดจากไฟล์ต้นทางไฟล์เดียว สัญญาตามผู้อัด)
+
+| ใช้กับ | ที่มา | สัญญา | หลักฐาน | ผ่าน |
+|---|---|---|---|---|
+| ระเบิด และเสียงก้องของภูเขา | Dynamite explosion in the mountain โดย felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/251401/ | G |
+| ระเบิด (รื้อโรงงานอิฐ) | merrimack-st-demolition โดย alienistcog | CC0 1.0 | https://freesound.org/people/alienistcog/sounds/125937/ | G |
+| ระเบิด (รื้อปล่องโรงไฟฟ้า) | czestochowa zawodzie power plant chimney detonation โดย julujanus | CC0 1.0 | https://freesound.org/people/julujanus/sounds/768370/ | G |
+| ระเบิด ทีเอ็นที 4 กก. | Explosion with debris, authentic โดย sidohzen | CC0 1.0 | https://freesound.org/s/165808/ | T |
+| **ระเบิดใกล้ มีหินปลิว (ต้องให้เครดิต)** | Nearby explosion with debris โดย juskiddink | **CC BY 4.0** | https://freesound.org/s/108641/ | T |
+| **ระเบิดระยะกลาง (ต้องให้เครดิต)** | Ammus, osumia maahan, rapinaa โดย YleArkisto | **CC BY 4.0** | https://freesound.org/s/258206/ | T |
+| **กระสุนแฉลบ (ต้องให้เครดิต)** | Kimmokkeita / Ricochets โดย YleArkisto | **CC BY 4.0** | https://freesound.org/s/401921/ | T |
+| กระสุนเฉียดหัว | SSE Library: BULLETS คลังเสียงของ USC Cinema / Sunset Editorial | CC0 1.0 | https://archive.org/details/SSE_Library_BULLETS | G |
+| เศษอิฐหินร่วงหลังระเบิด | Big falling debris และ Fall debris โดย xkeril | CC0 1.0 | https://freesound.org/people/xkeril/sounds/703247/ และ 703248 | G |
+| ฟ้าผ่า | Thunder 3 ไฟล์ โดย TRP | CC0 1.0 | https://freesound.org/people/TRP/sounds/567945/ , 717907 และ 717888 | G |
+| ไฟไหม้ | fire ambience, flames, crackles โดย ahriik | CC0 1.0 | https://freesound.org/people/ahriik/sounds/508110/ | G |
+
+เสียงแหวกอากาศของกระสุนเร็วกว่าเสียง และเสียงก้องจากแนวป่า ตัดจาก The Free Firearm Sound Library ชุดเดียวกับปืน
+ดูแล้วไม่ใช้: freesound 165911 (เสียงคนทำปากแล้วยืด) 609587 และ 156500 (สังเคราะห์) 320788, 324277, 148840 (ไม่บอกว่าอัดจากไหน) 30932 (เสียงจำลอง) 423711 (ชื่อว่าป่าเขตร้อน แต่อัดที่เนเธอร์แลนด์)
+
 ### เครื่องยนต์ แตร และน้ำข้างเรือ (`snd-mot.bin` สร้างด้วย `tools/br-snd/motor.py`)
-เปิดหน้าสัญญาของทุกไฟล์แล้วเมื่อ 28 ธ.ค. 2026 ไฟล์ดึงผ่าน repo ที่ระบุ: M = `bendyline/molen` ee680d55 (ทั้งชุดอุทิศเป็น CC0), H = `KartikLabhshetwar/honk-saigon` 71c7817 (Apache 2.0 เสียงเป็น CC0), E = `karolpiczak/ESC-50` (ใช้เฉพาะไฟล์ที่ผู้อัดให้ CC0 หรือ CC BY ตามหน้าต้นทาง ไม่ได้ใช้ตัวชุดข้อมูล)
+เปิดหน้าสัญญาของทุกไฟล์แล้วเมื่อ 28 ธ.ค. 2026 ไฟล์ดึงผ่าน repo ที่ระบุ: M = `bendyline/molen` ee680d55 (ทั้งชุดอุทิศเป็น CC0), H = `KartikLabhshetwar/honk-saigon` 71c7817 (Apache 2.0 เสียงเป็น CC0), E = `karolpiczak/ESC-50` (ใช้เฉพาะไฟล์ที่ผู้อัดให้ CC0 หรือ CC BY ตามหน้าต้นทาง ไม่ได้ใช้ตัวชุดข้อมูล), W = `brandocalricia/TOW-MASTERS` 8e5d9f2 (ท่อน 4 วินาทีที่ตัดจากไฟล์ต้นทางไฟล์เดียว)
 
 | ใช้กับ | ที่มา | สัญญา | หลักฐาน | ผ่าน |
 |---|---|---|---|---|
@@ -66,8 +85,9 @@
 | กระบะรอบต่ำ | Diesel-drive2 โดย fastson | CC0 1.0 | https://freesound.org/people/fastson/sounds/243773/ | E |
 | สองแถวและรถพุ่มพวงเดินเบา | school bus old rattly idle โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/450808/ | M |
 | กระบะ สองแถว รถพุ่มพวง รอบกลางถึงสูง | Diesel bus pulling away โดย pnwheeler | CC0 1.0 | https://freesound.org/people/pnwheeler/sounds/831721/ | M |
-| **เรือหางยาวรอบต่ำ (ต้องให้เครดิต)** | samurai_tailpipe โดย tim.kahn (Corsica_S) | **CC BY 4.0** | https://freesound.org/people/Corsica_S/sounds/106015/ | E |
-| เรือหางยาวรอบสูง | outboard motor boat onboard high speed โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/637744/ | M |
+| เรือหางยาวทุกรอบ อัดบนเรือในคลองกรุงเทพ | Long-tail boat โดย zachrau | CC0 1.0 | https://freesound.org/s/232437/ | W |
+| **ผสมเพิ่มในเรือหางยาวรอบต่ำ (ต้องให้เครดิต)** | samurai_tailpipe โดย tim.kahn (Corsica_S) | **CC BY 4.0** | https://freesound.org/people/Corsica_S/sounds/106015/ | E |
+| ผสมเพิ่มในเรือหางยาวรอบสูง | outboard motor boat onboard high speed โดย kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/637744/ | M |
 | น้ำข้างเรือ | Sailing boat, bow wave โดย Pfannkuchn | CC0 1.0 | https://freesound.org/people/Pfannkuchn/sounds/360631/ | M |
 | แตรกระบะ | Recent Car Horn #2 โดย Denis Chardonnet | CC0 | https://bigsoundbank.com/recent-car-horn-2-s0258.html | M |
 | แตรสองแถว | Recent Car Horn #7 โดย Joseph Sardin | CC0 | https://bigsoundbank.com/recent-car-horn-7-s0969.html | M |
@@ -75,10 +95,10 @@
 | แตรมอเตอร์ไซค์ | simson klakson โดย 13FPanska_Mikova_Adela | CC0 1.0 | https://freesound.org/people/13FPanska_Mikova_Adela/sounds/378351/ | M |
 | แตรซาเล้ง | jawa klakson โดย 13FPanska_Mikova_Adela | CC0 1.0 | https://freesound.org/people/13FPanska_Mikova_Adela/sounds/378336/ | M |
 
-CC BY 4.0 ต้องบอกชื่อผู้อัด สัญญา และว่าแก้อะไร เกมบอกไว้ใน `snd-credits.txt` ซึ่งเปิดได้จาก ตั้งค่า > เสียง > เครดิตเสียง ห้ามเอาลิงก์นี้ออกตราบที่ยังใช้ไฟล์นี้
+CC BY 4.0 ต้องบอกชื่อผู้อัด สัญญา และว่าแก้อะไร เกมบอกไว้ใน `snd-credits.txt` ซึ่งเปิดได้จาก ตั้งค่า > เสียง > เครดิตเสียง ห้ามเอาลิงก์นี้ออกตราบที่ยังใช้ไฟล์ CC BY ข้างบน
 ตัดออกเพราะที่มาไม่ชัด: engine2_up (freesound 186962 ตัดมาจากไฟล์คนอื่นที่ไม่บอกชื่อ) และ Kèn Xe Xưa Ngắn (615566 ตัดมาจากไฟล์ของคนอื่น)
 
-ก่อนหน้านี้มีเสียงระเบิด กระสุนแฉลบ ไฟ และลมหนาวบางส่วนจากเกมเปิดซอร์ส Warfork กับ Red Eclipse แม้จะเป็น CC0 ก็ถอดออกแล้วเมื่อ 25 ธ.ค. 2026 ตามกติกาว่าไม่ใช้เสียงจากเกมอื่น แล้วสังเคราะห์เองแทน
+ก่อนหน้านี้มีเสียงระเบิด กระสุนแฉลบ ไฟ และลมหนาวบางส่วนจากเกมเปิดซอร์ส Warfork กับ Red Eclipse แม้จะเป็น CC0 ก็ถอดออกแล้วเมื่อ 25 ธ.ค. 2026 ตามกติกาว่าไม่ใช้เสียงจากเกมอื่น repo ที่ระบุข้างบนใช้เป็นแค่ที่ดึงไฟล์ของผู้อัด ไม่ได้เอาเสียงที่เกมนั้นทำขึ้นเอง
 วิธีผสมเสียงอยู่ใน `tools/br-snd/build.py` และ `fetch.sh` รายชื่อผู้อัดแนบไปกับเกมที่ `public/assets/br/snd-credits.txt`
 
 ## 5. ฟอนต์

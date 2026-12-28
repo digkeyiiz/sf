@@ -22,6 +22,9 @@ export type CrosshairStyle = 'classic' | 'tshape' | 'dot' | 'circle';
 export type GraphicsQuality = 'auto' | 'ultra' | 'high' | 'medium' | 'low';
 export type InputMode = 'auto' | 'desktop' | 'mobile';
 
+/** How far apart the quietest and the loudest sound are: a film in the dark, a quieter room, or the speaker of a phone. */
+export type SoundRange = 'cinema' | 'even' | 'small';
+
 export interface AudioMixSettings {
   master: number; // 0 - 100
   sfx: number; // 0 - 100
@@ -29,6 +32,7 @@ export interface AudioMixSettings {
   ui: number; // 0 - 100
   voice: number; // 0 - 100 (incoming squad voice volume)
   mic?: number; // 0 - 200 (outgoing microphone gain %)
+  range?: SoundRange; // not chosen yet: cinema on a computer, even on a phone
 }
 
 export interface ControlSettings {
@@ -119,6 +123,8 @@ export function resolveTouchControls(inputMode: InputMode): boolean {
   return detectTouchDevice();
 }
 
+export const soundRange = (m: AudioMixSettings): SoundRange => m.range ?? (detectTouchDevice() ? 'even' : 'cinema');
+
 export const DEFAULT_AUDIO_MIX: AudioMixSettings = {
   master: 75,
   sfx: 100,
@@ -187,6 +193,7 @@ export function loadControlSettings(): ControlSettings {
         0,
         Math.min(200, Math.round(Number(rawMix?.mic ?? DEFAULT_AUDIO_MIX.mic ?? 100)))
       ),
+      ...(rawMix?.range && ['cinema', 'even', 'small'].includes(rawMix.range) ? { range: rawMix.range } : {}),
     };
     const quality =
       parsed.graphicsQuality && VALID_QUALITIES.includes(parsed.graphicsQuality)

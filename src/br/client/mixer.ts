@@ -1,7 +1,26 @@
-import type { AudioMixSettings } from '../../shared/controls';
+import { soundRange, type AudioMixSettings, type SoundRange } from '../../shared/controls';
 
 export type Channel = 'sfx' | 'ambience' | 'ui' | 'voice';
 type V3 = { x: number; y: number; z: number };
+
+/**
+ * The end of the line, one setting per way of listening. `thr`, `ratio`: from where loud things are held back and how hard;
+ * `pre`: level going in; `out`: level coming out, less what a browser's compressor adds by itself; `amb`: nature against
+ * everything else. In the cinema almost nothing is held back, so a blast is far louder than a footstep; the speaker of a
+ * phone in a bus has no room for that, and no bass either: what lies under its reach is turned into overtones it can play.
+ */
+const RANGE: Record<SoundRange, { thr: number; knee: number; ratio: number; release: number; pre: number; out: number; amb: number; bass: number }> = {
+  cinema: { thr: -4, knee: 4, ratio: 14, release: 0.14, pre: 1.3, out: 1, amb: 0.5, bass: 0 },
+  even: { thr: -15, knee: 10, ratio: 5, release: 0.2, pre: 1.6, out: 1.3, amb: 0.62, bass: 0 },
+  small: { thr: -20, knee: 14, ratio: 5, release: 0.24, pre: 1.35, out: 1.75, amb: 0.6, bass: 105 },
+};
+/** What a browser adds after its own compressor, as the standard has it. */
+const makeup = (thr: number, knee: number, ratio: number) => {
+  // the curve above the knee, read at full scale; the knee itself is close enough to a parabola
+  const over = -thr - knee;
+  const held = over <= 0 ? (-thr) ** 2 / (2 * knee) * (1 - 1 / ratio) : knee / 2 * (1 - 1 / ratio) + over * (1 - 1 / ratio);
+  return 10 ** ((held * 0.6) / 20);
+};
 
 /** One audio context with a fader per kind of sound, a limiter at the end, and the few tones the interface needs. */
 class Mixer {
@@ -18,27 +37,77 @@ class Mixer {
       const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!C) return null;
       const c = (this.ctx = new C());
-      const end = c.createDynamicsCompressor();
-      end.threshold.value = -13;
-      end.knee.value = 18;
-      end.ratio.value = 6;
-      end.attack.value = 0.003;
-      end.release.value = 0.14;
-      end.connect(c.destination);
+      // whatever still reaches full scale is rounded off instead of cut: the last thing before the ears
+      const lid = c.createWaveShaper();
+      const N = 2049;
+      const curve = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const x = (i / (N - 1)) * 2 - 1;
+        const a = Math.abs(x) * 2;
+        curve[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.19 * Math.tanh((a - 0.8) / 0.19));
+      }
+      lid.curve = curve;
+      const half = c.createGain();
+      half.gain.value = 0.5; // the curve covers twice full scale
+      half.connect(lid).connect(c.destination);
+      this.press = c.createDynamicsCompressor();
+      this.after = c.createGain();
+      this.press.connect(this.after).connect(half);
       this.master = c.createGain();
       this.master.gain.value = this.lv(this.mix.master);
-      this.master.connect(end);
+      this.master.connect(half);
+      // the world goes through the limiter; voices of the squad and the interface do not dip when a gun goes off
+      this.world = c.createGain();
       for (const k of ['sfx', 'ambience', 'ui', 'voice'] as const) {
         const g = (this.bus[k] = c.createGain());
-        g.gain.value = this.lv(this.mix[k]);
-        g.connect(this.master);
+        g.gain.value = this.lv(this.mix[k]) * (k === 'ambience' ? RANGE[soundRange(this.mix)].amb : k === 'sfx' ? 1 : 1.35);
+        g.connect(k === 'sfx' || k === 'ambience' ? this.world : this.master);
       }
+      this.world.gain.value = this.lv(this.mix.master) * RANGE[soundRange(this.mix)].pre;
+      this.tune(soundRange(this.mix));
       const n = (this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate));
       const d = n.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
+  }
+  private press!: DynamicsCompressorNode;
+  private after!: GainNode;
+  private world!: GainNode;
+  private small: AudioNode[] = [];
+  private range: SoundRange | null = null;
+  private tune(r: SoundRange) {
+    const c = this.ctx!;
+    if (r === this.range) return;
+    this.range = r;
+    const q = RANGE[r];
+    const e = this.press;
+    e.threshold.value = q.thr;
+    e.knee.value = q.knee;
+    e.ratio.value = q.ratio;
+    e.attack.value = 0.002;
+    e.release.value = q.release;
+    this.after.gain.value = q.out / makeup(q.thr, q.knee, q.ratio);
+    this.world.disconnect();
+    this.small.forEach((n) => n.disconnect());
+    this.small = [];
+    if (!q.bass) return void this.world.connect(e);
+    const filter = (type: BiquadFilterType, hz: number) => {
+      const f = c.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = hz;
+      f.Q.value = 0.7;
+      this.small.push(f);
+      return f;
+    };
+    const bend = c.createWaveShaper();
+    bend.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 5 + 0.5) - Math.tanh(0.5));
+    const lift = c.createGain();
+    lift.gain.value = 0.55;
+    this.small.push(bend, lift);
+    this.world.connect(filter('highpass', q.bass)).connect(e);
+    this.world.connect(filter('lowpass', q.bass * 1.3)).connect(bend).connect(filter('highpass', q.bass * 1.4)).connect(lift).connect(e);
   }
   out(k: Channel): { ctx: AudioContext; out: GainNode } | null {
     const ctx = this.context();
@@ -49,8 +118,11 @@ class Mixer {
     this.mix = { ...m };
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    const r = soundRange(m);
+    this.tune(r);
     this.master?.gain.setTargetAtTime(this.lv(m.master), t, 0.02);
-    for (const k of ['sfx', 'ambience', 'ui', 'voice'] as const) this.bus[k]?.gain.setTargetAtTime(this.lv(m[k]), t, 0.02);
+    this.world.gain.setTargetAtTime(this.lv(m.master) * RANGE[r].pre, t, 0.02);
+    for (const k of ['sfx', 'ambience', 'ui', 'voice'] as const) this.bus[k]?.gain.setTargetAtTime(this.lv(m[k]) * (k === 'ambience' ? RANGE[r].amb : k === 'voice' || k === 'ui' ? 1.35 : 1), t, 0.02);
   }
   /** Where the ears are, every frame. */
   listener(p: V3, f: V3, u: V3) {

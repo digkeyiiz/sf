@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { setLang, useLang } from '../../i18n';
-import { CROSSHAIR_COLORS, DEFAULT_CONTROL_SETTINGS, resolveTouchControls, type ControlSettings, type InputMode } from '../../shared/controls';
+import { CROSSHAIR_COLORS, DEFAULT_CONTROL_SETTINGS, resolveTouchControls, soundRange, type ControlSettings, type InputMode } from '../../shared/controls';
 import { BR_KEYS, DEFAULT_PREFS, bindKey, keyName, keyOf, prefs, usePrefs, type BrKey, type BrPrefs } from '../client/prefs';
 import { loadTier, pickTier, saveTier } from '../client/loader';
 import type { BrTier } from '../client/quality';
@@ -127,6 +127,7 @@ export function Settings({ s, onS, inMatch = false }: { s: ControlSettings; onS:
         {tab === 'sound' && <>
           <h3>ระดับเสียง</h3>
           {([['master', 'เสียงรวม', 'ความดังของทุกอย่าง'], ['sfx', 'ปืนและระเบิด', 'เสียงยิง กระสุนกระทบ ระเบิด และฝีเท้า'], ['ambience', 'บรรยากาศ', 'ลม ทะเล นก ฝน และเครื่องยนต์'], ['ui', 'เมนูและปุ่ม', 'เสียงกดปุ่มและเสียงแจ้งเตือน']] as const).map(([k, n, d]) => Row(n, d, <Slider name={n} value={s.audioMix[k]} min={0} max={100} step={1} onChange={(v) => mix(k, v)} />))}
+          {Row('ช่วงความดัง', 'โรงหนัง: เสียงเบาเบาจริง ระเบิดดังจริง เหมาะกับหูฟังหรือลำโพงดีๆ สมดุล: ได้ยินเสียงเบาชัดขึ้นเมื่ออยู่ในที่มีเสียงรบกวน ลำโพงมือถือ: เสียงใกล้เคียงกันที่สุด และทำเสียงทุ้มให้ลำโพงเล็กเล่นได้', <Stepper name="ช่วงความดัง" list={[['cinema', 'โรงหนัง'], ['even', 'สมดุล'], ['small', 'ลำโพงมือถือ']]} value={soundRange(s.audioMix)} onChange={(range) => onS({ ...s, audioMix: { ...s.audioMix, range } })} />)}
           {Row('ดนตรีในเมนู', 'ดนตรีประกอบในหน้าหลักและห้องเพื่อน ไม่เล่นระหว่างแมตช์', <Slider name="ดนตรีในเมนู" value={pf.music} min={0} max={100} step={1} onChange={(music) => set({ music })} />)}
           {Row('เสียงยิงโดน', 'เสียงสั้นๆ เมื่อกระสุนโดนตัวศัตรู', <Switch name="เสียงยิงโดน" value={pf.hitSound} onChange={(hitSound) => set({ hitSound })} />)}
           <h3>ไมค์และเสียงคุยทีม</h3>

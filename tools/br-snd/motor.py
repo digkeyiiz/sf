@@ -20,6 +20,7 @@ REPOS = {
     'molen': ('bendyline/molen', 'ee680d55', 'content/sounds/audio/'),
     'honk': ('KartikLabhshetwar/honk-saigon', '71c7817', 'public/audio/sfx/'),
     'esc': ('karolpiczak/ESC-50', 'HEAD', 'audio/'),
+    'tow': ('brandocalricia/TOW-MASTERS', '8e5d9f2', 'public/sfx/loops/'),
 }
 
 
@@ -133,6 +134,24 @@ def ring(x, cyc, count, blend=2):
     return y, c
 
 
+def hull(x, k):
+    """
+    The same engine at `k` times the speed: the strokes come closer, but the pipe, the wood and the water ring where they
+    always did. Returns what to run through the ring at the new speed so that its colour stays.
+    """
+    n = len(x)
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    lx = np.log2(np.maximum(f, 20))
+    grid = np.linspace(np.log2(20), np.log2(SR / 2), 220)
+    P = np.abs(X) ** 2
+    env = np.array([np.average(P, weights=np.exp(-.5 * ((lx - g) / .22) ** 2) * (f > 15) / np.maximum(f, 20)) for g in grid])
+    db = 10 * np.log10(env + 1e-12)
+    want = np.interp(np.log2(np.maximum(f * k, 20)), grid, db)
+    have = np.interp(lx, grid, db)
+    return np.fft.irfft(X * 10 ** (np.clip(want - have, -16, 16) / 20), n)
+
+
 EAR = {'bike': .09, 'cub': .085, 'tuk': .108, 'truck': .084, 'bus': .088, 'tail': .088}
 
 
@@ -221,22 +240,21 @@ if __name__ == '__main__':
     e('bus', 1, B, 3.75, 1.1, 62, 4, FOUR, 11, eq=rattle, reach=.15)
     e('bus', 2, B, 6.1, 1.2, 88, 4, FOUR, 18, eq=rattle, reach=.1)
     e('bus', 3, B, 10.7, 1.4, 118, 4, FOUR, 28, eq=rattle, reach=.1)
-    # long-tail: a car engine heard at its tailpipe, turning into an outboard at full speed. Neither was made for the speeds in
-    # between, nor for a pipe without a silencer, so the computed one (motor.ts) runs under them
+    # long-tail: recorded on board of one on a canal in Bangkok, at 2770 turns. The other speeds are the same boat with its
+    # strokes closer or farther apart; a car's tailpipe fills in the slow end and an outboard the water at the fast end
     pipe, r0 = engine('pipe', 'esc:2-106015-A-44.wav', .1, 4.8, 43.5, 4, FOUR, 20)
     outb, r1 = engine('outb', 'molen:boat/outboard.mp3', 3, 7, 49.3, 1, 120, 44, eq=((400, 1.2, 5),))
-    TAIL = [1300, 1900, 2800, 4000]
-    for i, (r, (gp, go, gs)) in enumerate(zip(TAIL, [(1, 0, .35), (1, 0, .7), (.35, .9, .7), (0, 1, .85)])):
-        parts = [(x, len(x) * own / r, g) for x, own, g in ((pipe, r0, gp), (outb, r1, go)) if g]
+    tail, r2 = engine('tail', 'tow:engOff.m4a', .15, 4, 46.1, 2, 60, 66, reach=.06)
+    TAIL = [1300, 1900, round(r2), 4000]
+    for i, (r, (gp, go)) in enumerate(zip(TAIL, [(.5, 0), (.25, 0), (0, 0), (0, .3)])):
+        parts = [(x, len(x) * own / r, g) for x, own, g in ((hull(tail, r / r2), r2, 1), (pipe, r0, gp), (outb, r1, go)) if g]
         # whole rounds of each recording that come closest to the same length
         fits = [(max(abs(k * p[1] / n - 1) for k, p in zip(ks, parts)), n, ks)
-                for ks in ([(a, c) for a in range(1, 6) for c in range(1, 6)] if len(parts) > 1 else [(1,), (2,), (3,)])
-                for n in [np.mean([k * p[1] for k, p in zip(ks, parts)])] if 1.1 * SR < n < 3.8 * SR]
+                for ks in ([(a, c) for a in range(1, 6) for c in range(1, 6)] if len(parts) > 1 else [(1,)])
+                for n in [np.mean([k * p[1] for k, p in zip(ks, parts)])] if 1.1 * SR < n < 6.6 * SR]
         off, n, ks = min(fits)
-        subprocess.run(['node', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'synth.ts'), 'tail', str(SR), SRC, str(n / SR), str(r)], check=True)
-        base = np.fromfile(f'{SRC}/tail-0.f32', np.float32).astype(np.float64)
-        n = len(base)
-        y = base * gs
+        n = int(round(n))
+        y = np.zeros(n)
         for (x, _, g), rounds in zip(parts, ks):
             fine = np.fft.irfft(np.fft.rfft(x), len(x) * 4) * 4
             k = (np.arange(n) * len(x) * rounds / n) % len(x)

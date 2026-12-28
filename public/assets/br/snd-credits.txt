@@ -2,7 +2,11 @@ Silent Isle: Survivors - recorded sounds
 
 Used under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
 "samurai_tailpipe.wav" by tim.kahn (Corsica_S), https://freesound.org/people/Corsica_S/sounds/106015/
-                  Changes: cut, stretched to an even speed, looped, equalised and mixed with other engines for the long-tail boat.
+                  Changes: cut, stretched to an even speed, looped, equalised and mixed into the slow end of the long-tail boat.
+"Nearby explosion with debris.wav" by juskiddink, https://freesound.org/s/108641/
+"Ammus, osumia maahan, rapinaa / Shot, short wail, hitting ground, soil rustling" by YleArkisto, https://freesound.org/s/258206/
+"Kimmokkeita / Ricochets" by YleArkisto, https://freesound.org/s/401921/
+                  Changes: cut, changed in pitch and level, equalised and mixed with other recordings for blasts and ricochets.
 
 Every other recording is CC0 1.0 or public domain. Credit is not required; it is given with thanks.
 
@@ -10,13 +14,19 @@ Firearms          The Free Firearm Sound Library, Ben Jaszczak and team (Still N
                   mirror: https://github.com/buddingmonkey/FreeFirearmsSFXLibrary
 Footsteps, casings, voices, clothes, cars, weather, creatures
                   Meta Open Sound, Oculus Audio Pack, CC0, https://github.com/facebookincubator/Meta-open-sound
-Blasts, debris, mud, splashes, monsters
+Falling rocks, mud, splashes, monsters
                   rubberduck CC0 packs; Kenney (kenney.nl) impact and sci-fi packs, CC0
                   collected in https://github.com/Robj1925/free-sfx-library (LICENSE-NOTES.md there)
-Explosion roar    explosion2.wav by IdkMrGarcia (freesound.org), CC0, via https://github.com/Deases/GunLib
+Blasts            felix.blume (freesound.org 251401), alienistcog (125937), julujanus (768370), sidohzen (165808)
+Debris            xkeril (703247, 703248)
+Rounds going past USC Cinema / Sunset Editorial collection, https://archive.org/details/SSE_Library_BULLETS
+Thunder, fire     TRP (567945, 717907, 717888), ahriik (508110)
+                  collected through https://github.com/AnthonE/Gates and https://github.com/bghryct/TacticalCommand
 Wind              felix.blume (freesound.org 217506 and 711106), CC0,
                   via https://github.com/rafaelmardojai/blanket and https://github.com/funcoder/omarchy-ambient
 
+Long-tail boat    zachrau (freesound.org 232437), recorded on a canal in Bangkok,
+                  through https://github.com/brandocalricia/TOW-MASTERS
 Engines           Singular_Estudio (freesound.org 510227), richwise (361407), 3bagbrew (574325, 574322),
                   kyles (177755, 453995, 450808, 637744), derjuli (448130), rsn267 (277266), fastson (243773),
                   pnwheeler (831721)
@@ -26,5 +36,5 @@ Horns             Denis Chardonnet and Joseph Sardin (bigsoundbank.com 0258, 026
                   collected through https://github.com/bendyline/molen, https://github.com/KartikLabhshetwar/honk-saigon
                   and https://github.com/karolpiczak/ESC-50
 
-Ricochets, fire, part of the long-tail boat, cockerel and grocery tune are synthesised in this project.
+The cockerel, the grocery tune and the echo of rooms and streets are made in this project.
 Mixed, layered and encoded by tools/br-snd/build.py and motor.py.

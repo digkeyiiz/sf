@@ -32,6 +32,8 @@ export interface AudioScene {
   night: number;
   /** ears under the surface */
   under: boolean;
+  /** 0 to 1: houses close by on more than one side */
+  built?: number;
   /** infected town: no birds, a cold wind */
   eerie?: number;
 }
@@ -60,6 +62,9 @@ export class BrAudio {
   private under!: Loop;
   private eerie!: Loop;
   private duckA!: GainNode;
+  /** engines, tyres and the grocery truck: they too step back behind a shot */
+  private mot!: GainNode;
+  private wool: BiquadFilterNode[] = [];
   private tyre!: Loop;
   private skid!: Loop;
   private speaker!: { g: GainNode; f: BiquadFilterNode; p: StereoPannerNode; s: AudioBufferSourceNode };
@@ -94,9 +99,18 @@ export class BrAudio {
     cut.frequency.value = 38; // keep sub-sonic noise from eating headroom
     // nature steps back for a moment when a gun goes off next to the ear, as hearing does
     this.duckA = ctx.createGain();
-    this.amb.connect(cut).connect(this.duckA).connect(a.out);
+    // after a blast the ears are stuffed with wool for a while
+    const wool = (this.wool = [ctx.createBiquadFilter(), ctx.createBiquadFilter()]);
+    for (const w of wool) {
+      w.type = 'lowpass';
+      w.frequency.value = 20000;
+      w.Q.value = 0.3;
+    }
+    this.amb.connect(cut).connect(this.duckA).connect(wool[0]).connect(a.out);
     this.sfx = ctx.createGain();
-    this.sfx.connect(b.out);
+    this.sfx.connect(wool[1]).connect(b.out);
+    this.mot = ctx.createGain();
+    this.mot.connect(this.sfx);
     const ready = decodeBank(ctx);
     const N = Math.floor(ctx.sampleRate * 5);
     this.noise = ctx.createBuffer(1, N, ctx.sampleRate);
@@ -127,8 +141,8 @@ export class BrAudio {
       if (this.dead || !this.ctx) return;
       for (const [l, key] of [[this.wind, 'amb.wind'], [this.rustle, 'amb.leaf'], [this.sea, 'amb.sea'], [this.rain, 'amb.rain'], [this.rainLow, 'amb.roof'], [this.birds, 'amb.wood'], [this.night, 'amb.night'], [this.under, 'amb.under'], [this.eerie, 'amb.eerie']] as const) this.record(l, key);
     });
-    this.tyre = this.loop('lowpass', 420, 0.6, this.sfx);
-    this.skid = this.loop('bandpass', 1450, 5, this.sfx);
+    this.tyre = this.loop('lowpass', 420, 0.6, this.mot);
+    this.skid = this.loop('bandpass', 1450, 5, this.mot);
     this.cicada = this.loop('bandpass', 5100, 9, this.amb);
     const am = ctx.createOscillator();
     am.type = 'sawtooth';
@@ -158,7 +172,7 @@ export class BrAudio {
     const hg = ctx.createGain();
     hg.gain.value = 0;
     const hp = ctx.createStereoPanner();
-    hs.connect(hf).connect(hg).connect(hp).connect(this.sfx);
+    hs.connect(hf).connect(hg).connect(hp).connect(this.mot);
     hs.start();
     this.speaker = { g: hg, f: hf, p: hp, s: hs };
     return true;
@@ -258,6 +272,7 @@ export class BrAudio {
     this.cam = s.cam;
     if (!this.boot()) return;
     this.ears()?.indoors(s.indoor ? 1 : 0);
+    this.ears()?.around(s.indoor ? 'room' : (s.built ?? 0) > 0.5 ? 'town' : s.forest > 0.42 && s.height < 25 ? 'wood' : 'open');
     const t = this.t;
     const wet = s.under ? 0.06 : 1;
     const out = (1 - s.indoor * 0.62) * wet;
@@ -484,7 +499,7 @@ export class BrAudio {
     const ng = ctx.createGain();
     ng.gain.value = 0;
     n.connect(nf).connect(ng).connect(g);
-    f.connect(g).connect(p).connect(this.sfx);
+    f.connect(g).connect(p).connect(this.mot);
     n.start();
     return { car: -1, make: null, loops: [], lo: rec('eng.lo'), hi: rec('eng.hi'), n, f, nf, ng, g, p, rpm: 0.2, gear: 0, cut: 0, load: 0.2, d: 0, dop: 1, wet: 1 };
   }
@@ -503,27 +518,30 @@ export class BrAudio {
     e.shot(id, quiet, wall, x, y, z);
     if (id === 'sn8' || id === 'sg12') e.cycle(id, wall, x, y, z);
     const d = Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z);
-    if (!quiet && d < 40) this.duck(0.5 * (1 - d / 40));
+    if (!quiet && d < 120) this.duck(0.75 * (1 - d / 120));
   }
   ownShot(id: GunId, quiet: boolean, inside: boolean, last = false) {
     const e = this.ears();
     if (!e) return;
     e.own(id, quiet, inside);
     if (!last && (id === 'sn8' || id === 'sg12')) e.cycle(id, 0, null);
-    if (!quiet) this.duck(0.7);
+    if (!quiet) this.duck(id === 'sn8' || id === 'sg12' || id === 'dm7' ? 1 : 0.8);
   }
+  /** Room for something loud: nature drops away behind it at once and creeps back over a second, engines a little. */
   private duck(k: number) {
     const t = this.ctx!.currentTime;
-    this.duckA.gain.cancelScheduledValues(t);
-    this.duckA.gain.setTargetAtTime(1 - 0.75 * k, t, 0.012);
-    this.duckA.gain.setTargetAtTime(1, t + 0.22, 0.45);
+    for (const [g, deep, back] of [[this.duckA.gain, 0.86, 0.5], [this.mot.gain, 0.5, 0.3]] as const) {
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(1 - deep * k, t, 0.012);
+      g.setTargetAtTime(1, t + 0.18 + 0.3 * k, back);
+    }
   }
   boom(x: number, y: number, z: number, k: number, wall = 0) {
     const e = this.ears();
     if (!e) return;
     e.boom(x, y, z, k, wall);
     const d = Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z);
-    if (d < 90) this.duck(1 - d / 90);
+    if (d < 260) this.duck((1 - d / 260) ** 0.6);
   }
   crack(x: number, y: number, z: number, miss: number, fast: boolean) {
     this.ears()?.crack(x, y, z, miss, fast);
@@ -619,6 +637,12 @@ export class BrAudio {
   thunder(near: number) {
     if (!this.boot()) return;
     const t = this.ctx!.currentTime;
+    const c = pick('thunder');
+    if (c) {
+      const a = Math.random() * 6.28;
+      this.duck(0.5 * near);
+      return this.ears()?.play(c, 0.35 + 0.75 * near, this.cam.x + Math.cos(a) * 60, this.cam.y + 50, this.cam.z + Math.sin(a) * 60, { cut: 700 + 14000 * near ** 2, rate: 0.88 + Math.random() * 0.16, wet: 0.1, far: true });
+    }
     if (near > 0.6) this.burst(t, 0.25, 'highpass', 1800, 500, 0.4, 0.5 * near);
     this.burst(t + 0.03, 1.4, 'lowpass', 420, 70, 0.6, 0.8 + near * 0.7, Math.random() - 0.5);
     for (let i = 0; i < 4; i++) this.burst(t + 0.5 + i * (0.35 + Math.random() * 0.4), 1.2 + Math.random(), 'lowpass', 200 + Math.random() * 120, 50, 0.6, 0.55 * Math.random() + 0.15, Math.random() - 0.5);
@@ -651,13 +675,22 @@ export class BrAudio {
       o.start(t);
       o.stop(t + d + 0.1);
     }
+    // the blast itself still comes through whole; then the world goes behind a wall and slowly comes back
+    this.wool.forEach((w, i) => {
+      const f = w.frequency;
+      f.cancelScheduledValues(t);
+      f.setValueAtTime(20000, t + (i ? 0.22 : 0));
+      f.exponentialRampToValueAtTime(20000 * (1 - k) ** 3 + 480, t + (i ? 0.5 : 0.1));
+      f.setValueAtTime(20000 * (1 - k) ** 3 + 480, t + 0.5 + d * 0.25);
+      f.exponentialRampToValueAtTime(20000, t + 0.6 + d);
+    });
     for (const b of [this.sfx, this.amb]) {
       // the level before the first blast, not whatever a second one finds half way down
       const v = this.level.get(b) ?? b.gain.value;
       this.level.set(b, v);
       b.gain.cancelScheduledValues(t);
-      b.gain.setTargetAtTime(v * (1 - 0.75 * k), t, 0.03);
-      b.gain.setTargetAtTime(v, t + d * 0.45, d * 0.22);
+      b.gain.setTargetAtTime(v * (1 - 0.65 * k), t + (b === this.sfx ? 0.4 : 0), 0.18);
+      b.gain.setTargetAtTime(v, t + d * 0.5, d * 0.22);
     }
   }
   /** Short ending sting: rising brass for the winner, a low falling pad otherwise. */

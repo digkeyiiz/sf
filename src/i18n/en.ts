@@ -223,6 +223,11 @@ QR สำหรับเข้าห้อง|QR code to join
 เพื่อนยังเล่นรอบนี้อยู่|Friends are still playing
 รอ {0} กดเริ่ม|Waiting for {0} to start
 เครดิตเสียง|Sound credits
+ช่วงความดัง|Loudness range
+โรงหนัง|Cinema
+สมดุล|Balanced
+ลำโพงมือถือ|Phone speaker
+โรงหนัง: เสียงเบาเบาจริง ระเบิดดังจริง เหมาะกับหูฟังหรือลำโพงดีๆ สมดุล: ได้ยินเสียงเบาชัดขึ้นเมื่ออยู่ในที่มีเสียงรบกวน ลำโพงมือถือ: เสียงใกล้เคียงกันที่สุด และทำเสียงทุ้มให้ลำโพงเล็กเล่นได้|Cinema: quiet is quiet and a blast is a blast, for headphones or good speakers. Balanced: quiet sounds stay clear in a noisy place. Phone speaker: everything closer in level, with bass a small speaker can play
 ชื่อผู้อัดเสียงจริงที่ใช้ในเกม|The people who recorded the sounds in the game
 เปิดดู|Open
 เตรียมเกม {0}%|Preparing {0}%
