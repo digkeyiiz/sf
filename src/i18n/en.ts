@@ -1470,6 +1470,44 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 ลูกศรสีเขียวบนเข็มทิศชี้ไปทางเขตปลอดภัย|The green arrow on the compass points toward the safe zone
 กด Esc เพื่อปิดกระเป๋าหรือแผนที่ได้ทันที|Press Esc to close your backpack or map anytime
 พิมพ์ถี่เกินไป รอสักครู่|Typing too fast. Wait a moment
+ตั้งรหัสผ่านใหม่ด้วยอีเมล|Reset password by email
+ชื่อผู้ใช้หรืออีเมล|Username or email
+ชื่อผู้ใช้ หรือ you@mail.com|Username or you@mail.com
+ลืมรหัสผ่าน (ใช้รหัสกู้คืน)|Forgot password (recovery code)
+ลืมรหัสผ่าน (ส่งโค้ดทางอีเมล)|Forgot password (code by email)
+อีเมล|Email
+{0} · ยืนยันแล้ว|{0} · confirmed
+{0} · รอยืนยัน|{0} · awaiting confirmation
+อีเมลที่ผูกไว้|Linked email
+ยืนยันแล้ว ใช้เข้าสู่ระบบและตั้งรหัสผ่านใหม่ได้ ข้อมูลตัวละครจะไม่หาย|confirmed. Use it to sign in or set a new password. Your character data is safe.
+เปลี่ยนอีเมล|Change email
+ยืนยันอีเมลสำเร็จ|Email confirmed
+ยืนยันอีเมล|Confirm email
+เราส่งลิงก์และโค้ด 6 หลักไปที่อีเมลแล้ว กดลิงก์ในเมล หรือใส่โค้ดตรงนี้ (หมดอายุใน 30 นาที ดูในสแปมด้วย)|We emailed a link and a 6-digit code. Tap the link, or type the code here (expires in 30 min, check spam too).
+ยืนยัน|Confirm
+ใช้อีเมลอื่น / ส่งใหม่|Use another email / resend
+ส่งอีเมลแล้ว|Email sent
+ผูกอีเมลเพื่อกู้ข้อมูล|Link an email to recover your data
+ผูกแล้วเปลี่ยนเครื่องหรือลืมรหัสผ่านก็กู้คืนได้ ข้อมูลผู้เล่นจะไม่สูญหาย|Once linked, you can recover your account on a new device or after forgetting your password. Your player data won't be lost.
+ส่งอีเมลยืนยัน|Send confirmation email
+มีโค้ดแล้ว ใส่โค้ดยืนยัน|I have a code
+ถ้าอีเมลนี้ผูกกับบัญชี เราส่งโค้ด 6 หลักให้แล้ว (หมดอายุใน 30 นาที ดูในสแปมด้วย)|If this email is linked to an account, we sent a 6-digit code (expires in 30 min, check spam too).
+โค้ด 6 หลัก|6-digit code
+ส่งโค้ดทางอีเมล|Send code by email
+กลับไปเข้าสู่ระบบ|Back to sign in
+ยืนยันอีเมล {0} สำเร็จ บัญชีของคุณปลอดภัยขึ้นแล้ว|Email {0} confirmed. Your account is safer now.
+ยืนยันอีเมลไม่สำเร็จ|Could not confirm email
+รูปแบบอีเมลไม่ถูกต้อง|Invalid email format
+อีเมลนี้ยืนยันกับบัญชีนี้แล้ว|This email is already confirmed on this account
+เพิ่งส่งไป รอ 1 นาทีแล้วกดส่งใหม่|Just sent. Wait 1 minute before resending
+ขอบ่อยเกินไป ลองใหม่ภายหลัง|Too many requests. Try again later
+ส่งอีเมลไม่สำเร็จ ลองใหม่ภายหลัง|Could not send the email. Try again later
+ลิงก์ยืนยันนี้หมดอายุหรือใช้ไปแล้ว ขอส่งใหม่ในหน้าบัญชี|This link has expired or was already used. Request a new one in your account page
+โค้ดหมดอายุ ขอส่งอีเมลใหม่|Code expired. Request a new email
+ใส่โค้ดผิดเกินกำหนด ขอส่งอีเมลใหม่|Too many wrong codes. Request a new email
+โค้ดไม่ถูกต้อง|Wrong code
+ผูกอีเมลนี้ไม่ได้ ลองอีเมลอื่น|This email can't be linked. Try another
+โค้ดไม่ถูกต้องหรือหมดอายุ|Wrong or expired code
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

@@ -183,7 +183,7 @@ export function BrStart({ onSolo, queue, onParty, onCode, partyBusy = false, par
         {tab === 'rank' && <CareerTab c={me.career ?? null} name={who} />}
         {tab === 'friends' && friends && <FriendsTab api={friends} onInviteFriend={(target) => onInviteFriend ? onInviteFriend(target, game, view) : Promise.resolve()} />}
         {tab === 'kit' && <Wardrobe me={me} live={setTried} />}
-        {tab === 'me' && me.link && <AccountPane jobs={<><LevelBar exp={me.exp} wide /><Jobs day={me.day} onClaim={(i) => me.claim?.(i)} /></>} key={me.link.user + String(me.link.google)} name={who} link={me.link} onName={(n) => me.rename?.(n)} onDone={(r) => me.linked?.(r)} onOut={() => me.leave?.()} />}
+        {tab === 'me' && me.link && <AccountPane jobs={<><LevelBar exp={me.exp} wide /><Jobs day={me.day} onClaim={(i) => me.claim?.(i)} /></>} key={me.link.user + String(me.link.google) + me.link.email} name={who} link={me.link} onName={(n) => me.rename?.(n)} onDone={(r) => me.linked?.(r)} onOut={() => me.leave?.()} />}
 
         {tab === 'play' && queue?.on && <div className="mn-body"><Queueing q={queue} name={who} look={look} /></div>}
         {gift && <Gift box={gift} me={me.avatar} live={setTried} />}

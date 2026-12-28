@@ -3,8 +3,8 @@ import type { Avatar } from '../br/shared/avatar';
 import { apiUrl } from './api';
 
 /** Ways the profile can be opened from another device. */
-export interface Links { user: string; google: boolean }
-export interface AuthReply { ok: boolean; error?: string; profile?: PlayerProfile; link?: Links; sessionToken?: string; recovery?: string; code?: string; name?: string; level?: number; pay?: number }
+export interface Links { user: string; google: boolean; email: string; pending: string }
+export interface AuthReply { ok: boolean; error?: string; profile?: PlayerProfile; link?: Links; sessionToken?: string; recovery?: string; code?: string; name?: string; level?: number; pay?: number; email?: string }
 
 const get = (k: string) => {
   try {
@@ -53,6 +53,13 @@ export const auth = {
   login: (username: string, password: string) => call('/api/auth/login', { username, password }),
   reset: (username: string, code: string, password: string) => call('/api/auth/reset', { username, code, password }),
   google: (credential: string, sw = false) => call('/api/auth/google', { credential, switch: sw }),
+  /** Sends the confirmation mail (link and 6-digit code) to link an address with this account. */
+  email: (email: string) => call('/api/me/email', { email }),
+  /** Confirms with the code typed in the game, or with the token from the mailed link. */
+  verify: (q: { code?: string; token?: string }) => call('/api/auth/verify', q),
+  /** Forgot password: asks for a code by mail, then sets a new password with it. */
+  mailReset: (email: string) => call('/api/auth/email-reset', { email }),
+  mailResetDo: (email: string, code: string, password: string) => call('/api/auth/email-reset', { email, code, password }),
   logout: () => call('/api/auth/logout'),
 };
 
