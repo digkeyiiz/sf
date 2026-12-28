@@ -1443,6 +1443,33 @@ Co-op 4 คน • 8 ด่าน|4-player Co-op • 8 stages
 ไม่พบคำขอเป็นเพื่อนนี้|This request is gone
 ต้องเป็นเพื่อนกันก่อนจึงจะส่งคำชวนได้|You can only invite friends
 เพื่อนคนนี้ไม่ได้ออนไลน์อยู่ในขณะนี้|This friend is not online right now
+อยู่ในพายุ • รีบหนีเข้าเขตปลอดภัย|In the storm • head to the safe zone
+• เขตปลอดภัย {0} ม.|• Safe zone {0} m
+ลูกกลิ้ง / {0} สลับระยะ|Wheel / {0} toggle zoom
+สลับระยะ|Toggle zoom
+สรุปผล|Match summary
+เมนู|Menu
+กำลังคำนวณรางวัล...|Calculating rewards...
+ยังไม่ได้รับรางวัลในแมตช์นี้|No rewards for this match
+เขตพายุกำลังจะเข้า|Approaching storm zone
+ทิศทางเขตปลอดภัย|Safe zone direction
+รายชื่อเพื่อนของอีกฝ่ายเต็มแล้ว (สูงสุด {0} คน)|Their friends list is full (at most {0})
+กำลังเปิดห้องเกมอยู่ กรุณารอสักครู่|Starting the match room. Please wait a moment
+แชทโลก|World chat
+แชทโลก • พิมพ์คุยหรือหาเพื่อนเล่น|World chat • Say hi or find a squad
+เปิดแชทโลก|Open world chat
+ย่อแชทโลก|Minimize world chat
+พิมพ์คุยในแชทโลก...|Message world chat...
+พิมพ์คุยในแชทโลก|Message world chat
+ยังไม่มีข้อความ ทักทายหรือชวนเพื่อนเล่นได้เลย|No messages yet. Say hi or invite players to squad up
+เข้าร่วม|Join
+เข้าร่วมห้อง {0}|Join room {0}
+ปืนสไนเปอร์ซูมได้ 2 ระดับ ใช้ลูกกลิ้งเมาส์สลับระยะ|Sniper scopes have 2 zoom levels — scroll the mouse wheel to toggle
+หลบใต้หลังคาช่วยลดดาเมจจากพายุได้ 50%|Taking cover under a roof reduces storm damage by 50%
+รถพุ่มพวงมักมีไอเทมระดับสูงซ่อนอยู่|Grocery vans often hold high-tier loot
+ลูกศรสีเขียวบนเข็มทิศชี้ไปทางเขตปลอดภัย|The green arrow on the compass points toward the safe zone
+กด Esc เพื่อปิดกระเป๋าหรือแผนที่ได้ทันที|Press Esc to close your backpack or map anytime
+พิมพ์ถี่เกินไป รอสักครู่|Typing too fast. Wait a moment
 `;
 /** `Thai|English`, one per line. */
 export const parse = (lines: string): Record<string, string> => Object.fromEntries(lines.trim().split('\n').map((l) => {

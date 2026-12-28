@@ -131,4 +131,10 @@ export class Wakes {
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aW.needsUpdate = true;
   }
+
+  dispose() {
+    this.geo.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.removeFromParent();
+  }
 }

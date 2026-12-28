@@ -48,12 +48,11 @@ const SHORT: Partial<Record<GunId, 1>> = { sm9: 1, sl9: 1, pt9: 1 };
 export type Place = 'room' | 'town' | 'wood' | 'open';
 /** How much of the answer each place gives against the shot itself. */
 const ANSWER: Record<Place, number> = { room: 0.95, town: 0.62, wood: 0.58, open: 0.5 };
-const SMALL: Partial<Record<GunId, 1>> = { sm9: 1, sl9: 1, pt9: 1 };
 
 /** The listener's own guns against each other: a rifle that can cross the island is not as loud as a pistol. */
 const OWN: Record<GunId, number> = { sl9: 0.58, sm9: 0.62, pt9: 0.66, ac5: 0.75, lm5: 0.77, rf5: 0.83, ac7: 0.83, hm7: 0.89, dm7: 0.96, sg12: 1, sn8: 1.12 };
 
-interface Voice { lp: BiquadFilterNode; g: GainNode; p: PannerNode; send: GainNode; src: AudioBufferSourceNode | null; until: number; v: number; at: number; tag: string }
+interface Voice { lp: BiquadFilterNode; g: GainNode; p: PannerNode; send: GainNode; panned: boolean; src: AudioBufferSourceNode | null; until: number; v: number; at: number; tag: string }
 
 /**
  * Everything with a place in the world is heard from that place: head-related panning for left, right, behind and above,
@@ -116,7 +115,7 @@ export class Ears {
       g.connect(send);
       send.connect(this.room);
       send.connect(this.valley);
-      this.pool.push({ lp, g, p, send, src: null, until: 0, v: 0, at: 0, tag: '' });
+      this.pool.push({ lp, g, p, send, panned: true, src: null, until: 0, v: 0, at: 0, tag: '' });
     }
   }
   indoors(k: number) {
@@ -235,11 +234,22 @@ export class Ears {
       best.g.gain.linearRampToValueAtTime(0, t + o.sec);
     }
     best.send.gain.setValueAtTime(o.wet ?? 0.25, t);
-    const c = this.at();
-    const [px, py, pz] = x === null ? [c.x, c.y, c.z] : [x, y, z];
-    best.p.positionX.setValueAtTime(px, t);
-    best.p.positionY.setValueAtTime(py, t);
-    best.p.positionZ.setValueAtTime(pz, t);
+    if (x === null) {
+      if (best.panned) {
+        best.g.disconnect(best.p);
+        best.g.connect(this.bus);
+        best.panned = false;
+      }
+    } else {
+      if (!best.panned) {
+        best.g.disconnect(this.bus);
+        best.g.connect(best.p);
+        best.panned = true;
+      }
+      best.p.positionX.setValueAtTime(x, t);
+      best.p.positionY.setValueAtTime(y, t);
+      best.p.positionZ.setValueAtTime(z, t);
+    }
     s.connect(best.lp);
     s.onended = () => s.disconnect();
     const sec = Math.min(b.buf.duration - b.off, o.sec ?? 99);
@@ -405,7 +415,7 @@ export class Ears {
     const told = !quiet && !!clip('tail.wood.big.0');
     this.self(c, quiet ? 0.42 : OWN[id], told ? (inside ? 0.16 : 0.04) : inside ? 0.85 : quiet ? 0.1 : 0.3, rate, inside && !told ? 0.09 : 0);
     if (!quiet) this.startle(0.55);
-    if (told) this.answer(!SMALL[id], OWN[id] * ANSWER[inside ? 'room' : this.spot] * (SMALL[id] ? 0.72 : id === 'sn8' || id === 'sg12' || id === 'dm7' ? 1.15 : 1), true, { at: inside ? 'room' : this.spot === 'room' ? 'open' : this.spot, rate: 0.96 + Math.random() * 0.08 });
+    if (told) this.answer(!SHORT[id], OWN[id] * ANSWER[inside ? 'room' : this.spot] * (SHORT[id] ? 0.72 : id === 'sn8' || id === 'sg12' || id === 'dm7' ? 1.15 : 1), true, { at: inside ? 'room' : this.spot === 'room' ? 'open' : this.spot, rate: 0.96 + Math.random() * 0.08 });
   }
   /**
    * A report heard from where it was fired. Three microphone distances are blended: the snap and weight of one close by,
@@ -445,7 +455,7 @@ export class Ears {
         // the farther the gun, the more of what arrives has been round the island first
         const inside = this.spot === 'room';
         const v = 0.6 * T.boom ** 0.4 * (1 - d / R) ** 0.8 / (1 + d / 190) * (0.35 + 0.65 * clamp(d / 45, 0, 1)) * (inside ? 0.4 : 1) * (1 - wall * 0.25);
-        this.answer(!SMALL[id], v, false, { at: inside ? 'open' : d > 160 && this.spot === 'town' ? 'open' : this.spot, cut: (1100 + 9000 * Math.exp(-d / 170)) * (inside ? 0.35 : 1), rate: 0.94 + Math.random() * 0.1, delay: 0.01 });
+        this.answer(!SHORT[id], v, false, { at: inside ? 'open' : d > 160 && this.spot === 'town' ? 'open' : this.spot, cut: (1100 + 9000 * Math.exp(-d / 170)) * (inside ? 0.35 : 1), rate: 0.94 + Math.random() * 0.1, delay: 0.01 });
         if (d < 45) this.startle(0.45 * (1 - d / 45));
       }
       return;

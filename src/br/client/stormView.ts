@@ -45,14 +45,17 @@ export class StormView {
           float foot = smoothstep(26.0, 0.0, y) * (0.55 + 0.45 * sin(p.x * 0.045 - uT * 0.6));
           float top = smoothstep(340.0, 125.0, y);
           float layerK = mix(0.84, 0.56, vL);
-          float a = (0.30 + 0.30 * broad + fine * 0.26 + foot * 0.26 + shelf * 0.34) * top * layerK;
-          a *= smoothstep(1.0, 15.0, d) * mix(1.0, 0.46, uIn);
-          vec3 darkCloud = uHaze * (0.24 + 0.12 * (1.0 - shelf));
-          vec3 mistCol = uHaze * 0.86;
-          vec3 c = mix(darkCloud, mistCol, clamp(fine * 0.82 + broad * 0.2 + foot * 0.65, 0.0, 1.0));
+          float a = (0.42 + 0.32 * broad + fine * 0.32 + foot * 0.34 + shelf * 0.38) * top * layerK;
+          a *= smoothstep(1.0, 14.0, d) * mix(1.0, 0.50, uIn);
+          vec3 darkCloud = mix(vec3(0.05, 0.11, 0.19), uHaze * 0.22, 0.35) * (0.85 + 0.25 * (1.0 - shelf));
+          vec3 mistCol = mix(vec3(0.32, 0.54, 0.68), uHaze * 0.85, 0.45);
+          vec3 c = mix(darkCloud, mistCol, clamp(fine * 0.85 + broad * 0.22 + foot * 0.65, 0.0, 1.0));
+          // Crisp low storm-front rim so the active monsoon edge never blends into island fog
+          float rim = smoothstep(18.0, 1.5, y) * (0.45 + 0.55 * sin(p.x * 0.03 - uT * 1.1));
+          c += vec3(0.28, 0.62, 0.82) * rim * 0.36 * (1.0 - uIn * 0.6);
           // Internal sheet-lightning illumination inside the monsoon wall
-          c += vec3(0.55, 0.72, 0.96) * uFlash * (0.28 + 0.55 * shelf + 0.25 * broad) * layerK;
-          gl_FragColor = vec4(c, clamp(a, 0.0, 0.86));
+          c += vec3(0.62, 0.80, 1.0) * uFlash * (0.36 + 0.62 * shelf + 0.28 * broad) * layerK;
+          gl_FragColor = vec4(c, clamp(a, 0.0, 0.92));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -65,7 +68,7 @@ export class StormView {
     this.wallMesh.renderOrder = 15;
     this.wallMesh.visible = false;
 
-    // High-altitude gathering clouds over announced `z.soon` districts (open below 95m so gunfights stay clear)
+    // Dramatic approaching monsoon front over announced `z.soon` districts: visible from eye level up to dark rolling clouds overhead
     const sm = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.soonU,
       vertexShader: 'attribute float aU; varying vec3 vW; varying float vU; void main(){ vW = position; vU = aU; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
@@ -73,13 +76,21 @@ export class StormView {
         void main(){
           float y = vW.y;
           float d = distance(vW, uCam);
-          float billow = 0.52 + 0.48 * sin(vU * 0.015 - uT * 0.14) * sin(vU * 0.042 + y * 0.012);
-          float lowEdge = mix(155.0, 72.0, uAmt);
-          float vert = smoothstep(lowEdge, lowEdge + 95.0, y) * smoothstep(350.0, 220.0, y);
-          float a = vert * billow * (0.14 + 0.34 * uAmt) * smoothstep(12.0, 55.0, d);
-          if (a < 0.005) discard;
-          vec3 c = mix(uHaze * 0.42, uHaze * 0.2, uAmt) + vec3(0.5, 0.68, 0.9) * uFlash * 0.22;
-          gl_FragColor = vec4(c, clamp(a, 0.0, 0.52));
+          float billow = 0.50 + 0.50 * sin(vU * 0.017 - uT * 0.32) * sin(vU * 0.044 + y * 0.014 - uT * 0.18);
+          // Dark cloud ceiling descends dramatically toward the ground as countdown nears 0
+          float lowEdge = mix(82.0, 8.0, uAmt);
+          float cloud = smoothstep(lowEdge, lowEdge + 78.0, y) * smoothstep(350.0, 190.0, y);
+          // Translucent amber-gold/storm-mist warning band at eye level so teams spot the approaching border immediately
+          float pulse = 0.65 + 0.35 * sin(uT * 2.8 + vU * 0.02);
+          float band = smoothstep(26.0, 0.0, y) * (0.28 + 0.42 * uAmt) * pulse;
+          float rainVeil = smoothstep(lowEdge + 40.0, 0.0, y) * (0.12 + 0.32 * uAmt) * (0.55 + 0.45 * sin((vU + y * 0.25) * 0.16 + uT * 2.4));
+          float a = (cloud * billow * (0.28 + 0.46 * uAmt) + band * 0.46 + rainVeil * 0.38) * smoothstep(6.0, 34.0, d);
+          if (a < 0.008) discard;
+          vec3 stormDark = mix(vec3(0.08, 0.13, 0.20), uHaze * 0.26, 0.35);
+          vec3 warnTint = vec3(0.95, 0.64, 0.20);
+          vec3 c = mix(stormDark, warnTint, clamp(band * 0.85, 0.0, 0.72));
+          c += vec3(0.58, 0.76, 0.98) * uFlash * (0.35 * cloud + 0.15);
+          gl_FragColor = vec4(c, clamp(a, 0.0, 0.76));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -92,6 +103,17 @@ export class StormView {
     this.soonMesh.visible = false;
 
     this.mesh.add(this.soonMesh, this.wallMesh);
+  }
+
+  /** Temporarily show child meshes during shader warmup, then restore actual visibility without hiding the parent group permanently. */
+  warmup(on: boolean) {
+    if (on) {
+      this.mesh.visible = this.wallMesh.visible = this.soonMesh.visible = true;
+    } else {
+      this.wallMesh.visible = this.activeSegs.length > 0;
+      this.soonMesh.visible = (this.soonMesh.geometry.index?.count ?? 0) > 0;
+      this.mesh.visible = true;
+    }
   }
 
   private buildWalls(z: Zone) {
@@ -144,6 +166,7 @@ export class StormView {
     this.wallMesh.geometry.dispose();
     this.wallMesh.geometry = g;
     this.wallMesh.visible = pos.length > 0;
+    this.mesh.visible = this.wallMesh.visible || this.soonMesh.visible;
   }
 
   private buildSoon(z: Zone) {
@@ -156,7 +179,7 @@ export class StormView {
       const base = Math.round((ax * 0.7 + az) * 0.5);
       for (let i = 0; i < n; i++) {
         const k = pos.length / 3;
-        for (const t of [i / n, (i + 1) / n]) for (const y of [68, 350]) {
+        for (const t of [i / n, (i + 1) / n]) for (const y of [-2, 350]) {
           pos.push(ax + (bx - ax) * t, y, az + (bz - az) * t);
           u.push(base + L * t);
         }
@@ -182,6 +205,7 @@ export class StormView {
     this.soonMesh.geometry.dispose();
     this.soonMesh.geometry = g;
     this.soonMesh.visible = pos.length > 0;
+    this.mesh.visible = this.wallMesh.visible || this.soonMesh.visible;
   }
 
   update(z: Zone, cam: THREE.Vector3, t: number, dt: number, haze: THREE.Color, wind = 1, flash = 0) {
@@ -196,6 +220,7 @@ export class StormView {
       this.soonKey = sk;
       this.buildSoon(z);
     }
+    this.mesh.visible = this.wallMesh.visible || this.soonMesh.visible;
     const inStorm = (z.shut || z.k < 1) && stormOver(z, cam.x, cam.z);
     const d = districtAt(cam.x, cam.z);
     const inSoon = !inStorm && !!((z.soon >> d) & 1);

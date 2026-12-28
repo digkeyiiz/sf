@@ -643,12 +643,12 @@ export class BrSim {
     this.startAt = this.t;
     for (const p of this.players) if (p.mode !== MODE.dead) this.enlist(p);
   }
-  private stepField() {
+  private stepField(dt: number) {
     for (const p of this.players) {
       if (p.mode === MODE.dead) {
         if (p.backAt && this.t >= p.backAt) this.enlist(p);
       } else {
-        if (p.hp < 100 && this.t - p.hurtAt > 6) p.hp = Math.min(100, p.hp + 0.6);
+        if (p.hp < 100 && this.t - p.hurtAt > 6) p.hp = Math.min(100, p.hp + 12 * dt);
         if (inHome(p.team, p.x)) this.supply(p);
       }
     }
@@ -1260,14 +1260,35 @@ export class BrSim {
       // running people over
       if (sp > 4.5) for (const q of this.players) {
         if (q.mode !== MODE.ground || q.veh >= 0 || Math.abs(q.y - v.y) > 1.6 || Math.abs(q.x - v.x) > 4 || Math.abs(q.z - v.z) > 4) continue;
-        if (vehicleDistance(v, q.x, q.z) > 0.22 || this.t - (q.hitCar || -9) < 0.8) continue;
-        if (d && q.team === d.team && q !== d) continue;
+        if (vehicleDistance(v, q.x, q.z) > 0.26 || this.t - (q.hitCar || -9) < 0.8) continue;
+        const by = d ? d.idx : v.by;
+        const owner = by >= 0 && by < this.players.length ? this.players[by] : null;
+        if (owner && q.team === owner.team && q !== owner) continue;
         q.hitCar = this.t;
-        this.damage(q, (sp - 3) * 9, d ? d.idx : v.by, 'car', false, v.x, v.z);
-        if (q.bot && q.mode === MODE.ground) {
-          q.x += v.vx * 0.12;
-          q.z += v.vz * 0.12;
+        this.damage(q, (sp - 3) * 9, by, 'car', false, v.x, v.z);
+        if (q.mode === MODE.ground) {
+          // knock victim forward & slightly upward along impact direction
+          const dx = q.x - v.x;
+          const dz = q.z - v.z;
+          const dl = Math.hypot(dx, dz) || 1;
+          const kick = clamp(sp * 0.72, 4.5, 13);
+          q.vx = v.vx * 0.65 + (dx / dl) * kick * 0.55;
+          q.vz = v.vz * 0.65 + (dz / dl) * kick * 0.55;
+          q.vy = Math.max(q.vy, clamp(sp * 0.32, 2.2, 5.2));
+          q.grounded = false;
+          const ox = q.x;
+          const oz = q.z;
+          stepMover(this.world, q, 0, 0, 0, false, 0.12);
+          if (!q.bot) {
+            q.bud = Math.min(14, q.bud + Math.hypot(q.x - ox, q.z - oz) + 2);
+            q.airY = q.y;
+            this.events.push({ k: 'fix', to: q.idx, x: r2(q.x), y: r2(q.y), z: r2(q.z) });
+          }
         }
+        // subtle momentum transfer so the driver feels the impact
+        v.vx *= 0.93;
+        v.vz *= 0.93;
+        v.v *= 0.93;
       }
     }
   }
@@ -1328,12 +1349,13 @@ export class BrSim {
       const cur = p[kind];
       if (cur >= lv && p.bot) return false;
       if (kind === 'bag' && lv < cur && this.load(p) > BAG_CAP[lv]) return false;
+      const oldDur = kind === 'vest' ? p.vestDur : kind === 'helmet' ? p.helmetDur : undefined;
       const dur = kind === 'vest' ? VEST_DUR[lv] : kind === 'helmet' ? HELM_DUR[lv] : 0;
       p[kind] = lv;
       if (kind === 'vest') p.vestDur = l.mag ?? dur;
       if (kind === 'helmet') p.helmetDur = l.mag ?? dur;
       this.removeLoot(id);
-      if (cur) this.dropLoot(l.x, l.y, l.z, `${kind}${cur}` as ItemId, 1);
+      if (cur) this.dropLoot(l.x, l.y, l.z, `${kind}${cur}` as ItemId, 1, oldDur);
       return true;
     }
     const got = this.give(p, it, l.n);
@@ -1704,7 +1726,7 @@ export class BrSim {
     if (v.bot && by >= 0 && this.players[by].bot) dmg *= this.botDuel();
     // gentler return fire on the lower settings
     else if (!v.bot && by >= 0 && this.players[by].bot && gun !== 'car') dmg *= FAIR[this.opt.level].cut;
-    if (gun && gun !== 'car' && gun !== 'boom') {
+    if (gun && gun !== 'car' && gun !== 'boom' && gun !== 'frag' && gun !== 'fire') {
       if (head && v.helmet) {
         const c = guardOf(HELMS[v.helmet], v.helmetDur);
         v.helmetDur -= dmg * 0.7;
@@ -2015,7 +2037,7 @@ export class BrSim {
       this.stepNades(dt);
       return;
     }
-    if (this.field) this.stepField();
+    if (this.field) this.stepField(dt);
     if (this.horde) this.horde.step(dt);
     this.out.step(0.8);
     if (this.phase === ('end' as Phase)) return;
@@ -2066,6 +2088,7 @@ export class BrSim {
         p.wet = Math.min(30, p.wet + dt * (roof ? 0.4 : 1));
         const d = this.zone.dps * dt * (roof ? SHELTER : 1) * (this.storm ? chill(p.wet) : 1);
         p.hp -= d;
+        if (d > 0) p.hurtAt = t;
         if (p.hp <= 0) {
           if (!p.knock && (this.horde || this.standing(p).length)) this.knockDown(p, -1, 'zone');
           else this.kill(p, p.knock ? p.knockBy : -1, 'zone');

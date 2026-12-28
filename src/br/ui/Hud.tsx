@@ -21,6 +21,7 @@ const DIRS = ['เหนือ', 'ตอ.เหนือ', 'ตะวันอ�
 /** Round chart with a brass ring: north stays up, the notch shows where you look. */
 export function Dial({ h, children, say, bare }: { h: BrHud; children: ReactNode; say: boolean; bare?: boolean }) {
   const deg = ((((-h.yaw * 180) / Math.PI) % 360) + 360) % 360;
+  const safeDeg = h.storm?.safeYaw !== undefined ? ((((-h.storm.safeYaw * 180) / Math.PI) % 360) + 360) % 360 : null;
   return (
     <div className={bare ? 'di bare' : 'di'}>
       {children}
@@ -28,6 +29,7 @@ export function Dial({ h, children, say, bare }: { h: BrHud; children: ReactNode
         <circle r="97" fill="none" stroke="#f4d88c" strokeOpacity=".58" strokeWidth="1.1" />
         <circle r="91.5" fill="none" stroke="#f8efd9" strokeOpacity=".22" strokeWidth=".75" strokeDasharray="1.8 4.8" />
         {Array.from({ length: 24 }, (_, i) => i % 6 ? <line key={i} y1="-97" y2="-93" transform={`rotate(${i * 15})`} stroke="#f8efd9" strokeOpacity=".38" strokeWidth=".9" /> : i > 0 ? <path key={i} d="M0 -98.5L2.8 -94.5L0 -90.5L-2.8 -94.5Z" transform={`rotate(${i * 15})`} fill="#f4b833" fillOpacity=".9" /> : null)}
+        {safeDeg !== null && <g transform={`rotate(${safeDeg})`}><path d="M0 -104L5.5 -91L0 -94.5L-5.5 -91Z" fill="#4ae894" stroke="#062217" strokeWidth="1.2" /></g>}
         <g transform={`rotate(${deg})`}><path d="M0 0L-30 -90A95 95 0 0 1 30 -90Z" fill="#f8efd9" fillOpacity=".14" /><path d="M0 -106L6.2 -93L0 -96L-6.2 -93Z" fill="#f4b833" stroke="#071b1f" strokeOpacity=".55" strokeWidth="1" /></g>
       </svg>
       <i className="di-n">น</i>
@@ -54,8 +56,9 @@ export function StormLine({ h }: { h: BrHud }) {
 export function StormAlert({ h }: { h: BrHud }) {
   const s = h.storm;
   if (!s || h.phase !== 'play' || h.mode !== MODE.ground) return null;
-  if (s.over) return <div className="sa bad"><b>{s.roof ? <><House size={16} /> ใต้หลังคา • ลดดาเมจพายุ 50%</> : 'อยู่ในพายุ • หลบใต้หลังคาลดดาเมจ 50%'}</b></div>;
-  if (s.soon) return <div className="sa"><b>พายุกำลังเข้า {s.here} • <span className="num">{clock(s.t)}</span></b></div>;
+  const dist = s.safeDist && s.safeDist > 15 ? ` • เขตปลอดภัย ${Math.round(s.safeDist)} ม.` : '';
+  if (s.over) return <div className="sa bad"><b>{s.roof ? <><House size={16} /> ใต้หลังคา • ลดดาเมจพายุ 50%{dist}</> : <>อยู่ในพายุ • รีบหนีเข้าเขตปลอดภัย{dist}</>}</b></div>;
+  if (s.soon) return <div className="sa"><b>{`พายุกำลังเข้า ${s.here}`} • <span className="num">{clock(s.t)}</span>{dist}</b></div>;
   return null;
 }
 
@@ -195,14 +198,23 @@ export function HitMark({ k }: { k: 'hit' | 'head' | 'kill' }) {
     </div>
   );
 }
-/** Arc pointing at whoever is shooting; thicker for heavier hits. */
-export function HurtArc({ a, d }: { a: number; d: number }) {
-  const w = 5 + Math.min(12, d * 0.22);
+/** Crisp directional pointer toward incoming fire; world-tracked and distinguishes direct hits from near-misses. */
+export function HurtArc({ a, d, near }: { a: number; d: number; near?: boolean }) {
+  const w = near ? 4.5 : 5.5 + Math.min(10, d * 0.18);
   return (
-    <div className="hz">
+    <div className="hz" style={{ opacity: near ? 0.8 : 1 }}>
       <svg viewBox="-100 -100 200 200" style={{ transform: `rotate(${(a * 180) / Math.PI}deg)` }}>
-        <path d="M-20 -78L0 -94L20 -78" fill="none" stroke="#2a0300" strokeOpacity=".5" strokeWidth={w * 0.8} strokeLinejoin="round" strokeLinecap="round" />
-        <path d="M-20 -78L0 -94L20 -78" fill="none" stroke="#ff5a3c" strokeWidth={w * 0.46} strokeLinejoin="round" strokeLinecap="round" />
+        {near ? (
+          <>
+            <path d="M-14 -82L0 -93L14 -82" fill="none" stroke="#181208" strokeOpacity=".55" strokeWidth={w * 0.95} strokeLinejoin="round" strokeLinecap="round" />
+            <path d="M-14 -82L0 -93L14 -82" fill="none" stroke="#ffe096" strokeWidth={w * 0.48} strokeLinejoin="round" strokeLinecap="round" />
+          </>
+        ) : (
+          <>
+            <path d="M-20 -77L0 -95L20 -77L0 -84Z" fill="#ff3b22" fillOpacity=".92" stroke="#220300" strokeOpacity=".75" strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M-22 -76L0 -95L22 -76" fill="none" stroke="#ff7a59" strokeOpacity=".65" strokeWidth={w * 0.22} strokeLinejoin="round" strokeLinecap="round" />
+          </>
+        )}
       </svg>
     </div>
   );
@@ -303,7 +315,7 @@ function advice(r: BrResult): string {
 }
 
 /** After the match: the ticket for the last boat, stamped or not. */
-export function Result({ r, name, team, zom = 0, field, reward, room, online, onAgain, onLeave, onWatch }: { r: BrResult; name: string; team: boolean; /** stages of the overrun town, 0 elsewhere */ zom?: number; field?: BrHud['field']; reward: Reward | null; room: boolean; online: boolean; onAgain: () => void; onLeave: () => void; onWatch?: () => void }) {
+export function Result({ r, name, team, zom = 0, field, reward, room, online, onAgain, onLeave, onWatch }: { r: BrResult; name: string; team: boolean; /** stages of the overrun town, 0 elsewhere */ zom?: number; field?: BrHud['field']; reward: Reward | null | undefined; room: boolean; online: boolean; onAgain: () => void; onLeave: () => void; onWatch?: () => void }) {
   const [k, setK] = useState(0);
   useEffect(() => {
     // figures count up together, quickly
@@ -344,7 +356,7 @@ export function Result({ r, name, team, zom = 0, field, reward, room, online, on
         </section>
         <aside>
           <div className="tt-g">
-            {reward ? <><p>รางวัลจากแมตช์</p><b className="num">+{n(reward.sp)}</b><span>เหรียญ</span><b className="num">+{n(reward.exp)}</b><span>EXP</span></> : <p>เล่นแบบเยี่ยมชม ยังไม่มีเหรียญ</p>}
+            {reward ? <><p>รางวัลจากแมตช์</p><b className="num">+{n(reward.sp)}</b><span>เหรียญ</span><b className="num">+{n(reward.exp)}</b><span>EXP</span></> : reward === undefined ? <p>กำลังคำนวณรางวัล...</p> : <p>ยังไม่ได้รับรางวัลในแมตช์นี้</p>}
             {!!reward?.tok && <strong>{`ได้เหรียญผู้รอด ${reward.tok} เหรียญ แลกของพิเศษได้ในร้านค้า`}</strong>}
             {!!reward?.up && <strong>{`เลเวลอัป ถึงเลเวล ${reward.level} รับเพิ่ม ${reward.prize} เหรียญ`}</strong>}
           </div>

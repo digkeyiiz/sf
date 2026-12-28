@@ -34,6 +34,7 @@ import { Wakes } from './wake';
 import { VehicleView, type Car } from './vehicles';
 import { BOATS, VANS, musterOf, wheelSpots, VEHICLES, cannotShoot, hiddenSeat, makeVehicle, pushFromVehicles, rayVehicle, rollVehicles, seatOf, stepVehicle, vehicleDistance, vehicleToWorld, type Vehicle } from '../shared/vehicle';
 import { BrAudio } from './audio';
+import { ui } from './uiSound';
 import { tr } from '../../i18n';
 import { queueIcons } from './icons';
 import type { Gait, Ground } from './sound3d';
@@ -81,7 +82,7 @@ export interface BrHud {
   use: number; // 0..1
   useName: string;
   /** the monsoon: seconds to the next change, the district you stand in and how it fares, which go next, how many are still open */
-  storm: { t: number; phase: number; here: string; over: boolean; soon: boolean; next: string[]; open: number; last: number; roof: boolean } | null;
+  storm: { t: number; phase: number; here: string; over: boolean; soon: boolean; next: string[]; open: number; last: number; roof: boolean; safeDist?: number; safeYaw?: number } | null;
   /** landing picked before the start (-1: the skipper decides), and the seconds left on the water */
   land: { pick: number; name: string; sail: number };
   countdown: number;
@@ -90,6 +91,7 @@ export interface BrHud {
   spread: number;
   ads: boolean;
   scope: number;
+  dualZoom: boolean;
   fpp: boolean;
   locked: boolean;
   /** red against blue: score, clock, seconds until you are back, your kit and side, everybody's figures */
@@ -125,7 +127,7 @@ export interface BrCallbacks {
   hud(h: BrHud): void;
   feed(f: FeedItem): void;
   hit(kind: 'hit' | 'head' | 'kill', dmg: number): void;
-  hurt(angle: number, dmg: number): void;
+  hurt(worldYaw: number, dmg: number, near?: boolean): void;
   toast(m: string): void;
   result(r: BrResult): void;
   killed(name: string, head: boolean, dist: number): void;
@@ -380,7 +382,7 @@ export class BrGame {
     nade.castShadow = true;
     nade.position.set(at.x, at.y, at.z - 4);
     this.scene.add(nade);
-    this.storm.mesh.visible = true;
+    this.storm.warmup(true);
     this.view.update(0);
     this.view.update(0);
     this.selfOp.prepare();
@@ -407,7 +409,7 @@ export class BrGame {
     other.dispose();
     rot?.dispose();
     this.vm.set(null);
-    this.storm.mesh.visible = false;
+    this.storm.warmup(false);
     this.arcDots!.visible = this.arcRing!.visible = false;
     this.scene.remove(nade);
     await Promise.race([heard, new Promise<void>((r) => setTimeout(r, 400))]);
@@ -666,7 +668,7 @@ export class BrGame {
       case 'd': {
         const a = Math.atan2(-e.dx, -e.dz);
         this.hurt = Math.min(1, this.hurt + 0.25 + e.dmg / 60);
-        this.o.cb.hurt(e.dx || e.dz ? -angDiff(a, this.yaw) : NaN, e.dmg);
+        this.o.cb.hurt(e.dx || e.dz ? a : NaN, e.dmg, false);
         this.audio.cue('hit.blood', 0.5, 9, 0, null);
         if (e.dmg > 4 && this.mode === MODE.ground) {
           // nobody keeps the sights still while being hit
@@ -1011,6 +1013,8 @@ export class BrGame {
   }
   /** last loud shot of everybody, for the dots on the plan of the field */
   private loud = new Map<number, number>();
+  /** recent enemy gunfire positions for subtle minimap directional arcs/pulses */
+  private shotBlips: Array<{ x: number; z: number; t: number }> = [];
   private remoteShot(p: number, gun: GunId, o: [number, number, number], d: number[], quiet: boolean) {
     if (!quiet) this.loud.set(p, this.time);
     if (p === this.init?.you) return;
@@ -1020,6 +1024,18 @@ export class BrGame {
     if (r?.op?.root.visible && r.op.muzzle.distanceToSquared(from) < 9) from.copy(r.op.muzzle);
     r?.op?.kick();
     const dist = from.distanceTo(cam);
+    const foe = this.roster.get(p)?.team !== this.myTeam();
+    if (foe && !this.field && dist < (quiet ? 52 : 195)) {
+      const existing = this.shotBlips.find((b) => Math.hypot(b.x - from.x, b.z - from.z) < 14);
+      if (existing) {
+        existing.x = from.x;
+        existing.z = from.z;
+        existing.t = this.time;
+      } else {
+        this.shotBlips.push({ x: from.x, z: from.z, t: this.time });
+        if (this.shotBlips.length > 10) this.shotBlips.shift();
+      }
+    }
     const eye = { x: o[0], y: o[1], z: o[2] };
     if (dist < 700) this.fx.blast(from, d[0], d[1], d[2], quiet ? HUSH : BLAST[gun], false, clamp(dist / 55, 1, 3.4));
     if (dist < 24) this.shuck(gun, from, tmp3.set(d[0], d[1], d[2]), false);
@@ -1038,8 +1054,12 @@ export class BrGame {
       if (s > 12 && miss < 16 && miss < near) {
         near = miss;
         const [px, py, pz] = [tmp2.x, tmp2.y, tmp2.z];
+        const shooterYaw = Math.atan2(-(o[0] - this.M.x), -(o[2] - this.M.z));
         this.later(t, () => {
           this.audio.crack(px, py, pz, miss, GUNS[gun].vel > 380);
+          if (miss < 6.5 && foe && this.mode === MODE.ground) {
+            this.o.cb.hurt(shooterYaw, 0, true);
+          }
           if (miss < 3.4 && this.mode === MODE.ground) {
             this.supp = Math.min(1, this.supp + 0.34 * (1 - miss / 5));
             // the head ducks by itself when one goes right past the ear
@@ -1175,6 +1195,10 @@ export class BrGame {
     on(document.documentElement, 'mouseleave', (e: MouseEvent) => this.mouse.loose && this.mouse.lean(e.clientX, e.clientY));
     on(el, 'wheel', (e: WheelEvent) => {
       if (this.uiOpen) return;
+      if (this.adsHeld && this.zoomPair()) {
+        this.setZoomStep(e.deltaY < 0);
+        return;
+      }
       this.cycle(e.deltaY > 0 ? 1 : -1);
     }, { passive: true });
     on(window, 'keydown', (e: KeyboardEvent) => {
@@ -1247,17 +1271,38 @@ export class BrGame {
   }
   private rideOf(veh: number, seat: number): OperatorState['ride'] {
     const c = veh >= 0 && seat === 0 ? this.cars.cars[veh] : null;
-    return c && VEHICLES[c.type].open && !VEHICLES[c.type].boat ? { yaw: c.yaw, steer: c.steer, type: c.type } : null;
+    if (!c || !VEHICLES[c.type].open || VEHICLES[c.type].boat) return null;
+    const vp = this.cars.pose(veh);
+    const lg = { x: 0, y: 0, z: 0 };
+    const rg = { x: 0, y: 0, z: 0 };
+    const leftGrip = this.cars.gripWorld(veh, -1, lg) ? lg : undefined;
+    const rightGrip = this.cars.gripWorld(veh, 1, rg) ? rg : undefined;
+    return vp
+      ? { yaw: vp.yaw, pitch: vp.pitch, roll: vp.roll, steer: vp.steer, speed: vp.speed, accel: vp.accel, type: c.type, leftGrip, rightGrip }
+      : { yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, speed: c.v, accel: 0, type: c.type, leftGrip, rightGrip };
   }
   private sitOf(veh: number, seat: number): OperatorState['sit'] {
     const c = veh >= 0 ? this.cars.cars[veh] : null;
-    return c ? seatOf(c.type, seat, c.yaw) : null;
+    if (!c) return null;
+    const vp = this.cars.pose(veh);
+    return vp
+      ? seatOf(c.type, seat, vp.yaw, vp.pitch, vp.roll, vp.steer, vp.speed)
+      : seatOf(c.type, seat, c.yaw, c.pitch, c.roll, c.steer, c.v);
   }
   private tillerOf(veh: number, seat: number): OperatorState['tiller'] {
     const c = veh >= 0 && seat === 0 ? this.cars.cars[veh] : null;
     if (!c || !VEHICLES[c.type].boat) return null;
-    const a = c.steer * 0.5;
-    return vehicleToWorld(c, 0.05 - Math.sin(a) * 1.1, 0.98, 3.72 - Math.cos(a) * 1.1, { x: 0, y: 0, z: 0 });
+    const vp = this.cars.pose(veh);
+    const steer = vp ? vp.steer : c.steer;
+    const a = steer * 0.5;
+    const pos = vehicleToWorld(
+      vp ? { x: c.x, y: c.y, z: c.z, yaw: vp.yaw, pitch: vp.pitch, roll: vp.roll } : c,
+      0.05 - Math.sin(a) * 1.1,
+      0.98,
+      3.72 - Math.cos(a) * 1.1,
+      { x: 0, y: 0, z: 0 },
+    );
+    return { x: pos.x, y: pos.y, z: pos.z, steer, pitch: vp ? vp.pitch : c.pitch, roll: vp ? vp.roll : c.roll, yaw: vp ? vp.yaw : c.yaw };
   }
   private carKey(c: string): boolean {
     const seat = this.me!.seat;
@@ -1302,7 +1347,10 @@ export class BrGame {
       case 'Digit6': this.use('firstaid'); break;
       case 'KeyH': this.use('inhaler'); break;
       case 'KeyL': this.use('tape'); break;
-      case 'KeyV': this.toggleView(); break;
+      case 'KeyV':
+        if (this.adsHeld && this.zoomPair()) this.toggleZoom();
+        else this.toggleView();
+        break;
       case 'Equal': this.sprintLock = !this.sprintLock; break;
       case 'Delete': this.dropPin(); break;
       case 'KeyB': this.fireMode(); break;
@@ -1321,6 +1369,7 @@ export class BrGame {
     if (!this.me || (i < 3 && !this.me.guns[i]) || this.me.cur === i) return;
     this.act({ t: 'slot', i });
     this.setAds(false);
+    this.zoomHigh = false;
     this.nextShot = this.time + 0.38;
     const g = i < 3 ? this.me.guns[i] : null;
     this.audio.hush('rl');
@@ -1600,13 +1649,35 @@ export class BrGame {
     if (!g) return null;
     return { spec: GUNS[ALL_ITEMS[g[0]] as GunId], mag: Math.max(0, g[1] - this.pending.length), scope: g[2], att: g[3] ?? 0 };
   }
+  /** high magnification toggle for dual-zoom snipers and 8x scopes */
+  private zoomHigh = false;
+  private zoomPair(): [number, number] | null {
+    const g = this.gun();
+    if (!g) return null;
+    if (g.scope === 8) return [4, 7.5];
+    if (g.scope === 4 && (g.spec.id === 'sn8' || g.spec.id === 'dm7')) return [2.5, 4.5];
+    if (g.spec.id === 'sn8' || g.spec.id === 'dm7') return [3, 6];
+    return null;
+  }
+  private setZoomStep(high: boolean) {
+    if (this.zoomHigh === high) return;
+    this.zoomHigh = high;
+    ui.tick(this.zoomHigh);
+  }
+  toggleZoom() {
+    if (!this.zoomPair()) return;
+    this.zoomHigh = !this.zoomHigh;
+    ui.tick(this.zoomHigh);
+  }
   private zoom(): number {
     const g = this.gun();
     if (!g) return 1;
-    return g.scope === 8 ? 7 : g.scope === 4 ? 3.8 : g.spec.id === 'sn8' || g.spec.id === 'dm7' ? 3 : g.spec.stockZoom;
+    const pair = this.zoomPair();
+    if (pair) return this.zoomHigh ? pair[1] : pair[0];
+    return g.scope === 4 ? 3.8 : g.spec.stockZoom;
   }
   private scoped() {
-    return this.adsHeld && this.ads > 0.7 && this.zoom() >= 2.9;
+    return this.adsHeld && this.ads > 0.7 && this.zoom() >= 2.4;
   }
 
   // ------------------------------------------------------------------ frame
@@ -1702,13 +1773,18 @@ export class BrGame {
     if (this.hudT <= 0) {
       this.hudT = 0.1;
       this.pushHud();
-      if (Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02 || this.time - this.lastMiniT >= 0.4) {
-        this.lastMiniX = this.M.x;
-        this.lastMiniZ = this.M.z;
-        this.lastMiniYaw = this.yaw;
-        this.lastMiniT = this.time;
-        this.drawMini();
-      }
+    }
+    const miniDt = this.time - this.lastMiniT;
+    if (
+      (miniDt >= 0.05 && this.shotBlips.length > 0) ||
+      (miniDt >= 0.1 && (Math.abs(this.M.x - this.lastMiniX) >= 0.25 || Math.abs(this.M.z - this.lastMiniZ) >= 0.25 || Math.abs(this.yaw - this.lastMiniYaw) >= 0.02)) ||
+      miniDt >= 0.4
+    ) {
+      this.lastMiniX = this.M.x;
+      this.lastMiniZ = this.M.z;
+      this.lastMiniYaw = this.yaw;
+      this.lastMiniT = this.time;
+      this.drawMini();
     }
   }
 
@@ -1810,7 +1886,7 @@ export class BrGame {
       if (this.drive && this.lookIdle > 1.1 && Math.abs(this.drive.v) > 3) {
         const e = 1 - Math.exp(-2.2 * dt);
         this.yaw += angDiff(y + (this.drive.v < -1 ? 0 : 0), this.yaw) * e;
-        this.pitch += (-0.14 - this.pitch) * e;
+        this.pitch += (-0.22 - this.pitch) * e;
       }
       this.freeYaw *= Math.exp(-12 * dt);
     } else {
@@ -2222,7 +2298,11 @@ export class BrGame {
     this.vm.shoot(s.kickV);
     if (!this.scoped()) this.fx.blast(mz, dir.x, dir.y, dir.z, quiet ? HUSH : BLAST[s.id], true, 1, this.first() ? (aimed ? 0.5 : 0.75) : 1);
     if (s.id !== 'sg12' && s.id !== 'sn8') this.shuck(s.id, mz, dir, true);
-    else this.later(s.id === 'sn8' ? 0.42 : 0.28, () => this.shuck(s.id, mz, dir, true));
+    else {
+      const smz = mz.clone();
+      const sdir = dir.clone();
+      this.later(s.id === 'sn8' ? 0.42 : 0.28, () => this.shuck(s.id, smz, sdir, true));
+    }
     for (let i = 0; i < dirs.length; i += 3) {
       const a = this.arc(o, dirs[i], dirs[i + 1], dirs[i + 2], s.vel, this.me?.veh ?? -1);
       if (i < 12) this.fx.tracer(mz, eye, dirs[i], dirs[i + 1], dirs[i + 2], s.vel, a.T, quiet ? 0.45 : s.pellets > 1 ? 0.6 : 1);
@@ -2661,7 +2741,7 @@ export class BrGame {
     } else if (this.busyHands()) {
       const v = this.drive ?? this.cars.cars[this.me!.veh];
       const sp = Math.abs(v.v);
-      this.follow(v.x, v.y + 1.75, v.z, yaw, clamp(pitch, -1.1, 0.5), 6 + sp * 0.05, 0, dt);
+      this.follow(v.x, v.y + 2.35, v.z, yaw, clamp(pitch, -1.1, 0.45), 6.2 + sp * 0.06, 0, dt);
     } else if (this.first()) {
       const L = this.lean * LEAN;
       const crawl = M.stance === 2 && !this.adsHeld ? Math.sin(this.crawlP * Math.PI * 2) * clamp(Math.hypot(M.vx, M.vz), 0, 1) : 0;
@@ -2869,7 +2949,7 @@ export class BrGame {
       }),
       cur: m?.cur ?? 3, tool: this.tool(), sip: this.snack() === 'coconut', inv, reload: m && m.rl > 0 ? (g?.spec.id === 'sg12' ? clamp((g.mag + 1 - m.rl / SHELL.each) / magOf('sg12', g.att), 0.02, 1) : 1 - m.rl / this.reloadTotal) : 0, use: m && m.use > 0 ? 1 - m.use / this.useTotal : 0, useName: m && m.useItem >= 0 ? itemName(ALL_ITEMS[m.useItem]) : m?.useItem === -2 ? 'ช่วยเพื่อน' : '',
       storm: this.stormHud(s.z), land: { pick: this.beach, name: this.beach >= 0 ? this.world.landings[this.beach]?.name ?? '' : '', sail: s.ph === 'sail' ? s.cd : 0 },
-      countdown: s.cd, near: this.nearby(), yaw: this.mode === MODE.dead ? this.specYaw : this.yaw + this.freeYaw, spread: px, ads: this.adsHeld && this.ads > 0.35, scope: this.scoped() ? this.zoom() : 0, breath: this.breath, winded: this.winded, wind: this.wind, spent: this.spent, fpp: this.first(), locked: this.mouse.locked || this.mouse.loose || this.o.touch,
+      countdown: s.cd, near: this.nearby(), yaw: this.mode === MODE.dead ? this.specYaw : this.yaw + this.freeYaw, spread: px, ads: this.adsHeld && this.ads > 0.35, scope: this.scoped() ? this.zoom() : 0, dualZoom: !!this.zoomPair(), breath: this.breath, winded: this.winded, wind: this.wind, spent: this.spent, fpp: this.first(), locked: this.mouse.locked || this.mouse.loose || this.o.touch,
       field: this.fieldHud(s), zom: this.zom ? (s.zm ?? null) : null, by: this.fell?.name ?? '',
       alt: M.y - Math.max(0, this.world.heightAt(M.x, M.z)), speed: Math.hypot(M.vx, M.vz), stance: st, swim: M.swim, fps: Math.round(this.fps), ping: this.o.link.ping, scale: this.scale, semi: !!g && this.single.has(g.spec.id),
       spectating: this.mode === MODE.dead && this.spec >= 0 && this.time - this.deadT > 3 ? this.name(this.spec) : null,
@@ -2906,9 +2986,11 @@ export class BrGame {
     const d = districtAt(this.M.x, this.M.z);
     let open = 0;
     DISTRICTS.forEach((q, i) => (open += (z.shut >> i) & 1 || q.sea ? 0 : 1));
+    const sd = this.storm.safeDir;
+    const safeYaw = sd ? Math.atan2(-(sd.x - this.M.x), -(sd.z - this.M.z)) : undefined;
     return {
       t: z.t, phase: z.phase, here: DISTRICTS[d].name, over: stormOver(z, this.M.x, this.M.z), soon: !!((z.soon >> d) & 1), next: DISTRICTS.filter((q, i) => (z.soon >> i) & 1 && !q.sea).map((q) => q.name),
-      open, last: z.k, roof: !!this.roofed,
+      open, last: z.k, roof: !!this.roofed, safeDist: sd?.dist, safeYaw,
     };
   }
   private fieldHud(s: Snapshot): BrHud['field'] {
@@ -3312,6 +3394,46 @@ export class BrGame {
       g.fill();
       g.stroke();
     }
+    if (!big && this.shotBlips.length) {
+      const keep: typeof this.shotBlips = [];
+      const rad = Math.min(W, H) * 0.455;
+      for (const b of this.shotBlips) {
+        const age = this.time - b.t;
+        if (age < 0 || age > 1.55) continue;
+        keep.push(b);
+        const fade = Math.max(0, 1 - age / 1.55);
+        const sx = X(b.x);
+        const sy = Z(b.z);
+        const dx = sx - W / 2;
+        const dy = sy - H / 2;
+        const dd = Math.hypot(dx, dy);
+        g.save();
+        if (dd < rad - 6 * u) {
+          // subtle expanding pulse ring at approximate gunfire location
+          const pr = (2.8 + (1 - fade) * 7.5) * u;
+          g.strokeStyle = `rgba(255,96,46,${fade * 0.85})`;
+          g.lineWidth = 1.6 * u;
+          g.beginPath();
+          g.arc(sx, sy, pr, 0, Math.PI * 2);
+          g.stroke();
+          g.fillStyle = `rgba(255,140,64,${fade * 0.9})`;
+          g.beginPath();
+          g.arc(sx, sy, 2.2 * u, 0, Math.PI * 2);
+          g.fill();
+        } else {
+          // clean directional arc along the circular minimap rim pointing toward distant gunfire
+          const ang = Math.atan2(dy, dx);
+          g.strokeStyle = `rgba(255,96,46,${fade * 0.92})`;
+          g.lineWidth = 3.2 * u;
+          g.lineCap = 'round';
+          g.beginPath();
+          g.arc(W / 2, H / 2, rad, ang - 0.14, ang + 0.14);
+          g.stroke();
+        }
+        g.restore();
+      }
+      this.shotBlips = keep;
+    }
     const team = this.myTeam();
     const you = this.init?.you ?? -1;
     g.textAlign = 'center';
@@ -3474,6 +3596,23 @@ export class BrGame {
     this.contact.dispose();
     this.lootView.dispose();
     this.storm.dispose();
+    this.wakes.dispose();
+    this.harbour?.dispose();
+    this.harbour = null;
+    if (this.arcDots) {
+      this.arcDots.geometry.dispose();
+      (this.arcDots.material as THREE.Material).dispose();
+      this.arcDots.removeFromParent();
+      this.arcDots = null;
+    }
+    if (this.arcRing) {
+      this.arcRing.geometry.dispose();
+      (this.arcRing.material as THREE.Material).dispose();
+      this.arcRing.removeFromParent();
+      this.arcRing = null;
+    }
+    Object.values(this.nadeGeo).forEach((g) => g?.dispose());
+    this.nadeMat.dispose();
     this.town?.dispose();
     this.cars.dispose();
     this.audio.dispose();
@@ -3483,6 +3622,8 @@ export class BrGame {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.tags.forEach((d) => d.remove());
+    this.pingEls.forEach((p) => p.d.remove());
+    this.pingEls.length = 0;
     void this.hitStop;
     void this.placed;
   }

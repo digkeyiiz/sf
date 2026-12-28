@@ -23,25 +23,25 @@ export interface Zone {
 }
 
 export const ROUNDS: Array<{ calm: number; warn: number; n: number; dps: number }> = [
-  { calm: 95, warn: 45, n: 6, dps: 0.8 },
-  { calm: 45, warn: 40, n: 4, dps: 1.4 },
-  { calm: 36, warn: 36, n: 3, dps: 2.6 },
-  { calm: 30, warn: 34, n: 3, dps: 4 },
-  { calm: 26, warn: 32, n: 3, dps: 5.6 },
-  { calm: 24, warn: 30, n: 2, dps: 7 },
+  { calm: 95, warn: 48, n: 6, dps: 0.55 },
+  { calm: 45, warn: 42, n: 4, dps: 0.95 },
+  { calm: 36, warn: 38, n: 3, dps: 1.7 },
+  { calm: 30, warn: 36, n: 3, dps: 2.6 },
+  { calm: 26, warn: 34, n: 3, dps: 3.7 },
+  { calm: 24, warn: 32, n: 2, dps: 4.8 },
 ];
 /** The end: quiet for a while, then the last district shrinks to nothing. */
-const LAST = { calm: 30, close: 62, dps: 7.5 };
+const LAST = { calm: 30, close: 62, dps: 5.4 };
 /** Once nothing dry is left it gets worse by this much a second, so that no pile of bandages outlasts it. */
-const WORSE = 0.45;
+const WORSE = 0.32;
 /** Being soaked takes its toll over time: a share of the harm in the first moments, all of it after this many seconds. */
-export const SOAK = { first: 0.3, full: 13 };
+export const SOAK = { first: 0.22, full: 22 };
 export const chill = (wet: number) => SOAK.first + (1 - SOAK.first) * clamp(wet / SOAK.full, 0, 1);
 /** Under a roof the storm does half the harm. */
 export const SHELTER = 0.5;
 
 export const stormOver = (z: Zone, x: number, y: number): boolean => {
-  if (z.ring) return Math.hypot(x - z.x, y - z.z) > z.ring;
+  if (z.ring !== undefined) return Math.hypot(x - z.x, y - z.z) > z.ring;
   const d = districtAt(x, y);
   if ((z.shut >> d) & 1) return true;
   if (z.k >= 1) return false;

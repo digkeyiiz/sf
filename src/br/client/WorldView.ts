@@ -251,13 +251,19 @@ export class WorldView {
     const o = this.weather.over + (Math.max(this.weather.over, 0.96) - this.weather.over) * this.wild;
     this.scene.environmentIntensity = this.weather.env * (1 - 0.22 * this.wild) * (1 + k * 3.4);
     this.U.uOver.value = o * (1 - k * 0.35);
-    const lCol = this.csm.lights[0]?.color;
+    const basePow = this.weather.power * (1 - 0.82 * this.wild);
     if (k > 0.02) {
       const boltC = this.sunColor.clone().lerp(new THREE.Color(0xcce4ff), k * 0.85);
       (this.U.uSunCol.value as THREE.Color).copy(boltC).multiplyScalar(3 * (1 - o * 0.93) + k * 2.8);
-      if (lCol) for (const l of this.csm.lights) {
+      for (const l of this.csm.lights) {
         l.color.copy(boltC);
-        l.intensity = this.weather.power * (1 - 0.82 * this.wild) + k * 2.6;
+        l.intensity = basePow + k * 2.6;
+      }
+    } else {
+      (this.U.uSunCol.value as THREE.Color).copy(this.sunColor).multiplyScalar(3 * (1 - o * 0.93) * (this.weather.dim ? 0.16 : 1));
+      for (const l of this.csm.lights) {
+        l.color.copy(this.sunColor);
+        l.intensity = basePow;
       }
     }
   }

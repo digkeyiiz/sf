@@ -137,9 +137,23 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
     const now = performance.now();
     const dt = Math.min(0.2, (now - r.last) / 1000);
     r.last = now;
+    let awayExpired = false;
     for (const [id, a] of r.away) if (now > a.until || out(r, a.h.p)) {
       r.away.delete(id);
+      awayExpired = true;
+      if (r.sim.phase === 'lobby') {
+        r.accounts.delete(a.h.p.idx);
+        r.seen.delete(id);
+        const pt = a.h.party ? r.parties.get(a.h.party) : undefined;
+        if (pt) pt.n--;
+      } else if (r.game !== 'br' && r.sim.phase === 'play' && r.accounts.delete(a.h.p.idx)) {
+        credit(r, id, { place: r.sim.horde ? r.sim.horde.cleared : 2, kills: a.h.p.kills, hs: a.h.p.headshots, dmg: Math.round(a.h.p.dmgDone), time: Math.round(r.sim.elapsed()), win: 0 });
+      }
       if (!out(r, a.h.p)) r.sim.disconnect(a.h.p);
+    }
+    if (awayExpired) {
+      checkReady(r);
+      parties.touch(r.id);
     }
     const waiting = r.expect.size > 0 && r.sim.phase === 'lobby' && now < r.waitTill;
     if (waiting) {
@@ -223,20 +237,20 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
     checkReady(r);
     parties.touch(r.id);
   }
-  /** Connection dropped mid-match: keep the seat for a while instead of killing the player. */
+  /** Connection dropped: keep the seat for a while instead of kicking or killing the player. */
   function drop(s: Socket) {
     const r = where.get(s.id);
     const h = r?.humans.get(s.id);
-    if (!r || !h?.accountId || r.sim.phase === 'lobby' || r.sim.phase === 'end' || out(r, h.p)) return leave(s);
+    if (!r || !h?.accountId || r.sim.phase === 'end' || out(r, h.p)) return leave(s);
     where.delete(s.id);
     r.humans.delete(s.id);
     r.sim.hold(h.p);
     r.away.set(h.accountId, { h, until: performance.now() + HOLD_MS });
   }
-  /** Finds the seat an account still owns in a running match, also when its old socket has not timed out yet. */
+  /** Finds the seat an account still owns in a lobby or running match, also when its old socket has not timed out yet. */
   function reclaim(s: Socket, accountId: string): boolean {
     for (const r of rooms.values()) {
-      if (r.sim.phase === 'lobby' || r.sim.phase === 'end') continue;
+      if (r.sim.phase === 'end') continue;
       let h = r.away.get(accountId)?.h;
       if (!h) for (const [id, o] of r.humans) if (o.accountId === accountId && id !== s.id && !out(r, o.p)) {
         h = o;
@@ -248,10 +262,12 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
       if (!h) continue;
       r.away.delete(accountId);
       h.socket = s;
+      h.p.id = s.id;
       r.sim.resume(h.p);
       r.humans.set(s.id, h);
       where.set(s.id, r);
       sendInit(s, r, h.p);
+      parties.touch(r.id);
       return true;
     }
     return false;
@@ -299,7 +315,7 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
     open(o) {
       // a private match is only friends and bots, so nobody waits for strangers
       const field = o.game !== 'br';
-      const joinable = field ? (o.open ? [...rooms.values()].filter((r) => r.game === o.game && roomy(r, o.view, o.accounts.length)) : []) : o.open && o.level === 'normal' ? [...rooms.values()].filter((r) => !r.priv && r.game === 'br' && r.view === o.view && r.sim.phase === 'lobby' && (r.sim.opt.squad ?? 1) === PARTY_MAX && r.humans.size + r.expect.size + o.accounts.length <= SIZE && r.sim.countdown > 2) : [];
+      const joinable = field ? (o.open ? [...rooms.values()].filter((r) => r.game === o.game && roomy(r, o.view, o.accounts.length)) : []) : o.open && o.level === 'normal' ? [...rooms.values()].filter((r) => !r.priv && r.game === 'br' && r.view === o.view && r.sim.phase === 'lobby' && (r.sim.opt.squad ?? 1) === PARTY_MAX && r.humans.size + r.away.size + r.expect.size + o.accounts.length <= SIZE && r.sim.countdown > 2) : [];
       const r = joinable.sort((a, b) => b.humans.size - a.humans.size)[0] ?? create(PARTY_MAX, o.level, !o.open, o.game, o.view);
       for (const a of o.accounts) r.expect.set(a, deps.identify(a)?.name ?? 'เพื่อน');
       r.waitTill = performance.now() + WAIT_MS;
@@ -366,7 +382,7 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
   /** A public waiting area with room for n more and time left on its clock. */
   function waitingRoom({ game, view, squad }: Want, n: number): Room | undefined {
     if (game !== 'br') return [...rooms.values()].filter((r) => r.game === game && roomy(r, view, n)).sort((a, b) => b.humans.size - a.humans.size)[0];
-    return [...rooms.values()].filter((r) => !r.priv && r.game === 'br' && r.view === view && r.sim.phase === 'lobby' && (r.sim.opt.squad ?? 1) === squad && r.humans.size + r.expect.size + n <= SIZE && r.sim.countdown > 6).sort((a, b) => b.humans.size - a.humans.size)[0];
+    return [...rooms.values()].filter((r) => !r.priv && r.game === 'br' && r.view === view && r.sim.phase === 'lobby' && (r.sim.opt.squad ?? 1) === squad && r.humans.size + r.away.size + r.expect.size + n <= SIZE && r.sim.countdown > 6).sort((a, b) => b.humans.size - a.humans.size)[0];
   }
   /** One friend less to wait for; the last one starts the clock. */
   function arrived(r: Room) {
@@ -454,7 +470,7 @@ export function attachBattleRoyale(io: Server, deps: BrDeps) {
       const fits = (r: Room) => !r.priv && r.game === game && r.view === view && r.sim.phase === 'lobby' && (r.sim.opt.squad ?? 1) === squad;
       let room: Room | undefined = friends;
       if (game === 'br' && party && !room) room = [...rooms.values()].find((r) => fits(r) && r.parties.has(party) && r.parties.get(party)!.n < PARTY_MAX);
-      if (game === 'br') room ??= [...rooms.values()].filter((r) => fits(r) && r.humans.size < SIZE && r.sim.countdown > 2).sort((a, b) => b.humans.size - a.humans.size)[0];
+      if (game === 'br') room ??= [...rooms.values()].filter((r) => fits(r) && r.humans.size + r.away.size < SIZE && r.sim.countdown > 2).sort((a, b) => b.humans.size - a.humans.size)[0];
       room ??= create(squad, 'normal', false, game, view);
       const pt = party ? room.parties.get(party) : undefined;
       // strangers without a code are matched into the same squad, bots take the rest

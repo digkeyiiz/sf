@@ -21,6 +21,8 @@ interface Store { salt: string; block: Record<string, string[]>; mute: Record<st
 const LIST_MAX = 200;
 const KEEP = 30;
 
+const KEEP_WORLD = 40;
+
 /**
  * Typed chat for a team in a match and for friends in a waiting room, and the right not to hear somebody. Who is muted or
  * blocked is dropped here and never sent, so a changed client gains nothing; account ids stay on this side.
@@ -73,10 +75,20 @@ export function createChat(io: Server, d: ChatHost) {
   io.on('connection', (s) => {
     const acc = () => String(s.data?.acc || '');
     const answer = (f: unknown): ((a: ChatAck) => void) => (typeof f === 'function' ? (f as (a: ChatAck) => void) : () => {});
-    const chan = (v: unknown): Channel => (v === 'room' || v === 'dm' ? v : 'team');
+    const chan = (v: unknown): Channel => (v === 'room' || v === 'dm' || v === 'world' ? v : 'team');
     /** a friend is named by the friend code the list already shows */
     const ring = (q: { ch?: unknown; to?: unknown }): ReturnType<ChatHost['circle']> => {
       const ch = chan(q?.ch);
+      if (ch === 'world') {
+        const me = acc();
+        if (!me) return null;
+        const all: Talker[] = [];
+        for (const o of io.sockets.sockets.values()) {
+          const a = String(o.data?.acc || '');
+          if (a) all.push({ key: handle(a), name: d.nameOf(a) || 'ผู้เล่น', accountId: a, socket: o });
+        }
+        return { id: 'world', me: { key: handle(me), name: d.nameOf(me) || 'ผู้เล่น', accountId: me, socket: s }, all };
+      }
       if (ch !== 'dm') return d.circle(ch, s);
       const me = acc();
       const to = String(q.to ?? '').slice(0, 24).toUpperCase();
@@ -98,10 +110,11 @@ export function createChat(io: Server, d: ChatHost) {
       if (!me || !q || typeof q !== 'object') return reply({ ok: false, error: 'เข้าเกมใหม่อีกครั้งก่อนพิมพ์' });
       const text = cleanSay(q.text);
       if (!text) return reply({ ok: false });
+      const ch = chan(q.ch);
+      if (ch === 'world' && (!d.allow(`chat:w1:${me}`, 1, 2_000) || !d.allow(`chat:w:${me}`, 8, 30_000))) return reply({ ok: false, error: 'พิมพ์ถี่เกินไป รอสักครู่' });
       if (!d.allow(`chat:${me}`, 6, 9_000) || !d.allow(`chat:m:${me}`, 30, 60_000)) return reply({ ok: false, error: 'พิมพ์เร็วไป รอสักครู่' });
       const l = last.get(me);
       if (l && l.text === text && l.n >= 2) return reply({ ok: false, error: 'ส่งข้อความเดิมซ้ำหลายครั้งแล้ว' });
-      const ch = chan(q.ch);
       const c = ring(q);
       if (!c) return reply({ ok: false, error: ch === 'dm' ? 'คุยส่วนตัวได้เฉพาะเพื่อนในรายชื่อ' : 'ยังไม่ได้อยู่ในทีม' });
       const mate = ch === 'dm' ? c.all.find((p) => p.accountId !== me) : undefined;
@@ -111,7 +124,7 @@ export function createChat(io: Server, d: ChatHost) {
       const line: Omit<ChatLine, 'me'> = { id: seq++, ch, key: c.me.key, name: c.me.name, text, at: Date.now() };
       const book = past.get(c.id) ?? [];
       book.push({ line, by: me, at: line.at });
-      past.set(c.id, book.slice(-KEEP));
+      past.set(c.id, book.slice(-(ch === 'world' ? KEEP_WORLD : KEEP)));
       for (const p of c.all) if (p.socket && !hush(me, p.accountId)) p.socket.emit('chat:line', { ...line, me: p.accountId === me, ...(mate ? { with: p.accountId === me ? mate.key : c.me.key } : {}) });
       reply({ ok: true });
     });
@@ -120,8 +133,17 @@ export function createChat(io: Server, d: ChatHost) {
       const reply = answer(ack);
       const me = acc();
       if (!me || !d.allow(`chat:who:${me}`, 30, 30_000)) return reply({ ok: false });
+      const ch = chan(q?.ch);
+      if (ch === 'world') {
+        return reply({
+          ok: true,
+          people: [],
+          blocked: list(me),
+          lines: (past.get('world') ?? []).filter((x) => !hush(x.by, me)).map((x) => ({ ...x.line, me: x.by === me })),
+        });
+      }
       const c = ring(q);
-      const other = chan(q?.ch) === 'dm' ? c?.all.find((p) => p.accountId !== me)?.key : undefined;
+      const other = ch === 'dm' ? c?.all.find((p) => p.accountId !== me)?.key : undefined;
       const seen = new Set<string>([me]);
       reply({
         ok: true,
@@ -139,7 +161,8 @@ export function createChat(io: Server, d: ChatHost) {
       const on = q.on === true;
       // somebody next to me by their key, or somebody from my own block list by handle
       const near = ring(q)?.all.find((p) => p.key === key)?.accountId;
-      const who = near || (db.block[me] ?? []).find((b) => handle(b) === key);
+      const fromPast = chan(q.ch) === 'world' ? (past.get('world') ?? []).find((x) => x.line.key === key)?.by : undefined;
+      const who = near || fromPast || (db.block[me] ?? []).find((b) => handle(b) === key) || (db.mute[me] ?? []).find((m) => handle(m) === key);
       if (!who || who === me) return reply({ ok: false, error: 'ไม่พบผู้เล่นคนนี้แล้ว' });
       if (q.how === 'block') {
         put(db.block, me, who, on);

@@ -200,6 +200,7 @@ export function createParties(io: Server, host: PartyHost) {
       if (!f) return reply({ ok: false, error: 'ไม่ได้อยู่ในห้อง' });
       const [p, m] = f;
       if (p.leader !== m.key) return reply({ ok: false, error: 'รอหัวหน้าห้องกดเริ่ม' });
+      if (phaseOf(p) === 'loading') return reply({ ok: false, error: 'กำลังเปิดห้องเกมอยู่ กรุณารอสักครู่' });
       if (!host.allow(`party:start:${s.id}`, 8, 30_000)) return reply({ ok: false, error: 'กดถี่เกินไป รอสักครู่' });
       // friends still busy in the previous match keep playing it; the others start a new one
       const go = p.members.filter((x) => x.socket && !host.busy(x.accountId));

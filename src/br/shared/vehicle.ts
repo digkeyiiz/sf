@@ -43,13 +43,14 @@ const truckSeats: VehicleSpec['seats'] = [
   [0.42, 0.74, 1.95, false],
 ];
 export const VEHICLES: VehicleSpec[] = [
-  { name: 'กระบะ', L: 2.62, W: 0.94, H: 1.8, axF: -1.66, axR: 1.44, track: 0.76, wheel: 0.4, vmax: 31, accel: 7.2, offroad: 0.72, hp: 900, seats: truckSeats },
+  { name: 'กระบะ', L: 2.62, W: 0.94, H: 1.8, axF: -1.66, axR: 1.44, track: 0.76, wheel: 0.4, vmax: 31, accel: 7.2, offroad: 0.72, hp: 900, seats: truckSeats, bench: { h: 0.24, feet: 0.38, y: 0.08, w: 0.14, side: true } },
   // pickup with two benches and a roof over the bed: the shared taxi of every small town
   { name: 'สองแถว', L: 2.66, W: 0.95, H: 2.15, axF: -1.66, axR: 1.44, track: 0.76, wheel: 0.4, vmax: 26, accel: 6.2, offroad: 0.74, hp: 980, seats: [[0.4, 0.55, 0.02, true], [-0.4, 0.55, 0.02, true], [-0.52, 0.86, 1.2, false], [0.52, 0.86, 1.75, false]], bench: { h: 0.27, feet: 0.36, y: -0.03, w: 0.11, side: true } },
   // motorcycle with a sidecar platform on the kerb side
   {
     name: 'ซาเล้ง', L: 1.16, W: 0.86, H: 1.1, axF: -0.74, axR: 0.6, track: 0.55, wheel: 0.29, vmax: 23, accel: 6.8, offroad: 0.66, hp: 480, open: true,
     seats: [[0.4, 0.2, 0.2, true], [-0.4, 0.47, 0.02, false], [-0.2, 0.47, 0.72, false]],
+    bench: { h: 0.24, feet: 0.34, y: 0.08, w: 0.13 },
     hull: [[0.24, 0.24, -1.02, 0.56, 0.8, 0.92], [-0.8, 0.28, -0.6, 0.12, 0.62, 1.02]],
     wheels: [[0.4, -0.74], [0.4, 0.6], [-0.82, 0.34]], steer: 1,
   },
@@ -57,6 +58,7 @@ export const VEHICLES: VehicleSpec[] = [
   {
     name: 'เรือหางยาว', L: 4.15, W: 0.76, H: 0.95, axF: -2, axR: 2, track: 0.5, wheel: 0.66, vmax: 14.5, accel: 4.4, offroad: 1, hp: 620, open: true, boat: true,
     seats: [[0, 0.17, 2.75, true], [0.12, 0.17, -1.45, false], [-0.12, 0.17, -0.1, false], [0.12, 0.17, 1.25, false]],
+    bench: { h: 0.36, feet: 0.38, y: 0.08, w: 0.12 },
     hull: [[-0.72, -0.25, -3.1, 0.72, 0.48, 3.9]],
     wheels: [[0, 3.72]], steer: 1,
   },
@@ -124,11 +126,32 @@ export const wheelSpots = (s: VehicleSpec): Array<[number, number]> => s.wheels 
 /** Seats where the hands are full or the cab is in the way. */
 export const cannotShoot = (type: number, seat: number) => VEHICLES[type].seats[seat]?.[3] ?? true;
 /** How a passenger sits: cushion height over the seat's floor, reach of the feet, which way the knees point. */
-export interface Sit { h: number; feet: number; y: number; w: number; yaw: number }
-export function seatOf(type: number, seat: number, yaw: number): Sit | null {
+export interface Sit {
+  h: number;
+  feet: number;
+  y: number;
+  w: number;
+  yaw: number;
+  pitch?: number;
+  roll?: number;
+  steer?: number;
+  speed?: number;
+  type?: number;
+  seat?: number;
+}
+export function seatOf(type: number, seat: number, yaw: number, pitch = 0, roll = 0, steer = 0, speed = 0): Sit | null {
   const s = VEHICLES[type];
   if (!s.bench || seat === 0 || hiddenSeat(type, seat)) return null;
-  return { ...s.bench, yaw: s.bench.side ? yaw + (Math.sign(s.seats[seat][0]) * Math.PI) / 2 : yaw };
+  return {
+    ...s.bench,
+    yaw: s.bench.side ? yaw + (Math.sign(s.seats[seat][0]) * Math.PI) / 2 : yaw,
+    pitch,
+    roll,
+    steer,
+    speed,
+    type,
+    seat,
+  };
 }
 /** Riders that are not drawn because the cab hides them. */
 export const hiddenSeat = (type: number, seat: number) => !VEHICLES[type].open && cannotShoot(type, seat);
@@ -439,8 +462,11 @@ export function stepVehicle(w: World, v: Vehicle, inp: DriveInput | null, others
   }
   const e = 1 - Math.exp(-(v.air ? 1.4 : 13) * dt);
   v.pitch += ((v.air ? clamp(v.vy * 0.02, -0.35, 0.3) : g.pitch) - v.pitch) * e;
-  if (s.bike) v.roll += (-v.steer * clamp(Math.abs(v.v) / 14, 0, 1) * 0.42 - (Math.abs(v.v) < 0.6 && parked ? -0.14 : 0) - v.roll) * (1 - Math.exp(-7 * dt));
-  else v.roll += ((v.air ? v.roll * 0.96 : g.roll) - v.roll) * e;
+  if (s.bike) {
+    // cornering lean into the turn (up to ~0.46 rad), plus left-side kickstand (+0.14 rad parked) or foot-down (+0.08 rad stopped) tilt
+    const lean = -v.steer * clamp(Math.abs(v.v) / 13, 0, 1) * 0.46 - (Math.abs(v.v) < 0.6 ? (parked ? -0.14 : -0.08) : 0);
+    v.roll += (lean - v.roll) * (1 - Math.exp(-7 * dt));
+  } else v.roll += ((v.air ? v.roll * 0.96 : g.roll) - v.roll) * e;
   return hit;
 }
 

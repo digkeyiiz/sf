@@ -72,6 +72,7 @@ export function stepMover(w: World, m: Mover, wx: number, wz: number, speed: num
   const wasGrounded = m.grounded;
   const steps = Math.max(1, Math.ceil((Math.hypot(m.vx, m.vz) * dt) / 0.2));
   const sdt = dt / steps;
+  const stepUp = m.stance === 2 ? 0.52 : STEP_UP;
   for (let s = 0; s < steps; s++) {
     // steep slopes push back
     const h0 = w.heightAt(m.x, m.z);
@@ -88,18 +89,20 @@ export function stepMover(w: World, m: Mover, wx: number, wz: number, speed: num
     }
     m.x = clamp(nx, -1010, 1010);
     m.z = clamp(nz, -1010, 1010);
-    collide(w, m, H);
+    collide(w, m, H, stepUp);
   }
   const prevY = m.y;
   m.y += m.vy * dt;
-  const ground = w.groundAt(m.x, m.z, Math.max(prevY, m.y) + (wasGrounded || m.vy <= 0.5 ? STEP_UP : 0.05));
+  const probeR = m.stance === 2 ? 0.30 : 0.22;
+  const ground = w.groundAt(m.x, m.z, Math.max(prevY, m.y) + (wasGrounded || m.vy <= 0.5 ? stepUp : 0.05), probeR);
   if (m.vy > 0) {
     // ceilings
     let hit = false;
     const B = w.box;
+    const ceilMin = Math.min(1, H * 0.65);
     w.forBoxes(m.x - 0.2, m.z - 0.2, m.x + 0.2, m.z + 0.2, (i) => {
       const o = i * 6;
-      if (m.x + 0.2 > B[o] && m.x - 0.2 < B[o + 3] && m.z + 0.2 > B[o + 2] && m.z - 0.2 < B[o + 5] && B[o + 1] >= prevY + 1 && B[o + 1] < m.y + H) hit = true;
+      if (m.x + 0.2 > B[o] && m.x - 0.2 < B[o + 3] && m.z + 0.2 > B[o + 2] && m.z - 0.2 < B[o + 5] && B[o + 1] >= prevY + ceilMin && B[o + 1] < m.y + H) hit = true;
     });
     if (hit) {
       m.vy = 0;
@@ -198,12 +201,12 @@ export function stepVault(m: Mover, v: Vault, dt: number): boolean {
   return p >= 1;
 }
 
-function collide(w: World, m: Mover, H: number) {
+function collide(w: World, m: Mover, H: number, stepUp = STEP_UP) {
   const B = w.box;
   for (let it = 0; it < 2; it++) {
     w.forBoxes(m.x - RADIUS, m.z - RADIUS, m.x + RADIUS, m.z + RADIUS, (i) => {
       const o = i * 6;
-      if (m.y + H <= B[o + 1] + 0.02 || m.y + STEP_UP >= B[o + 4]) return;
+      if (m.y + H <= B[o + 1] + 0.02 || m.y + stepUp >= B[o + 4]) return;
       const cx = clamp(m.x, B[o], B[o + 3]);
       const cz = clamp(m.z, B[o + 2], B[o + 5]);
       let dx = m.x - cx;
@@ -228,7 +231,7 @@ function collide(w: World, m: Mover, H: number) {
         const d = B[o + 5] - m.z;
         const mn = Math.min(a, b, c, d);
         // well underneath it, only the head touches: a low roof over a crate, not a wall to be pushed out of
-        if (mn > 0.42 && B[o + 1] > m.y + 1) return;
+        if (mn > 0.42 && B[o + 1] > m.y + (m.stance === 2 ? 0.38 : 1)) return;
         if (mn === a) m.x = B[o] - RADIUS;
         else if (mn === b) m.x = B[o + 3] + RADIUS;
         else if (mn === c) m.z = B[o + 2] - RADIUS;
@@ -239,7 +242,7 @@ function collide(w: World, m: Mover, H: number) {
   const C = w.cyl;
   w.forCyls(m.x - RADIUS, m.z - RADIUS, m.x + RADIUS, m.z + RADIUS, (i) => {
     const o = i * 6;
-    if (m.y + H <= C[o + 3] || m.y + STEP_UP >= C[o + 4]) return;
+    if (m.y + H <= C[o + 3] || m.y + stepUp >= C[o + 4]) return;
     const R = C[o + 2] + RADIUS;
     const dx = m.x - C[o];
     const dz = m.z - C[o + 1];

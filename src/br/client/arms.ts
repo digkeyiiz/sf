@@ -86,6 +86,15 @@ export class FpArms {
     reachLimb(this.B.LeftArm, this.B.LeftForeArm, this.B.LeftHand, tgt, pl.set(-0.6, -0.9, 0.1).applyQuaternion(qr));
     turnHand(this.B.LeftHand, A.lf, A.lp, wf.applyQuaternion(q), (two ? wp.set(0.80, 0.56, 0.42) : wp.set(-0.12, 0.98, 0.10)).applyQuaternion(l.quaternion).applyQuaternion(q));
   }
+  /** Swap sleeve/hand geometry and rebind skeleton when the player's look changes (e.g. TDM team assignment). */
+  redress(look: Look) {
+    const prevGeo = this.mesh.geometry;
+    const prevSkel = this.mesh.skeleton;
+    this.mesh.geometry = this.K.avatar.arms(look);
+    this.mesh.bind(this.K.avatar.skeleton(look, this.B), new THREE.Matrix4());
+    prevSkel.dispose();
+    prevGeo.dispose();
+  }
   dispose() {
     this.mesh.skeleton.dispose();
     this.mesh.geometry.dispose();

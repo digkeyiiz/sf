@@ -91,19 +91,10 @@ export function isAllowedOrigin(
     }
 
     if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0') return true;
-    if (
-      host === 'ai.studio' ||
-      host.endsWith('.ai.studio') ||
-      host.endsWith('.aistudio.google.com') ||
-      host.endsWith('.run.app') ||
-      host.endsWith('.googleusercontent.com') ||
-      host.endsWith('.web.app') ||
-      host.endsWith('.firebaseapp.com') ||
-      host.endsWith('.vercel.app')
-    ) {
+    if (/^silent-isle-survivors[a-z0-9-]*\.vercel\.app$/.test(host)) {
       return true;
     }
-    const customAllowed = process.env.ALLOWED_ORIGIN;
+    const customAllowed = [process.env.ALLOWED_ORIGINS, process.env.ALLOWED_ORIGIN].filter(Boolean).join(',');
     if (customAllowed) {
       const normalized = origin.replace(/\/+$/, '').toLowerCase();
       const allowedList = customAllowed

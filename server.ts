@@ -32,6 +32,7 @@ const socketMeta = new Map<string, { connectedAt: number; ip: string }>();
 const profiles = new Map<string, PlayerProfile>();
 const rateLimiter = new SlidingWindowRateLimiter();
 let saveProfilesTimer: ReturnType<typeof setTimeout> | null = null;
+let profilesLoadFailed = false;
 
 function loadProfilesFromDisk() {
   // the first start after the move reads the old file once; the next save writes the new one
@@ -69,6 +70,7 @@ function loadProfilesFromDisk() {
     if (from === LEGACY_FILE && profiles.size) scheduleSaveProfiles();
   } catch (e) {
     // a damaged file must never be mistaken for an empty one and overwritten: keep it aside for repair
+    profilesLoadFailed = true;
     console.error('player file could not be read, starting without it', e);
     try {
       fs.copyFileSync(from, `${from}.broken-${Date.now()}`);
@@ -92,23 +94,35 @@ function cleanCareer(v: unknown): Career {
   return c;
 }
 
+function writeProfilesToDisk() {
+  if (profilesLoadFailed) return;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const obj: Record<string, PlayerProfile> = {};
+    for (const [id, prof] of profiles.entries()) {
+      obj[id] = prof;
+    }
+    // write beside it and swap, so a restart in the middle can never leave half a file
+    const tmp = `${PROFILES_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
+    fs.renameSync(tmp, PROFILES_FILE);
+  } catch {
+    // Ignore write failures in read-only sandboxes
+  }
+}
+
+function flushProfiles() {
+  if (!saveProfilesTimer) return;
+  clearTimeout(saveProfilesTimer);
+  saveProfilesTimer = null;
+  writeProfilesToDisk();
+}
+
 function scheduleSaveProfiles() {
-  if (saveProfilesTimer) return;
+  if (profilesLoadFailed || saveProfilesTimer) return;
   saveProfilesTimer = setTimeout(() => {
     saveProfilesTimer = null;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      const obj: Record<string, PlayerProfile> = {};
-      for (const [id, prof] of profiles.entries()) {
-        obj[id] = prof;
-      }
-      // write beside it and swap, so a restart in the middle can never leave half a file
-      const tmp = `${PROFILES_FILE}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
-      fs.renameSync(tmp, PROFILES_FILE);
-    } catch {
-      // Ignore write failures in read-only sandboxes
-    }
+    writeProfilesToDisk();
   }, 200);
 }
 
@@ -451,6 +465,22 @@ async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Silent Isle: Survivors (SIS) running on http://0.0.0.0:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    flushProfiles();
+    accounts.flush();
+    friends.flush();
+    chat.flush();
+    audit.flush();
+    io.close();
+    httpServer.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 startServer();

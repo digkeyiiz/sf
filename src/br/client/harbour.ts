@@ -128,10 +128,18 @@ export class Harbour {
   /** The boats are away. */
   leave(cars: Car[]) {
     for (const k of this.started) if (cars[k]) cars[k].idle = false;
+    this.dispose();
+  }
+  dispose() {
     this.group.removeFromParent();
+    const mats = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.geometry.dispose();
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      if (Array.isArray(m.material)) m.material.forEach((mt) => mats.add(mt));
+      else if (m.material) mats.add(m.material);
     });
+    mats.forEach((mt) => mt.dispose());
   }
 }

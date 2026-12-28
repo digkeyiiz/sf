@@ -30,8 +30,6 @@ function ok(f: From, to: To, h: BrHud): boolean {
 export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch: boolean; onClose: () => void }) {
   const [drag, setDrag] = useState<{ f: From; over: To | null; half: boolean } | null>(null);
   const ghost = useRef<HTMLDivElement>(null);
-  const live = useRef({ h, drag });
-  live.current = { h, drag };
   const start = useRef<{ f: From; x: number; y: number; id: number; el: HTMLElement } | null>(null);
   const moved = useRef(false);
 
@@ -60,6 +58,8 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
       onClose();
     } else if (to.startsWith('gun')) game.act({ t: 'scope', item: f.item, i });
   };
+  const live = useRef({ h, drag, put });
+  live.current = { h, drag, put };
   /** Tap or right click: the obvious thing to do with it. */
   const quick = (f: From) => {
     if (f.k === 'near') game.pick(f.id);
@@ -97,7 +97,7 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
       start.current = null;
       if (moved.current && e.type === 'pointerup') {
         const z = zone(e.clientX, e.clientY);
-        if (z && ok(s.f, z, live.current.h)) put(s.f, z, e.shiftKey);
+        if (z && ok(s.f, z, live.current.h)) live.current.put(s.f, z, e.shiftKey);
       }
       setDrag(null);
       setTimeout(() => (moved.current = false), 0);
@@ -110,7 +110,7 @@ export function Bag({ h, game, touch, onClose }: { h: BrHud; game: BrGame; touch
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  });
+  }, []);
   const grab = (f: From) => ({
     onPointerDown: (e: RPE<HTMLElement>) => {
       if (e.button) return;
